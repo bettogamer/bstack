@@ -1,0 +1,215 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { evaluate } = require('../hooks/guard.js');
+
+const HOOK = path.join(__dirname, '..', 'hooks', 'guard.js');
+const noFile = () => { throw new Error('no file'); };
+const hit = (cmd, read = noFile) => evaluate('Bash', { command: cmd }, { readFile: read });
+const blocked = (cmd, read) => { const h = hit(cmd, read); return h !== null && h.rule === 'no-ai-attribution'; };
+const pushBlocked = (cmd) => { const h = hit(cmd); return h !== null && h.rule === 'no-push'; };
+
+test('blocks a Claude Co-Authored-By in -m', () => {
+  assert.ok(blocked('git commit -m "feat: x\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>"'));
+});
+
+test('blocks inside a bash heredoc', () => {
+  assert.ok(blocked('git commit -m "$(cat <<\'EOF\'\nfix(ui): y\n\nCo-authored-by: Claude <x@y.z>\nEOF\n)"'));
+});
+
+test('blocks inside a PowerShell here-string', () => {
+  assert.ok(blocked("git commit -m @'\nfix: z\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>\n'@"));
+});
+
+test('blocks "Generated with Claude Code"', () => {
+  assert.ok(blocked('git commit -m "docs: a\n\nGenerated with [Claude Code](https://claude.com/claude-code)"'));
+});
+
+test('blocks with git -C and after a chained add', () => {
+  assert.ok(blocked('git -C "C:/repo con espacios" commit -m "x\n\nCo-Authored-By: Claude <a@b.c>"'));
+  assert.ok(blocked('git add -A && git commit -m "x\n\nCo-Authored-By: Claude <a@b.c>"'));
+});
+
+test('blocks other AIs and other subcommands', () => {
+  assert.ok(blocked('git commit -m "x\n\nCo-authored-by: Copilot <c@github.com>"'));
+  assert.ok(blocked('git tag -a v1.0.0 -m "v1\n\nGenerated with Claude Code"'));
+  assert.ok(blocked('git commit --amend -m "x\n\nCo-Authored-By: Cursor Agent <a@b.c>"'));
+  assert.ok(blocked('gh pr edit 12 --body "cuerpo\n\nGenerated with Claude Code"'));
+});
+
+test('blocks when the message comes from a file (-F / --file)', () => {
+  const read = (f) => (f === 'msg.txt' ? 'feat: x\n\nCo-Authored-By: Claude <a@b.c>\n' : noFile());
+  assert.ok(blocked('git commit -F msg.txt', read));
+  assert.ok(blocked('git commit --file=msg.txt', read));
+  assert.ok(blocked('git commit --file "msg.txt"', read));
+});
+
+test('allows a clean commit', () => {
+  assert.ok(!blocked('git commit -m "feat(lens): zoom restaura al /reload (F2)"'));
+  assert.ok(!blocked('git commit -F clean.txt', () => 'fix: nothing odd\n'));
+  assert.ok(!blocked('git commit -F missing.txt'));
+});
+
+test('allows human co-authors', () => {
+  assert.ok(!blocked('git commit -m "feat: x\n\nCo-Authored-By: Ana Pérez <ana@example.com>"'));
+});
+
+test('leaves read-only commands alone', () => {
+  assert.ok(!blocked('git log --grep "Co-Authored-By: Claude" --oneline'));
+  assert.ok(!blocked('git log --format=%B | grep -c "Co-Authored-By: Claude"'));
+  assert.ok(!blocked('grep -r "Generated with Claude Code" docs/'));
+  assert.ok(!blocked('git status'));
+});
+
+test('leaves odd inputs alone', () => {
+  assert.strictEqual(hit(undefined), null);
+  assert.strictEqual(hit(42), null);
+  assert.strictEqual(hit(''), null);
+});
+
+function run(stdin) {
+  return spawnSync(process.execPath, [HOOK], { input: stdin, encoding: 'utf8' });
+}
+
+test('process: denies with JSON and exits 0', () => {
+  const r = run(JSON.stringify({
+    hook_event_name: 'PreToolUse', tool_name: 'Bash',
+    tool_input: { command: 'git commit -m "x\n\nCo-Authored-By: Claude <a@b.c>"' },
+  }));
+  assert.strictEqual(r.status, 0);
+  const out = JSON.parse(r.stdout);
+  assert.strictEqual(out.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(out.hookSpecificOutput.permissionDecisionReason, /minus those lines/);
+});
+
+test('process: a clean commit prints nothing', () => {
+  const r = run(JSON.stringify({ tool_name: 'PowerShell', tool_input: { command: 'git commit -m "fix: ok"' } }));
+  assert.strictEqual(r.status, 0);
+  assert.strictEqual(r.stdout, '');
+});
+
+test('process: fails open on garbage or empty stdin', () => {
+  for (const bad of ['', 'not json', '{"tool_input":null}']) {
+    const r = run(bad);
+    assert.strictEqual(r.status, 0);
+    assert.strictEqual(r.stdout, '');
+  }
+});
+
+// ---- no-push ----
+
+test('push: blocks git push in all its forms', () => {
+  assert.ok(pushBlocked('git push'));
+  assert.ok(pushBlocked('git push origin main'));
+  assert.ok(pushBlocked('git push --tags'));
+  assert.ok(pushBlocked('git push origin v1.2.0'));
+  assert.ok(pushBlocked('git push --force-with-lease'));
+  assert.ok(pushBlocked('git -C "C:/repo con espacios" push'));
+  assert.ok(pushBlocked('git --no-pager push origin dev'));
+  assert.ok(pushBlocked('git.exe push'));
+});
+
+test('push: blocks when chained after a commit', () => {
+  assert.ok(pushBlocked('git add -A && git commit -m "feat: x" && git push'));
+  assert.ok(pushBlocked('git commit -m "fix: y"; git push origin main'));
+  assert.ok(pushBlocked("git commit -m @'\nfix: z\n'@\ngit push"));
+});
+
+test('push: blocks gh commands that publish', () => {
+  assert.ok(pushBlocked('gh pr create --title t --body b'));
+  assert.ok(pushBlocked('gh release create v1.0.0 dist/x.zip'));
+  assert.ok(pushBlocked('gh repo create mi-addon --private --source . --push'));
+});
+
+test('push: does not confuse other subcommands or reads', () => {
+  assert.ok(!pushBlocked('git stash push -m "wip"'));
+  assert.ok(!pushBlocked('git config push.default simple'));
+  assert.ok(!pushBlocked('git log --oneline origin/main..HEAD'));
+  assert.ok(!pushBlocked('git fetch origin && git status'));
+  assert.ok(!pushBlocked('git tag -a v1.0.0 -m "v1.0.0"'));
+  assert.ok(!pushBlocked('gh pr view 12'));
+  assert.ok(!pushBlocked('gh release list'));
+});
+
+test('push: does not fire on text inside a message', () => {
+  assert.strictEqual(hit('git commit -m "docs: el agente no hace git push"'), null);
+  assert.strictEqual(hit("git commit -m 'docs: nunca git push origin main'"), null);
+  assert.strictEqual(hit('git commit -m "$(cat <<\'EOF\'\ndocs: regla\n\nNo usar git push.\nEOF\n)"'), null);
+  assert.strictEqual(hit("git commit -m @'\ndocs: regla\n\nNo usar git push.\n'@"), null);
+});
+
+test('process: git push is denied by its rule', () => {
+  const r = run(JSON.stringify({ tool_name: 'PowerShell', tool_input: { command: 'git push origin main' } }));
+  assert.strictEqual(r.status, 0);
+  const out = JSON.parse(r.stdout);
+  assert.strictEqual(out.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(out.hookSpecificOutput.permissionDecisionReason, /^bstack \[no-push\]/);
+});
+
+// ---- no-unbounded-read ----
+
+const linesOf = (n) => ({ countLines: (f, cap) => Math.min(n, cap) });
+const readHit = (input, n) => evaluate('Read', input, linesOf(n));
+const readBlocked = (input, n) => { const h = readHit(input, n); return h !== null && h.rule === 'no-unbounded-read'; };
+
+test('read: blocks a large data file with no limit', () => {
+  assert.ok(readBlocked({ file_path: 'C:/x/dump.json' }, 201));
+  assert.ok(readBlocked({ file_path: 'C:/x/recipes.csv' }, 5000));
+  assert.ok(readBlocked({ file_path: 'C:/x/combat.log' }, 900));
+  assert.ok(readBlocked({ file_path: 'C:\\WoW\\WTF\\Account\\A\\SavedVariables\\MyAddon.lua' }, 300));
+  assert.ok(readBlocked({ file_path: 'docs/dumps/encounter-journal.lua' }, 300));
+});
+
+test('read: allows small data files and sliced reads', () => {
+  assert.strictEqual(readHit({ file_path: 'package.json' }, 40), null);
+  assert.strictEqual(readHit({ file_path: 'C:/x/dump.json' }, 200), null);
+  assert.strictEqual(readHit({ file_path: 'C:/x/dump.json', limit: 80 }, 90000), null);
+  assert.strictEqual(readHit({ file_path: 'C:/x/dump.json', offset: 500, limit: 200 }, 90000), null);
+});
+
+test('read: code and docs get the higher ceiling', () => {
+  assert.strictEqual(readHit({ file_path: 'Core/Engine.lua' }, 1800), null);
+  assert.strictEqual(readHit({ file_path: 'docs/plan-m3.md' }, 800), null);
+  assert.ok(readBlocked({ file_path: 'Data/Items.lua' }, 2001));
+});
+
+test('read: a huge limit is not a slice', () => {
+  assert.ok(readBlocked({ file_path: 'C:/x/dump.json', limit: 100000 }, 90000));
+  assert.ok(readBlocked({ file_path: 'C:/x/dump.json', limit: 0 }, 90000));
+});
+
+test('read: images, PDFs and odd inputs pass', () => {
+  assert.strictEqual(readHit({ file_path: 'shot.png' }, 99999), null);
+  assert.strictEqual(readHit({ file_path: 'spec.pdf' }, 99999), null);
+  assert.strictEqual(readHit({}, 99999), null);
+  assert.strictEqual(readHit(null, 99999), null);
+});
+
+test('read: an unreadable file does not block', () => {
+  const ctx = { countLines: () => { throw new Error('ENOENT'); } };
+  assert.strictEqual(evaluate('Read', { file_path: 'missing.json' }, ctx), null);
+});
+
+test('read: rules for other tools do not leak across', () => {
+  assert.strictEqual(evaluate('Read', { file_path: 'a.md', command: 'git push' }, linesOf(5)), null);
+  assert.strictEqual(evaluate('Edit', { file_path: 'dump.json' }, linesOf(99999)), null);
+});
+
+test('process: counts real lines and denies a real dump', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-'));
+  try {
+    const big = path.join(dir, 'dump.json');
+    const small = path.join(dir, 'small.json');
+    fs.writeFileSync(big, Array.from({ length: 500 }, (_, i) => '{"i":' + i + '}').join('\n'));
+    fs.writeFileSync(small, '{\n  "a": 1\n}\n');
+    const denied = run(JSON.stringify({ tool_name: 'Read', tool_input: { file_path: big } }));
+    assert.match(JSON.parse(denied.stdout).hookSpecificOutput.permissionDecisionReason, /^bstack \[no-unbounded-read\]/);
+    assert.strictEqual(run(JSON.stringify({ tool_name: 'Read', tool_input: { file_path: small } })).stdout, '');
+    assert.strictEqual(run(JSON.stringify({ tool_name: 'Read', tool_input: { file_path: big, limit: 50 } })).stdout, '');
+    assert.strictEqual(run(JSON.stringify({ tool_name: 'Read', tool_input: { file_path: path.join(dir, 'nope.json') } })).stdout, '');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

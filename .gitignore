@@ -1,0 +1,4 @@
+node_modules/
+
+# Internal research notes; not part of the plugin.
+docs/research/

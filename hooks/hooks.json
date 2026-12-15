@@ -1,0 +1,17 @@
+{
+  "description": "bstack: owner rules that are enforced instead of written down.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard.js"]
+          }
+        ]
+      }
+    ]
+  }
+}
