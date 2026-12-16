@@ -8,7 +8,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.2.0 (one hook with three rules, a scoreboard) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.3.0 (one hook with three rules, a scoreboard, one skill) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.4.0 (one hook, three skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
@@ -16,7 +16,7 @@ Each new piece goes where it belongs: general pieces in the core, platform-speci
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.2.0)
+## What's inside the core (v0.3.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -63,6 +63,18 @@ Each figure is shown for the window and for the window just before it:
 | Hook blocks | transcripts | How often each bstack rule had to step in. |
 
 `--until YYYY-MM-DD` moves the window back, and `--json` prints the raw figures. Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`), so a baseline has to be saved while its transcripts still exist.
+
+### Retro
+
+`/bstack:retro` is a retrospective on one repository that ends in checks instead of more prose. Only the owner can open it. It starts by reading the last entry of its own log and saying, change by change, whether the figure that change was meant to move did move. Then it groups what went wrong into classes (a class counts once it happened twice), fixes each at the highest level that works (remove the cause, then a check that blocks, a script, a skill edit, and a line in `AGENTS.md` only for a judgment call), proposes what to remove, and waits for approval before editing anything.
+
+It never opens a transcript. `scripts/retro-evidence.js` reduces the sessions since the last retro to a digest of about 200 lines: the owner's prompts (cut short, bare go-aheads left out), hook blocks, failed in-game tests, corrections saved to memory, and which bstack skills, agents and rules were used or never used.
+
+```
+node scripts/retro-evidence.js --repo ../MyAddon
+```
+
+The log is one file per repository under `~/.claude/bstack/retros/`, outside any repository because it describes how you work. Set `BSTACK_RETRO_DIR` to keep it elsewhere.
 
 ## What's inside bstack-wow (v0.4.0)
 

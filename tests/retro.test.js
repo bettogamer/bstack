@@ -1,0 +1,174 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {
+  retroDir, logFile, lastEntry, cleanPrompt, isGoAhead, digestSession, feedbackMemories, installedPieces, collect, render, parseArgs,
+} = require('../scripts/retro-evidence.js');
+const { slugFor } = require('../scripts/scoreboard.js');
+
+const ROOT = path.join(__dirname, '..');
+const SCRIPT = path.join(ROOT, 'scripts', 'retro-evidence.js');
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-retro-'));
+
+test('the retro skill is valid and can only be opened by the owner', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'skills', 'retro', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  assert.ok(m, 'frontmatter block');
+  assert.match(m[1], /^name: retro$/m);
+  assert.match(m[1], /^description: .*\bUse when\b/m);
+  assert.match(m[1], /^disable-model-invocation: true$/m);
+  assert.ok(m[2].split('\n').length <= 120, 'at most 120 lines');
+  for (const s of [...m[2].matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)]) {
+    assert.ok(fs.existsSync(path.join(ROOT, s[1])), s[1] + ' exists');
+  }
+});
+
+test('the log lives outside any repository unless the owner says otherwise', () => {
+  assert.strictEqual(retroDir({}), path.join(os.homedir(), '.claude', 'bstack', 'retros'));
+  assert.strictEqual(retroDir({ BSTACK_RETRO_DIR: 'X' }), 'X');
+  assert.strictEqual(logFile(path.join('a', 'Spotter'), 'X'), path.join('X', 'Spotter.md'));
+});
+
+test('finds the last entry of a log', () => {
+  const log = '# Retros\n\n## 2026-11-01\n\nold\n\n## 2026-12-16\n\nWindow: x\n| Change |\n';
+  const e = lastEntry(log);
+  assert.strictEqual(e.date, '2026-12-16');
+  assert.match(e.text, /^## 2026-12-16\n\nWindow: x/);
+  assert.strictEqual(lastEntry('# Retros\n'), null);
+});
+
+test('a prompt is reduced to what the owner typed', () => {
+  const content = [
+    { type: 'text', text: '<ide_opened_file>The user opened plan.md in the IDE.</ide_opened_file>' },
+    { type: 'image', source: {} },
+    { type: 'text', text: 'sigue  sin\nmostrar <pasted_content id="2b8d">' + 'x'.repeat(500) + '</pasted_content>' },
+  ];
+  assert.strictEqual(cleanPrompt(content), '[image] sigue sin mostrar [pasted 500 chars]');
+  assert.strictEqual(cleanPrompt('<command-name>/bstack-wow:pull</command-name><command-message>pull</command-message>'), '/bstack-wow:pull');
+});
+
+test('bare go-aheads are told apart from short reports', () => {
+  for (const t of ['si', 'sí, dale', 'ok', 'hecho', 'sigamos con eso']) assert.ok(isGoAhead(t), t);
+  for (const t of ['no funciona', 'aun no funciona', 'haz commit', 'sí, añade el veredicto a pull y commitea']) assert.ok(!isGoAhead(t), t);
+});
+
+const human = (text, ts = '2026-12-10T10:00:00Z') => ({ type: 'user', timestamp: ts, origin: { kind: 'human' }, message: { content: [{ type: 'text', text }] } });
+const says = (...blocks) => ({ type: 'assistant', message: { content: blocks } });
+const text = (t) => ({ type: 'text', text: t });
+const use = (name, input) => ({ type: 'tool_use', name, input });
+
+test('a session digest keeps prompts, blocks, verdicts and what was used', () => {
+  const d = digestSession([
+    human('no funciona el borde'),
+    human('ok'),
+    human('/bstack-wow:pull'),
+    says(use('Skill', { skill: 'bstack-wow:ready-check' }), use('Agent', { subagent_type: 'bstack-wow:scribe' }), use('Agent', {})),
+    { type: 'user', timestamp: '2026-12-10T10:01:00Z', message: { content: [{ type: 'tool_result', is_error: true, content: 'PreToolUse:Bash hook error: bstack [no-push]: blocked.' }] } },
+    { type: 'system', subtype: 'stop_hook_summary', hookErrors: ['bstack-wow [deploy-before-test]: you asked'] },
+    says(text('Pull verdict: fail - R3 no hace ping\n\nLo miro.')),
+    says(text('Pull verdict: pass')),
+    { ...says(use('Skill', { skill: 'pull' })), isSidechain: true },
+  ]);
+  assert.deepStrictEqual(d.prompts, ['no funciona el borde', '/bstack-wow:pull']);
+  assert.strictEqual(d.goAheads, 1);
+  assert.deepStrictEqual(d.blocks, { 'no-push': 1, 'deploy-before-test': 1 });
+  assert.deepStrictEqual(d.fails, ['Pull verdict: fail - R3 no hace ping']);
+  assert.strictEqual(d.passes, 1);
+  assert.deepStrictEqual(d.skills, { pull: 1, 'ready-check': 1 });
+  assert.deepStrictEqual(d.agents, { scribe: 1, 'general-purpose': 1 });
+});
+
+test('long prompts are cut', () => {
+  const d = digestSession([human('a'.repeat(500))]);
+  assert.strictEqual(d.prompts[0].length, 180);
+});
+
+test('reads only the feedback memories changed in the window', () => {
+  const dir = tmp();
+  const mem = (name, type, modified) => fs.writeFileSync(path.join(dir, name + '.md'),
+    '---\nname: ' + name + '\ndescription: "about ' + name + '"\nmetadata:\n  type: ' + type + '\n  modified: ' + modified + '\n---\n\nbody\n');
+  mem('new-rule', 'feedback', '2026-12-15T10:00:00Z');
+  mem('old-rule', 'feedback', '2026-10-01T10:00:00Z');
+  mem('status', 'project', '2026-12-15T10:00:00Z');
+  fs.writeFileSync(path.join(dir, 'MEMORY.md'), '- index\n');
+  assert.deepStrictEqual(feedbackMemories(dir, Date.parse('2026-12-01')), [{ name: 'new-rule', date: '2026-12-15', description: 'about new-rule' }]);
+  assert.deepStrictEqual(feedbackMemories(path.join(dir, 'missing'), 0), []);
+});
+
+test('lists the pieces this checkout ships', () => {
+  const p = installedPieces(ROOT);
+  for (const s of ['retro', 'pull', 'ready-check', 'post-wipe']) assert.ok(p.skills.includes(s), s);
+  for (const a of ['scribe', 'loremaster', 'inspect']) assert.ok(p.agents.includes(a), a);
+  for (const r of ['no-push', 'no-ai-attribution', 'no-unbounded-read', 'deploy-before-test']) assert.ok(p.rules.includes(r), r);
+});
+
+function fixture() {
+  const base = tmp();
+  const repo = path.join(base, 'MyAddon');
+  const projects = path.join(base, 'projects');
+  const retros = path.join(base, 'retros');
+  const dir = path.join(projects, slugFor(repo));
+  fs.mkdirSync(repo);
+  fs.mkdirSync(dir, { recursive: true });
+  const write = (name, records) => fs.writeFileSync(path.join(dir, name + '.jsonl'), records.map((r) => JSON.stringify({ parentUuid: null, ...r })).join('\n') + '\n');
+  write('old', [human('antes de la ventana', '2026-11-01T10:00:00Z')]);
+  write('a', [human('primero', '2026-12-10T10:00:00Z'), human('segundo', '2026-12-10T10:05:00Z')]);
+  write('b', [human('tercero', '2026-12-12T10:00:00Z'), says(use('Skill', { skill: 'retro' }))]);
+  return { repo, projects, retros };
+}
+const opts = (f, more = {}) => ({ now: Date.parse('2026-12-16'), since: null, maxPrompts: 150, projectsRoot: f.projects, retroRoot: f.retros, pluginRoot: ROOT, ...more });
+
+test('without a log the window is the last 30 days', () => {
+  const f = fixture();
+  const e = collect(f.repo, opts(f));
+  assert.strictEqual(e.days, 30);
+  assert.strictEqual(e.sessions.length, 2);
+  assert.strictEqual(e.promptCount, 3);
+  const out = render(e);
+  assert.match(out, /no earlier retro/);
+  assert.match(out, /- primero\n\s+- segundo/);
+  assert.ok(!out.includes('antes de la ventana'));
+  assert.match(out, /skills: .*pull/);
+  assert.ok(!/no use in the window:\n\s+skills: [^\n]*retro/.test(out), 'retro was used');
+});
+
+test('with a log the window starts at its last entry', () => {
+  const f = fixture();
+  fs.mkdirSync(f.retros);
+  fs.writeFileSync(path.join(f.retros, 'MyAddon.md'), '## 2026-12-11\n\nWindow: x\n');
+  const e = collect(f.repo, opts(f));
+  assert.strictEqual(e.sessions.length, 1);
+  assert.match(render(e), /Last entry:\n\s+## 2026-12-11/);
+});
+
+test('the cap keeps the newest prompts and says how many it left out', () => {
+  const f = fixture();
+  const e = collect(f.repo, opts(f, { maxPrompts: 2 }));
+  assert.strictEqual(e.omitted, 1);
+  const out = render(e);
+  assert.ok(!out.includes('- primero'));
+  assert.match(out, /- segundo/);
+  assert.match(out, /the 1 oldest left out/);
+});
+
+test('a repository with no transcripts says so', () => {
+  const f = fixture();
+  const e = collect(path.join(f.repo, '..', 'Other'), opts(f));
+  assert.match(render(e), /No transcripts found/);
+});
+
+test('arguments are checked', () => {
+  assert.strictEqual(parseArgs(['--since', '2026-12-01']).since, Date.parse('2026-12-01'));
+  assert.throws(() => parseArgs(['--since', 'ayer']));
+  assert.throws(() => parseArgs(['--nope']));
+});
+
+test('runs against this repository', () => {
+  const r = spawnSync(process.execPath, [SCRIPT, '--repo', ROOT, '--max-prompts', '3'], { encoding: 'utf8', env: { ...process.env, BSTACK_RETRO_DIR: tmp() } });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.match(r.stdout, /bstack retro evidence · bstack/);
+});

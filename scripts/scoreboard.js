@@ -153,7 +153,8 @@ function transcriptDir(repo, projectsRoot) {
   return hit ? path.join(projectsRoot, hit) : null;
 }
 
-function readSessions(dir) {
+// The conversation records of every session file in a transcript folder, one array per file.
+function readTranscripts(dir) {
   const out = [];
   for (const f of fs.readdirSync(dir)) {
     if (!f.endsWith('.jsonl')) continue;
@@ -163,10 +164,12 @@ function readSessions(dir) {
       if (!/^\{"(?:parentUuid|type":"(?:user|assistant|system)")/.test(line)) continue;
       try { records.push(JSON.parse(line)); } catch (_) { /* a torn line: skip */ }
     }
-    out.push(summarizeSession(records));
+    out.push(records);
   }
   return out;
 }
+
+const readSessions = (dir) => readTranscripts(dir).map(summarizeSession);
 
 // ---------------------------------------------------------------- report
 
@@ -269,4 +272,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs, rows };
+module.exports = { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs, rows };
