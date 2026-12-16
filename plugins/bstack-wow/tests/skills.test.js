@@ -26,6 +26,13 @@ for (const name of EXPECTED) {
   });
 }
 
+test('pull: the verdict lines it prescribes are the ones the scoreboard counts', () => {
+  const { verdictOf } = require('../../../scripts/scoreboard.js');
+  const text = fs.readFileSync(path.join(DIR, 'pull', 'SKILL.md'), 'utf8');
+  const lines = text.split(/\r?\n/).filter((l) => /^Pull verdict:/.test(l));
+  assert.deepStrictEqual(lines.map(verdictOf), ['pass', 'fail']);
+});
+
 test('ready-check: the script the skill names exists', () => {
   assert.ok(fs.existsSync(path.join(DIR, 'ready-check', 'scripts', 'ready-check.js')));
 });

@@ -38,7 +38,7 @@ in any language you are writing in (`## Pull: <what is being tested>`). Keep thi
 - **Steps:** numbered. Each one says what to do and what must be seen, with the expected values
   **already computed** by the same code the UI uses. "Check that it looks right" is not a step.
 - **Report back:** exactly what you need - the output of a command, what `/sack` shows, a
-  screenshot of one thing.
+  screenshot of one thing. Ask for the answer to open with one word, `ok` or `fail`.
 - **End:** if you will read SavedVariables, the last step is `/reload`, because the client only
   writes them on reload or logout.
 
@@ -50,8 +50,21 @@ End the turn. Do not keep coding on the assumption that it will pass.
 
 ## 6. When the owner answers
 
-Read dumps with a reducer, never whole. Mark as verified in-game ONLY what the owner confirmed,
-with the date and the client. If something failed, run the **post-wipe** skill.
+Read dumps with a reducer, never whole. Then open your reply with the verdict, alone on the first
+line and in exactly this form, in English whatever language you are writing in:
+
+```
+Pull verdict: pass
+Pull verdict: fail - <what failed, in a few words>
+```
+
+One line per pull. It is `pass` only when every step showed what was expected; anything else is
+`fail`, including "it works but...". The owner may answer in prose or with a screenshot and no
+`ok` or `fail`: judge it against the expected values, and ask when you cannot tell. The bstack
+scoreboard counts these lines, so a pull with no verdict line was never counted.
+
+Mark as verified in-game ONLY what the owner confirmed, with the date and the client. On a
+`fail`, run the **post-wipe** skill.
 
 ## Excuses and red flags
 
@@ -62,6 +75,8 @@ with the date and the client. If something failed, run the **post-wipe** skill.
 | "Just have a look and tell me how it feels" | An open question gets an opinion. Give values to compare. |
 | "I'll send three small pulls, it is quicker" | Each pull costs the owner a trip into the game. Batch them. |
 | "It is deployed, so it is verified" | Deployed, offline-green and verified in-game are three different claims. |
+| "It mostly worked, I'll call it a pass" | A step that did not show its expected value is a fail. The count is only useful if it is honest. |
 
 Red flags: a pull with no deploy since the last edit; a step with no expected value; "verified
-in-game" written before the owner answered; a second pull sent while the first is unanswered.
+in-game" written before the owner answered; a second pull sent while the first is unanswered; a
+reply to a test result with no verdict line.

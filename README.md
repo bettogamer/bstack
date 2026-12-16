@@ -8,15 +8,15 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.1.0 |
-| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.3.0 (one hook, three skills, three agents) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.2.0 (one hook with three rules, a scoreboard) |
+| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.4.0 (one hook, three skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.1.0)
+## What's inside the core (v0.2.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -39,7 +39,32 @@ The hook catches attribution lines; Claude Code can also stop generating them. A
 }
 ```
 
-## What's inside bstack-wow (v0.3.0)
+### Scoreboard
+
+`scripts/scoreboard.js` prints a few figures about how the work went, so a change to the process can be judged by what it moved. It only reads: git history, and the Claude Code transcripts of the repository under `~/.claude/projects/`.
+
+```
+node scripts/scoreboard.js --repo ../MyAddon --repo ../OtherRepo --days 30
+```
+
+Each figure is shown for the window and for the window just before it:
+
+| Figure | Source | What it watches |
+|---|---|---|
+| Commits (active days) | git | Volume, to read the other figures against. |
+| Fix commits, share of all | git | Rework: how much of the work is repairing earlier work. |
+| Tags with a fix within 48 h | git | Releases that shipped something broken. |
+| Commits with AI attribution | git | Should be 0 once `no-ai-attribution` is installed. |
+| Sessions (owner prompts) | transcripts | Volume. |
+| Peak context, median session | transcripts | How full sessions get. |
+| Sessions over 150k tokens | transcripts | Sessions that grew past the point where a fresh one is cheaper (`--big` changes the threshold). |
+| Tool results over 20k chars, per session | transcripts | Large data loaded into the main thread. |
+| In-game tests failed, share of answered | transcripts | Rounds of testing that came back broken. Counts the `Pull verdict: pass` / `fail` line that the `pull` skill of bstack-wow makes the agent write; empty where that skill is not used. |
+| Hook blocks | transcripts | How often each bstack rule had to step in. |
+
+`--until YYYY-MM-DD` moves the window back, and `--json` prints the raw figures. Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`), so a baseline has to be saved while its transcripts still exist.
+
+## What's inside bstack-wow (v0.4.0)
 
 Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.toc` file.
 
@@ -53,7 +78,7 @@ Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.t
 |---|---|
 | `ready-check` | Nobody pulls until everyone is ready. Runs the offline chain with one script (`skills/ready-check/scripts/ready-check.js`): `luac -p`, luacheck, taintlint and the tests. Prints a line per stage (`PASS`, `FAIL`, `BLOCKED`, `SKIP`) and only the lines that fail. A missing tool is `BLOCKED`, never a pass. It needs no model: the script finds the files itself (no vendored `libs/`, no `related-addons/`). |
 | `post-wipe` | After a wipe you find what killed the raid before pulling again. The procedure for a bug: read the error exactly, reproduce it without the owner when possible, find the root cause, decide whether a guard is a fix or a way to hide the bug, verify, and turn the lesson into a check. |
-| `pull` | After the ready check comes the pull. The procedure for asking the owner to test in the game: decide what only the game can show, ready check, deploy, and write a script with a fixed shape (client, steps with expected values already computed, what to report back) under a `## Pull:` heading. |
+| `pull` | After the ready check comes the pull. The procedure for asking the owner to test in the game: decide what only the game can show, ready check, deploy, and write a script with a fixed shape (client, steps with expected values already computed, what to report back) under a `## Pull:` heading. When the owner answers, the agent opens its reply with `Pull verdict: pass` or `Pull verdict: fail - <what>`, which the scoreboard counts. |
 
 The three tell one cycle: `ready-check`, then `pull`, and `post-wipe` when it goes wrong. They are invoked as `/bstack-wow:<name>`, and Claude also reaches for them on its own.
 

@@ -50,4 +50,4 @@ function check(toolInput, ctx) {
   return null;
 }
 
-module.exports = { name: 'no-ai-attribution', tools: ['Bash', 'PowerShell'], check };
+module.exports = { name: 'no-ai-attribution', tools: ['Bash', 'PowerShell'], check, FORBIDDEN };
