@@ -1,0 +1,31 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DIR = path.join(__dirname, '..', 'skills');
+const EXPECTED = ['post-wipe', 'ready-check'];
+
+test('the skill set is exactly the expected one', () => {
+  assert.deepStrictEqual(fs.readdirSync(DIR).sort(), EXPECTED);
+});
+
+for (const name of EXPECTED) {
+  test(name + ': valid SKILL.md', () => {
+    const text = fs.readFileSync(path.join(DIR, name, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+    const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+    assert.ok(m, 'frontmatter block');
+    const meta = {};
+    for (const line of m[1].split('\n')) { const i = line.indexOf(':'); meta[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
+    assert.strictEqual(meta.name, name);
+    assert.match(meta.description, /\bUse (when|before|for)\b/);
+    assert.ok(!meta.description.includes(': '), 'description has no ": "');
+    assert.ok(meta.description.length <= 1024);
+    assert.ok(m[2].split('\n').length <= 120, 'at most 120 lines');
+  });
+}
+
+test('ready-check: the script the skill names exists', () => {
+  assert.ok(fs.existsSync(path.join(DIR, 'ready-check', 'scripts', 'ready-check.js')));
+});

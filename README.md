@@ -9,7 +9,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 | Plugin | Scope | Status |
 |---|---|---|
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.1.0 |
-| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.1.0 (one hook) |
+| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.2.0 (one hook, two skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
@@ -39,13 +39,34 @@ The hook catches attribution lines; Claude Code can also stop generating them. A
 }
 ```
 
-## What's inside bstack-wow (v0.1.0)
+## What's inside bstack-wow (v0.2.0)
 
 Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.toc` file.
 
 | Piece | Kind | What it does |
 |---|---|---|
 | `hooks/deploy-gate.js` | `PostToolUse` + `Stop` hook | The agent deploys before asking for an in-game test. When a deploy script runs (`deploy.ps1`, `deploy-local.ps1`, `.bat`, `.sh`...), the time is recorded for that repository. When the agent ends a turn asking for a test in the game (`/reload`, "in-game", "en el juego") and a `.lua`, `.toc` or `.xml` file is newer than the last recorded deploy, the turn does not end: the agent is told to deploy first. Files under `tests/`, `docs/`, `scripts/` and similar folders do not count. It tells the agent once per turn and never loops. |
+
+### Skills
+
+| Skill | What it does |
+|---|---|
+| `ready-check` | Nobody pulls until everyone is ready. Runs the offline chain with one script (`skills/ready-check/scripts/ready-check.js`): `luac -p`, luacheck, taintlint and the tests. Prints a line per stage (`PASS`, `FAIL`, `BLOCKED`, `SKIP`) and only the lines that fail. A missing tool is `BLOCKED`, never a pass. It needs no model: the script finds the files itself (no vendored `libs/`, no `related-addons/`). |
+| `post-wipe` | After a wipe you find what killed the raid before pulling again. The procedure for a bug: read the error exactly, reproduce it without the owner when possible, find the root cause, decide whether a guard is a fix or a way to hide the bug, verify, and turn the lesson into a check. |
+
+Both are invoked as `/bstack-wow:<name>`, and Claude also reaches for them on its own.
+
+### Agents
+
+Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copied into every addon repository. They carry no project context of their own: each one reads `AGENTS.md` at the repository root (`CLAUDE.md` if there is none) before acting, so what is specific to an addon lives in that addon. They are invoked as `bstack-wow:<name>`.
+
+| Agent | Model | Use it when |
+|---|---|---|
+| `scribe` | Sonnet | The result is a document: an inventory of a reference addon, a parity checklist, the analysis of a large dump. Writes under `docs/` and returns at most 20 lines plus the path. |
+| `loremaster` | Sonnet | You need a fact you must not guess: the real behaviour of a client API, whether a value can be secret, how a reference addon solves something. Read-only; every claim is cited and marked measured, inferred or guess. |
+| `inspect` | Sonnet | The owner gives screenshot paths and wants to know what is wrong with a screen. Writes one prioritized report. |
+
+An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
 
 ## Install locally
 
