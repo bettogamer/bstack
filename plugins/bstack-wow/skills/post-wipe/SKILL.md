@@ -75,8 +75,7 @@ addon and fix every instance, or list the ones you left and why.
 
 1. The failing test from step 2 now passes.
 2. Run the **ready-check** skill, whole.
-3. If the player can see the change, deploy and ask for the in-game check with the expected
-   values. An "it compiles" or a green offline chain is not that check. If you could not verify
+3. If the player can see the change, run the **pull** skill to ask for the in-game check. An "it compiles" or a green offline chain is not that check. If you could not verify
    on the surface where the bug appeared, say so: "inconclusive" is not a pass.
 
 ## 7. Leave it harder to repeat
@@ -85,6 +84,18 @@ addon and fix every instance, or list the ones you left and why.
   paragraph of advice.
 - If it is a fact about the client (a new secret value, an API that throws), record it where the
   project keeps those facts, with the API, the symptom and the mitigation.
+
+## Excuses and red flags
+
+| Excuse | Reality |
+|---|---|
+| "I can see the bug, I'll just fix it" | Reproduce first. A fix with no failing case is a guess. |
+| "A nil check here stops the error" | It stops the message. If the state should never exist, the bug is still there. |
+| "It is probably taint" | The message says so or it does not. Read it exactly. |
+| "I'll add a guard everywhere to be safe" | Guard only what you operate on; a broad guard drops events that work. |
+
+Red flags: a fix before a reproduction; a claim with no mark (measured, inferred, guess); "fixed"
+reported from a green offline chain when the bug only shows in the game.
 
 ## Reply
 

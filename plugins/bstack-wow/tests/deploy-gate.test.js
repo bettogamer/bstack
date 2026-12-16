@@ -26,16 +26,54 @@ const touch = (file, ms) => fs.utimesSync(file, new Date(ms), new Date(ms));
 const stop = (repo, message, extra) => gate.checkStop(
   Object.assign({ cwd: repo.root, last_assistant_message: message, stop_hook_active: false }, extra), repo.state);
 
+// Sentences taken from real closing messages of addon sessions.
+const ASKS = [
+  'Please /reload and check the panel.',
+  'Ready to test in-game.',
+  'Can you /reload in-game and test it?',
+  'Deployed; please /reload and tell me what /sack shows.',
+  'Pruébalo en el juego.',
+  'Haz /RELOAD y mira BugSack.',
+  'Para comprobarlo, haz `/reload` y mira estas cuatro cosas:',
+  '`/reload` y luego `/sack`.',
+  '`/reload`, abre una run del historial y pulsa Esc.',
+  'Otro `/reload` y leo la sonda.',
+  'Ya está corregido y desplegado, pero falta que confirmes en el juego que ahora sale como compatible.',
+  'Pasan los tests y luacheck; falta tu prueba in-game.',
+  '**Prueba (tras `/reload` en cada cliente):**',
+  'Con `/reload` lo ves.',
+];
+const DOES_NOT_ASK = [
+  'Tests pass, committed.',
+  'I reloaded the config module.',
+  'El juego de datos está completo.',
+  'I did not ask you for an in-game test, so I have not deployed.',
+  'Green here does not mean the addon works in the game.',
+  'The zoom survives a /reload.',
+  'No lo he probado en el juego.',
+  'Los dos ajustes están hechos, desplegados y commiteados, pero sin probar in-game.',
+  '- **Tras un `/reload`:** no recupera las tiradas que estaban abiertas.',
+  'El juego solo guarda los datos al hacer `/reload` o al salir.',
+  'En el juego son filas planas con una línea debajo.',
+  'No hace falta probarlo en el juego.',
+  '',
+];
+
 test('recognises a request for an in-game test, in English and Spanish', () => {
-  for (const m of ['Please /reload and check the panel.', 'Ready to test in-game.', 'Pruébalo en el juego.', 'Haz /RELOAD y mira BugSack.']) {
-    assert.ok(gate.asksForInGameTest(m), m);
-  }
+  for (const m of ASKS) assert.ok(gate.asksForInGameTest(m), m);
 });
 
-test('ignores messages that ask for nothing in the game', () => {
-  for (const m of ['Tests pass, committed.', 'I reloaded the config module.', 'El juego de datos está completo.', '', undefined]) {
-    assert.ok(!gate.asksForInGameTest(m), String(m));
-  }
+test('mentioning the game or /reload is not asking for a test', () => {
+  for (const m of DOES_NOT_ASK) assert.ok(!gate.asksForInGameTest(m), m);
+  assert.ok(!gate.asksForInGameTest(undefined));
+});
+
+test('one asking sentence is enough in a longer message', () => {
+  assert.ok(gate.asksForInGameTest('F2 está hecha.\n\nNo lo he probado en el juego. Haz `/reload` y dime qué sale.'));
+});
+
+test('a code block is not a request', () => {
+  assert.ok(!gate.asksForInGameTest('The macro is:\n\n```\n/reload\n```\n\nIt is committed.'));
 });
 
 test('recognises a deploy script being run', () => {
@@ -55,6 +93,45 @@ test('does not count reading or searching the deploy script as a deploy', () => 
     'grep -n folders scripts/deploy-local.ps1 | head',
     'npm test',
   ]) assert.ok(!gate.isDeployCommand(c), c);
+});
+
+test('the heading of a pull script is a request, in any language', () => {
+  for (const m of ['Listo.\n\n## Pull: panel de botones\n\n1. Abre el panel.', '### **Pull** - window resize\n1. Open it.', '**Pull: fuente nueva**\n1. Mira el título.']) {
+    assert.ok(gate.hasPullHeading(m), m);
+  }
+  for (const m of ['I will pull the data from the dump.', 'Pull requests are not used here.', 'El pull salió bien.']) assert.ok(!gate.hasPullHeading(m), m);
+});
+
+test('recognises the pull skill by name, with or without the plugin prefix', () => {
+  assert.ok(gate.isPullSkill({ skill: 'bstack-wow:pull' }));
+  assert.ok(gate.isPullSkill({ skill: 'pull' }));
+  assert.ok(!gate.isPullSkill({ skill: 'bstack-wow:ready-check' }));
+  assert.ok(!gate.isPullSkill({ skill: 'other:pull-request' }));
+  assert.ok(!gate.isPullSkill(undefined));
+});
+
+test('blocks on a pull heading even when no sentence reads as a request', () => {
+  const repo = makeRepo();
+  assert.match(stop(repo, 'F2 hecha.\n\n## Pull: panel\n\n1. El panel muestra 3 botones.'), /deploy-before-test/);
+});
+
+test('the pull skill opened in this turn makes a mention of the game count', () => {
+  const repo = makeRepo();
+  const message = 'Está listo; se ve con un `/reload`.';
+  assert.strictEqual(stop(repo, message, { prompt_id: 'turn-1' }), null);
+  gate.recordPull(repo.root, repo.state, 'turn-1');
+  assert.match(stop(repo, message, { prompt_id: 'turn-1' }), /deploy-before-test/);
+  assert.strictEqual(stop(repo, message, { prompt_id: 'turn-2' }), null, 'a later turn is not a pull');
+  assert.strictEqual(stop(repo, 'The ready check failed; nothing to test yet.', { prompt_id: 'turn-1' }), null);
+});
+
+test('recording a pull keeps the deploy time, and the other way round', () => {
+  const repo = makeRepo();
+  gate.recordDeploy(repo.root, repo.state, 1234);
+  gate.recordPull(repo.root, repo.state, 'turn-9');
+  assert.strictEqual(gate.readLastDeploy(repo.root, repo.state), 1234);
+  gate.recordDeploy(repo.root, repo.state, 5678);
+  assert.match(stop(repo, 'Se ve con un `/reload`.', { prompt_id: 'turn-9' }) || '', /deploy-before-test/);
 });
 
 test('blocks when there is no record of a deploy', () => {

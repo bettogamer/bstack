@@ -41,5 +41,16 @@ its `dist/cli.js`), `node_modules/`, `npx`, and a `taintlint` checkout next to t
 Green here means the code parses, lints clean and passes its headless tests. It does **not** mean
 the addon works in the game: the local Lua is usually 5.4 and the client runs 5.1, frames and
 events are mocked, and taint only shows up in the live client. A change the player can see still
-needs the in-game check. Report the two separately: "offline chain green" and "verified in-game"
+needs the in-game check: that is the **pull** skill. Report the two separately: "offline chain green" and "verified in-game"
 are different claims.
+
+## Excuses and red flags
+
+| Excuse | Reality |
+|---|---|
+| "It is a one-line change" | One line is enough for a syntax error that stops the whole addon from loading. |
+| "taintlint is not installed here, the rest is green" | `BLOCKED` is not green. Say which tool is missing. |
+| "Those warnings were already there" | Then they are in the output of the last run too. Compare; do not assume. |
+
+Red flags: a commit after a `FAIL`; "all green" reported with a stage `BLOCKED` or `SKIP` left
+unmentioned; the chain run through a subagent that summarizes it.

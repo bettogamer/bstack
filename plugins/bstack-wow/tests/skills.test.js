@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DIR = path.join(__dirname, '..', 'skills');
-const EXPECTED = ['post-wipe', 'ready-check'];
+const EXPECTED = ['post-wipe', 'pull', 'ready-check'];
 
 test('the skill set is exactly the expected one', () => {
   assert.deepStrictEqual(fs.readdirSync(DIR).sort(), EXPECTED);
