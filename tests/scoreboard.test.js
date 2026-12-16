@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const {
-  isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs,
+  isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs, targetOf, contextLines,
 } = require('../scripts/scoreboard.js');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'scoreboard.js');
@@ -111,7 +111,8 @@ test('session figures cover sessions that start in the window and have a prompt'
     { start: null, prompts: 0, peakContext: 0, bigResults: 0, blocks: {} },
   ];
   const r = summarizeSessions(sessions, day(5), day(15), 150000);
-  assert.deepStrictEqual(r, { sessions: 3, prompts: 6, medianPeakContext: 180000, bigSessions: 2, bigResults: 3, pass: 3, fail: 2, blocks: { 'no-push': 3 } });
+  assert.deepStrictEqual(r, { sessions: 3, prompts: 6, medianPeakContext: 180000, bigSessions: 2, bigResults: 3, pass: 3, fail: 2, blocks: { 'no-push': 3 },
+    resultChars: {}, bigBy: {}, promptImages: 0, resultImages: 0 });
 });
 
 const says = (text) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
@@ -161,4 +162,58 @@ test('--json prints the raw figures', () => {
   const out = JSON.parse(r.stdout);
   assert.strictEqual(out.scores[0].repo, 'bstack');
   assert.ok('commits' in out.scores[0].git.now);
+});
+
+// ---- what filled the context ----
+
+const call = (id, name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+const resultOf = (id, content) => ({ type: 'user', timestamp: '2026-12-10T10:00:05Z', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+
+test('a tool call is grouped by its file, its program, its agent or its skill', () => {
+  assert.strictEqual(targetOf('Read', { file_path: 'c:\\Users\\u\\Spotter\\docs\\plan-m2.md' }), 'docs/plan-m2.md');
+  assert.strictEqual(targetOf('Bash', { command: '  node scripts/reduce.js --all dump.lua' }), 'node scripts/reduce.js');
+  assert.strictEqual(targetOf('Agent', { subagent_type: 'scribe', prompt: 'x' }), 'scribe');
+  assert.strictEqual(targetOf('Skill', { skill: 'bstack-wow:ready-check' }), 'bstack-wow:ready-check');
+  assert.strictEqual(targetOf('Grep', { pattern: 'x' }), '');
+  assert.strictEqual(targetOf('Read', null), '');
+});
+
+test('a session records which tools returned the text, which calls were oversized and the images', () => {
+  const s = summarizeSession([
+    { type: 'user', timestamp: '2026-12-10T10:00:00Z', origin: { kind: 'human' }, message: { content: [{ type: 'image' }, { type: 'text', text: 'mira este panel' }] } },
+    call('a', 'Read', { file_path: 'C:/r/docs/ux-pantallas.md' }),
+    resultOf('a', 'x'.repeat(30000)),
+    call('b', 'Read', { file_path: 'C:/r/docs/ux-pantallas.md' }),
+    resultOf('b', 'x'.repeat(25000)),
+    call('c', 'Bash', { command: 'git log --oneline' }),
+    resultOf('c', 'x'.repeat(500)),
+    call('d', 'Read', { file_path: 'C:/r/shots/panel.png' }),
+    resultOf('d', [{ type: 'image' }, { type: 'text', text: 'ok' }]),
+    resultOf('zz', 'x'.repeat(100)),
+  ]);
+  assert.deepStrictEqual(s.resultChars, { Read: 55003, Bash: 500, unknown: 100 });
+  assert.deepStrictEqual(s.bigBy, { 'Read docs/ux-pantallas.md': 2 });
+  assert.strictEqual(s.promptImages, 1);
+  assert.strictEqual(s.resultImages, 1);
+  assert.strictEqual(s.bigResults, 2);
+});
+
+test('the breakdown is summed over the window and printed largest first', () => {
+  const mk = (extra) => ({ start: day(10), prompts: 1, peakContext: 1, bigResults: 0, pass: 0, fail: 0, blocks: {}, ...extra });
+  const w = summarizeSessions([
+    mk({ resultChars: { Read: 600000, Bash: 100000 }, bigBy: { 'Read docs/a.md': 2 }, promptImages: 3, resultImages: 1 }),
+    mk({ resultChars: { Read: 200000, Agent: 100000 }, bigBy: { 'Read docs/a.md': 1, 'Agent scribe': 1 }, promptImages: 2, resultImages: 0 }),
+    mk({}),
+  ], day(5), day(15), 150000);
+  assert.deepStrictEqual(contextLines(w), [
+    '  What filled the context in the last window',
+    '    Tool result text, 1.0M chars: Read 80 %, Agent 10 %, Bash 10 %',
+    '    Results over 20k chars: Read docs/a.md x3, Agent scribe x1',
+    '    Images: 5 in owner prompts, 1 in tool results',
+  ]);
+});
+
+test('a window with no tool results prints no breakdown', () => {
+  const w = summarizeSessions([], day(5), day(15), 150000);
+  assert.deepStrictEqual(contextLines(w), []);
 });

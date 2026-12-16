@@ -62,6 +62,8 @@ Each figure is shown for the window and for the window just before it:
 | In-game tests failed, share of answered | transcripts | Rounds of testing that came back broken. Counts the `Pull verdict: pass` / `fail` line that the `pull` skill of bstack-wow makes the agent write; empty where that skill is not used. |
 | Hook blocks | transcripts | How often each bstack rule had to step in. |
 
+Under the table it says what filled the context in the current window: the share of tool result text by tool, the calls that returned the results over 20k characters (grouped by file, program, agent or skill), and the number of images in owner prompts and in tool results. Read it before proposing a fix for sessions that grow too large.
+
 `--until YYYY-MM-DD` moves the window back, and `--json` prints the raw figures. Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`), so a baseline has to be saved while its transcripts still exist.
 
 ### Retro

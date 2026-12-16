@@ -86,9 +86,24 @@ function textOf(content) {
   return content.map((b) => (b && b.type === 'text' && typeof b.text === 'string' ? b.text : '')).join('\n');
 }
 
+// What a tool call was aimed at, short enough to group by: the file for a file tool, the program
+// for a shell command, the agent type or skill name for those.
+function targetOf(name, input) {
+  const i = input || {};
+  const str = (v) => (typeof v === 'string' ? v : '');
+  if (str(i.file_path)) return str(i.file_path).split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
+  if (str(i.command)) return str(i.command).trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 40);
+  return str(i.subagent_type) || str(i.skill) || '';
+}
+
+const countImages = (content) => (Array.isArray(content) ? content.filter((b) => b && b.type === 'image').length : 0);
+
 // records: the parsed lines of one session file.
 function summarizeSession(records) {
-  const s = { start: null, prompts: 0, peakContext: 0, bigResults: 0, pass: 0, fail: 0, blocks: {} };
+  const s = { start: null, prompts: 0, peakContext: 0, bigResults: 0, pass: 0, fail: 0, blocks: {},
+    resultChars: {}, bigBy: {}, promptImages: 0, resultImages: 0 };
+  const calls = new Map(); // tool_use id -> { name, target }
+  const add = (bag, k, n) => { bag[k] = (bag[k] || 0) + n; };
   const block = (text) => {
     const m = HOOK_BLOCK.exec(text);
     if (m) s.blocks[m[2]] = (s.blocks[m[2]] || 0) + 1;
@@ -99,16 +114,27 @@ function summarizeSession(records) {
       const t = Date.parse(r.timestamp);
       if (s.start === null && !Number.isNaN(t)) s.start = t;
       const content = r.message.content;
-      if (r.origin && r.origin.kind === 'human' && !r.isMeta) s.prompts++;
+      if (r.origin && r.origin.kind === 'human' && !r.isMeta) { s.prompts++; s.promptImages += countImages(content); }
       if (Array.isArray(content)) {
         for (const b of content) {
           if (!b || b.type !== 'tool_result') continue;
           const text = textOf(b.content);
-          if (text.length > BIG_RESULT_CHARS) s.bigResults++;
+          const call = calls.get(b.tool_use_id) || { name: 'unknown', target: '' };
+          add(s.resultChars, call.name, text.length);
+          s.resultImages += countImages(b.content);
+          if (text.length > BIG_RESULT_CHARS) {
+            s.bigResults++;
+            add(s.bigBy, call.target ? call.name + ' ' + call.target : call.name, 1);
+          }
           if (b.is_error && /hook error/.test(text)) block(text);
         }
       }
     } else if (r.type === 'assistant' && r.message) {
+      if (Array.isArray(r.message.content)) {
+        for (const b of r.message.content) {
+          if (b && b.type === 'tool_use' && b.id) calls.set(b.id, { name: String(b.name), target: targetOf(b.name, b.input) });
+        }
+      }
       const v = verdictOf(textOf(r.message.content));
       if (v) s[v]++;
       const u = r.message.usage || {};
@@ -133,7 +159,16 @@ function summarizeSessions(sessions, from, to, big) {
   const blocks = {};
   for (const s of w) for (const k of Object.keys(s.blocks)) blocks[k] = (blocks[k] || 0) + s.blocks[k];
   const sum = (f) => w.reduce((n, s) => n + f(s), 0);
+  const merged = (key) => {
+    const bag = {};
+    for (const s of w) for (const k of Object.keys(s[key] || {})) bag[k] = (bag[k] || 0) + s[key][k];
+    return bag;
+  };
   return {
+    resultChars: merged('resultChars'),
+    bigBy: merged('bigBy'),
+    promptImages: sum((s) => s.promptImages || 0),
+    resultImages: sum((s) => s.resultImages || 0),
     sessions: w.length,
     prompts: sum((s) => s.prompts),
     medianPeakContext: median(w.map((s) => s.peakContext)),
@@ -218,6 +253,25 @@ function rows(score, big) {
   return r.map(([label, f, src]) => [label, f(src.before), f(src.now)]);
 }
 
+// What filled the context in the current window: which tools returned the most text, which
+// calls returned the oversized results, and how many images came in.
+const TOP = 5;
+const top = (bag) => Object.keys(bag).sort((a, b) => bag[b] - bag[a] || (a < b ? -1 : 1)).slice(0, TOP);
+const chars = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1000) + 'k');
+function contextLines(x) {
+  const total = Object.values(x.resultChars).reduce((a, b) => a + b, 0);
+  if (!total && !x.promptImages && !x.resultImages) return [];
+  const lines = ['  What filled the context in the last window'];
+  if (total) {
+    lines.push('    Tool result text, ' + chars(total) + ' chars: ' +
+      top(x.resultChars).map((k) => k + ' ' + pct(x.resultChars[k], total)).join(', '));
+  }
+  const big = top(x.bigBy);
+  if (big.length) lines.push('    Results over 20k chars: ' + big.map((k) => k + ' x' + x.bigBy[k]).join(', '));
+  lines.push('    Images: ' + x.promptImages + ' in owner prompts, ' + x.resultImages + ' in tool results');
+  return lines;
+}
+
 function render(scores, opts) {
   const to = new Date(opts.now).toISOString().slice(0, 10);
   const from = new Date(opts.now - opts.days * DAY).toISOString().slice(0, 10);
@@ -231,6 +285,7 @@ function render(scores, opts) {
     const w0 = Math.max(...table.map((t) => t[0].length));
     const w1 = Math.max(...table.map((t) => t[1].length));
     for (const t of table) lines.push('  ' + t[0].padEnd(w0) + '  ' + t[1].padEnd(w1) + '  ' + t[2]);
+    if (score.sessions) lines.push(...contextLines(score.sessions.now));
     if (score.oldestSession) lines.push('  oldest transcript on disk: ' + score.oldestSession);
     lines.push('');
   }
@@ -272,4 +327,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs, rows };
+module.exports = { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs, rows, targetOf, contextLines };
