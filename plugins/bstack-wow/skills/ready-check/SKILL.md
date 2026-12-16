@@ -9,7 +9,7 @@ One script runs the whole chain and prints a line per stage plus only the lines 
 yourself: it is deterministic and takes seconds, so do not delegate it to a subagent.
 
 ```
-node "<base directory of this skill>/scripts/ready-check.js"
+node "${CLAUDE_SKILL_DIR}/scripts/ready-check.js"
 ```
 
 Run it from anywhere inside the addon repository.
