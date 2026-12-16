@@ -16,19 +16,39 @@ Anything code can check does not go to the owner. If the addon has a self-test c
 (`/<addon> check <phase>`), extend it: it dumps to the SavedVariables and you read the result with
 a reducer script. What is left for the owner is short and visual.
 
-## 2. Ready check
+## 2. Check the screen against its design
+
+Only when the change puts a screen or a control in front of the player; otherwise skip this step
+and say so. Before the owner looks, go through every control you added or changed and write one
+row for each:
+
+| Control | Built with | Design says | Same? |
+|---|---|---|---|
+
+- **Built with:** the component of the project's UI library, by name. A control made by hand
+  (`CreateFrame` and your own textures) needs its reason here, and "the library has none" only
+  counts after you looked in its catalogue.
+- **Design says:** what the design source shows for that control (canvas, spec, screenshot of the
+  mock-up), read now and not from memory. If there is no design for it, write "none".
+- **Same?** yes, or the difference in a few words.
+
+Fix every difference you can before the pull. Each one you leave goes in the script as a question
+to the owner, by name. The owner should never be the one who finds that a combobox became a
+select or that a slider became a hand-made stepper.
+
+## 3. Ready check
 
 Run the **ready-check** skill, whole. On a `FAIL` or `BLOCKED`, stop here and fix it: nobody pulls
 on a red chain.
 
-## 3. Deploy
+## 4. Deploy
 
 Run the repository's deploy script yourself, without asking. `AGENTS.md` has the exact command
 and the client it targets; it is usually
 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-local.ps1 -Flavor <client>`.
 Check that it succeeded. Deploy to every client the test covers.
 
-## 4. Write the script
+## 5. Write the script
 
 The script is the last thing in your message, under a heading that starts with the word **Pull**
 in any language you are writing in (`## Pull: <what is being tested>`). Keep this shape:
@@ -44,11 +64,11 @@ in any language you are writing in (`## Pull: <what is being tested>`). Keep thi
 
 At most ten steps. A longer script goes in the milestone plan, and the message points to it.
 
-## 5. Ask once and stop
+## 6. Ask once and stop
 
 End the turn. Do not keep coding on the assumption that it will pass.
 
-## 6. When the owner answers
+## 7. When the owner answers
 
 Read dumps with a reducer, never whole. Then open your reply with the verdict, alone on the first
 line and in exactly this form, in English whatever language you are writing in:
@@ -75,8 +95,9 @@ Mark as verified in-game ONLY what the owner confirmed, with the date and the cl
 | "Just have a look and tell me how it feels" | An open question gets an opinion. Give values to compare. |
 | "I'll send three small pulls, it is quicker" | Each pull costs the owner a trip into the game. Batch them. |
 | "It is deployed, so it is verified" | Deployed, offline-green and verified in-game are three different claims. |
+| "It follows the design closely enough" | The owner compares it with the design anyway. Compare first, control by control. |
 | "It mostly worked, I'll call it a pass" | A step that did not show its expected value is a fail. The count is only useful if it is honest. |
 
-Red flags: a pull with no deploy since the last edit; a step with no expected value; "verified
+Red flags: a pull with no deploy since the last edit; a screen sent to the owner with no control table; a step with no expected value; "verified
 in-game" written before the owner answered; a second pull sent while the first is unanswered; a
 reply to a test result with no verdict line.

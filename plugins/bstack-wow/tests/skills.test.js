@@ -33,6 +33,18 @@ test('pull: the verdict lines it prescribes are the ones the scoreboard counts',
   assert.deepStrictEqual(lines.map(verdictOf), ['pass', 'fail']);
 });
 
+// Spotter, 2026-12-14 and 2026-12-15: the owner found a select where the design had a combobox and
+// a hand-made stepper where the UI library had a slider, both after being asked to test.
+test('pull: a visible change is compared with its design before the owner sees it', () => {
+  const text = fs.readFileSync(path.join(DIR, 'pull', 'SKILL.md'), 'utf8');
+  const steps = text.split(/\r?\n/).filter((l) => /^## \d+\. /.test(l)).map((l) => l.replace(/^## /, ''));
+  assert.deepStrictEqual(steps.map((l) => parseInt(l, 10)), [1, 2, 3, 4, 5, 6, 7]);
+  const design = steps.findIndex((l) => /design/i.test(l));
+  const ask = steps.findIndex((l) => /^\d+\. Ask/.test(l));
+  assert.ok(design >= 0 && design < ask, 'the design step comes before asking');
+  assert.match(text, /\| Control \| Built with \| Design says \| Same\? \|/);
+});
+
 test('ready-check: the script the skill names exists', () => {
   assert.ok(fs.existsSync(path.join(DIR, 'ready-check', 'scripts', 'ready-check.js')));
 });
