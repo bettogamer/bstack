@@ -1,5 +1,7 @@
 'use strict';
-// Rule: the agent never publishes to a remote. Pushing is always the owner's job.
+// Rule: the agent publishes to a remote only when the owner asks for it. A push is allowed when
+// the prompt being answered asks for one; with no such prompt, or when it cannot be read, it is
+// blocked. Opening a pull request or a release is not a push and is always the owner's job.
 
 const { gitSub, neutralize } = require('../lib/shell.js');
 
@@ -7,19 +9,32 @@ const GIT_PUSH = gitSub('push');
 const GH_PUBLISHES = /\bgh(?:\.exe)?\s+(?:pr\s+create|release\s+create)\b/i;
 const GH_REPO_PUSH = /\bgh(?:\.exe)?\s+repo\s+create\b[^\n;|&]*\s--push\b/i;
 
-function check(toolInput) {
+// "push", "pushea", "pushes": the owner works in Spanish and in English.
+const ASKS = /\bpush\w*/i;
+// "no hagas push", "sin push", "don't push yet": a prompt that names the push to forbid it.
+const FORBIDS = /\b(?:no|sin|nunca|ni|never|not|don'?t|without)\b[^.;\n]{0,25}\bpush/i;
+
+function ownerAsked(ctx) {
+  let prompt = null;
+  try { prompt = ctx && ctx.lastOwnerPrompt ? ctx.lastOwnerPrompt() : null; } catch (_) { return false; }
+  return typeof prompt === 'string' && ASKS.test(prompt) && !FORBIDS.test(prompt);
+}
+
+function check(toolInput, ctx) {
   const command = toolInput && toolInput.command;
   if (typeof command !== 'string' || command === '') return null;
   const code = neutralize(command);
-  let what = null;
-  if (GIT_PUSH.test(code)) what = 'git push';
-  else if (GH_PUBLISHES.test(code)) what = 'a gh command that publishes to the remote';
-  else if (GH_REPO_PUSH.test(code)) what = 'gh repo create --push';
-  if (!what) return null;
-  return 'The command contains ' + what + '. Owner rule: the agent NEVER pushes or publishes to ' +
-    'a remote, in any repository; the owner always does that. Do not retry and do not look for ' +
-    'another route. Leave the work committed locally and tell the owner exactly what is left to ' +
-    'push (branch and/or tags).';
+  if (GH_PUBLISHES.test(code)) {
+    return 'The command contains a gh command that opens a pull request or a release. Owner rule: ' +
+      'the owner always does that, in any repository. Do not retry and do not look for another ' +
+      'route. Leave the work committed locally and tell the owner what is left to publish.';
+  }
+  const what = GIT_PUSH.test(code) ? 'git push' : GH_REPO_PUSH.test(code) ? 'gh repo create --push' : null;
+  if (!what || ownerAsked(ctx)) return null;
+  return 'The command contains ' + what + '. Owner rule: the agent pushes only when the owner asks ' +
+    'for it, and the prompt you are answering does not ask for a push. Do not retry and do not ' +
+    'look for another route. Leave the work committed locally and tell the owner exactly what is ' +
+    'left to push (branch and/or tags); they will ask if they want you to push it.';
 }
 
 module.exports = { name: 'no-push', tools: ['Bash', 'PowerShell'], check };

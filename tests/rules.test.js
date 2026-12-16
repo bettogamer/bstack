@@ -213,3 +213,54 @@ test('process: counts real lines and denies a real dump', () => {
     assert.strictEqual(run(JSON.stringify({ tool_name: 'Read', tool_input: { file_path: path.join(dir, 'nope.json') } })).stdout, '');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---- no-push: the owner asked for it ----
+// Real prompts from Spotter (2026-12-13 and 2026-12-14), where the rule said "never" and the owner
+// asked for the push six times.
+
+const asked = (prompt) => ({ readFile: noFile, lastOwnerPrompt: () => prompt });
+const pushHit = (cmd, prompt) => evaluate('Bash', { command: cmd }, asked(prompt));
+
+test('push: allowed when the owner asked for it in the prompt being answered', () => {
+  assert.strictEqual(pushHit('git push origin main', 'pushea a main'), null);
+  assert.strictEqual(pushHit('git push -u origin main', 'push a origin'), null);
+  assert.strictEqual(pushHit('git add -A && git commit -m "x" && git push', 'aplázalo y cierra F2, commitea y push'), null);
+  assert.strictEqual(pushHit('gh repo create Spotter --private --source . --push', 'crea el repo en GitHub privado y haz push'), null);
+  assert.strictEqual(pushHit('git push origin v0.1.0', 'push the tag too'), null);
+});
+
+test('push: still blocked when the prompt did not ask, or asked not to', () => {
+  for (const prompt of ['haz commit', 'todo ok, haz el commit, el tag y el zip', 'commitea pero no hagas push',
+    'no pushees todavía', 'commit, sin push', "commit it, don't push", 'do not push yet', 'never push', '', null]) {
+    const h = pushHit('git push origin main', prompt);
+    assert.ok(h && h.rule === 'no-push', String(prompt));
+  }
+});
+
+test('push: with no way to read the prompt it stays blocked', () => {
+  assert.ok(pushBlocked('git push'));
+  const h = evaluate('Bash', { command: 'git push' }, { lastOwnerPrompt: () => { throw new Error('no transcript'); } });
+  assert.ok(h && h.rule === 'no-push');
+});
+
+test('push: gh pr create and gh release create are not a push, so asking for a push does not allow them', () => {
+  assert.ok(pushHit('gh pr create --title t --body b', 'pushea a main'));
+  assert.ok(pushHit('gh release create v1.0.0 dist/x.zip', 'pushea a main'));
+});
+
+test('push: the block tells the agent to ask, not to route around', () => {
+  assert.match(pushHit('git push', 'haz commit').reason, /only when the owner asks/i);
+});
+
+test('process: the prompt is read from the transcript the hook is given', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-push-'));
+  const file = path.join(dir, 's.jsonl');
+  const human = (text, extra = {}) => JSON.stringify({ type: 'user', origin: { kind: 'human' }, message: { content: [{ type: 'text', text }] }, ...extra });
+  const toolResult = JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content: 'git push would be nice' }] } });
+  const input = (cmd) => JSON.stringify({ tool_name: 'Bash', tool_input: { command: cmd }, transcript_path: file });
+  fs.writeFileSync(file, [human('pushea a main'), toolResult, human('haz commit'), toolResult].join('\n') + '\n');
+  assert.match(run(input('git push origin main')).stdout, /no-push/);
+  fs.appendFileSync(file, [human('pushea a main'), human('push', { isMeta: true }), toolResult].join('\n') + '\n');
+  assert.strictEqual(run(input('git push origin main')).stdout, '');
+  fs.rmSync(dir, { recursive: true, force: true });
+});

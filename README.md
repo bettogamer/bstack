@@ -21,7 +21,7 @@ bstack is written in English, but it does not change the language you work in: C
 | Piece | Kind | What it does |
 |---|---|---|
 | `hooks/guard.js` | `PreToolUse` hook (Bash, PowerShell, Read) | Runs every matching tool call through the rules in `hooks/rules/`. The first rule that fires blocks the call and tells the agent why. |
-| `hooks/rules/no-push.js` | Rule | The agent never publishes to a remote: blocks `git push` (branches and tags), `gh pr create`, `gh release create` and `gh repo create --push`. Does not fire on `git stash push` or on text inside a commit message. |
+| `hooks/rules/no-push.js` | Rule | The agent pushes only when the owner asks: blocks `git push` (branches and tags) and `gh repo create --push` unless the prompt being answered asks for a push (and does not forbid it), and always blocks `gh pr create` and `gh release create`. Does not fire on `git stash push` or on text inside a commit message. |
 | `hooks/rules/no-ai-attribution.js` | Rule | Blocks commits, tags, PRs and releases whose message carries AI co-authorship (`Co-Authored-By: Claude ...`) or tool attribution (`Generated with ...`). Checks the command and the file passed with `-F` / `--file`. Human co-authors are allowed. |
 | `hooks/rules/no-unbounded-read.js` | Rule | Blocks a `Read` with no `limit` on a data file over 200 lines (`.json`, `.jsonl`, `.csv`, `.tsv`, `.log`, `.xml`, and Lua under `SavedVariables/` or `dumps/`) or on any text file over 2000 lines. Tells the agent to write a reducer script, delegate to a cheap subagent, or read a slice. A `limit` above 2000 does not count as a slice. Images and PDFs pass. |
 

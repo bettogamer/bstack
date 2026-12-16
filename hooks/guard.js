@@ -38,6 +38,23 @@ function countLines(file, cap) {
   } finally { fs.closeSync(fd); }
 }
 
+// The text of the most recent prompt the owner typed in this session, or null.
+function lastOwnerPrompt(transcript) {
+  if (typeof transcript !== 'string' || transcript === '') return null;
+  const lines = fs.readFileSync(transcript, 'utf8').split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].includes('"human"')) continue;
+    let r;
+    try { r = JSON.parse(lines[i]); } catch (_) { continue; }
+    if (!r || r.type !== 'user' || r.isMeta || r.isSidechain || !r.origin || r.origin.kind !== 'human' || !r.message) continue;
+    const c = r.message.content;
+    if (typeof c === 'string') return c;
+    if (!Array.isArray(c)) continue;
+    return c.map((b) => (b && b.type === 'text' && typeof b.text === 'string' ? b.text : '')).join('\n');
+  }
+  return null;
+}
+
 function main() {
   let input;
   try { input = JSON.parse(fs.readFileSync(0, 'utf8')); } catch (_) { return; }
@@ -47,6 +64,7 @@ function main() {
   const hit = evaluate(input.tool_name, input.tool_input, {
     readFile: (f) => fs.readFileSync(abs(f), 'utf8'),
     countLines: (f, cap) => countLines(abs(f), cap),
+    lastOwnerPrompt: () => lastOwnerPrompt(input.transcript_path),
   });
   if (!hit) return;
   process.stdout.write(JSON.stringify({
@@ -63,4 +81,4 @@ if (require.main === module) {
   process.exit(0);
 }
 
-module.exports = { evaluate, countLines };
+module.exports = { evaluate, countLines, lastOwnerPrompt };
