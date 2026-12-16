@@ -9,14 +9,14 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 | Plugin | Scope | Status |
 |---|---|---|
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.1.0 |
-| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | Planned |
+| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.1.0 (one hook) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside (v0.1.0)
+## What's inside the core (v0.1.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -39,6 +39,14 @@ The hook catches attribution lines; Claude Code can also stop generating them. A
 }
 ```
 
+## What's inside bstack-wow (v0.1.0)
+
+Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.toc` file.
+
+| Piece | Kind | What it does |
+|---|---|---|
+| `hooks/deploy-gate.js` | `PostToolUse` + `Stop` hook | The agent deploys before asking for an in-game test. When a deploy script runs (`deploy.ps1`, `deploy-local.ps1`, `.bat`, `.sh`...), the time is recorded for that repository. When the agent ends a turn asking for a test in the game (`/reload`, "in-game", "en el juego") and a `.lua`, `.toc` or `.xml` file is newer than the last recorded deploy, the turn does not end: the agent is told to deploy first. Files under `tests/`, `docs/`, `scripts/` and similar folders do not count. It tells the agent once per turn and never loops. |
+
 ## Install locally
 
 Requires Node on the PATH.
@@ -46,6 +54,7 @@ Requires Node on the PATH.
 ```
 claude plugin marketplace add <path-to-this-folder>
 claude plugin install bstack@bstack-local
+claude plugin install bstack-wow@bstack-local   # only if you write WoW addons
 ```
 
 Inside a session these are `/plugin marketplace add <path>` and `/plugin install bstack@bstack-local`. Changes to the plugin are picked up when a session starts, or with `/reload-plugins`.

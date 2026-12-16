@@ -2,6 +2,7 @@
   "name": "bstack-local",
   "owner": { "name": "bstack" },
   "plugins": [
-    { "name": "bstack", "source": "./", "description": "A development process for Claude Code: rules that enforce themselves. The core works in any project." }
+    { "name": "bstack", "source": "./", "description": "A development process for Claude Code: rules that enforce themselves. The core works in any project." },
+    { "name": "bstack-wow", "source": "./plugins/bstack-wow", "description": "The bstack layer for World of Warcraft addons: rules that only make sense when the code runs inside the game." }
   ]
 }
