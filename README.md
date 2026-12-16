@@ -1,6 +1,18 @@
 # bstack
 
-A development process for World of Warcraft addons with Claude Code, packaged as a plugin. The core idea: a rule you keep repeating stops being prose and becomes a check that enforces itself.
+A development process for Claude Code, packaged as a plugin. The core idea: a rule you keep repeating stops being prose and becomes a check that enforces itself.
+
+## Layers
+
+bstack grows in layers, and a project installs the core plus the layer for its platform:
+
+| Plugin | Scope | Status |
+|---|---|---|
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.1.0 |
+| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | Planned |
+| `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
+
+Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
@@ -46,7 +58,7 @@ npm test
 
 ## Background
 
-bstack borrows ideas from [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan, [mattpocock/skills](https://github.com/mattpocock/skills) and [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills), and adds what none of them cover: the parts of addon development that only exist in World of Warcraft.
+bstack borrows ideas from [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan, [mattpocock/skills](https://github.com/mattpocock/skills) and [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills), and started from what none of them cover: the parts of addon development that only exist in World of Warcraft, which live in the `bstack-wow` layer.
 
 ## License
 

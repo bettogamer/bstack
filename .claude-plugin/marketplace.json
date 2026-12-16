@@ -2,6 +2,6 @@
   "name": "bstack-local",
   "owner": { "name": "bstack" },
   "plugins": [
-    { "name": "bstack", "source": "./", "description": "A development process for World of Warcraft addons with Claude Code." }
+    { "name": "bstack", "source": "./", "description": "A development process for Claude Code: rules that enforce themselves. The core works in any project." }
   ]
 }
