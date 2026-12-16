@@ -47,3 +47,7 @@ npm test
 ## Background
 
 bstack borrows ideas from [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan, [mattpocock/skills](https://github.com/mattpocock/skills) and [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills), and adds what none of them cover: the parts of addon development that only exist in World of Warcraft.
+
+## License
+
+All rights reserved. You may install and use bstack; see [LICENSE](LICENSE).
