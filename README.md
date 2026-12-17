@@ -8,7 +8,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.3.0 (one hook with three rules, a scoreboard, one skill) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.4.0 (one hook with three rules, a scoreboard, a phase tracker, one skill) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.4.0 (one hook, three skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
@@ -16,7 +16,7 @@ Each new piece goes where it belongs: general pieces in the core, platform-speci
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.3.0)
+## What's inside the core (v0.4.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -77,6 +77,36 @@ node scripts/retro-evidence.js --repo ../MyAddon
 ```
 
 The log is one file per repository under `~/.claude/bstack/retros/`, outside any repository because it describes how you work. Set `BSTACK_RETRO_DIR` to keep it elsewhere.
+
+### Phases
+
+`scripts/phase.js` keeps the state of a milestone in its plan, so "where were we?" has one answer and nobody writes a state by hand. A phase is a vertical slice: it ends in something the owner can watch working. The plan carries two tables, found by their markers, with header text in any language:
+
+```markdown
+Signed: 2026-12-18
+
+<!-- bstack:phases -->
+| ID | Phase | State | Shows |
+|----|-------|-------|-------|
+| P1 | Add a quest from the menu | verified | Right click, "Add": the section appears |
+| P2 | Counter per objective | built | The button reads 3/8 and goes up on a kill |
+
+<!-- bstack:verdicts -->
+| Date | Phase | Client | Verdict | Commit |
+|------|-------|--------|---------|--------|
+| 2026-12-19 | P1 | Forever 1.60.1 | pass | a1b2c3d |
+```
+
+The state is one of `planned`, `built`, `verified`, `waived`; anything else is a plan error, and so is a phase whose fourth column does not say what will be seen. Each phase has its contract under a `## P2` heading: what shows, what is in, what is out, what is uncertain.
+
+| Command | What it does |
+|---|---|
+| `phase.js status` | Lists the phases, how many are built and not tested, which to test and which to open next, and the last verdict. |
+| `phase.js open P3` | Fails, naming what is missing, unless the plan is signed, the working tree is clean, P3 is planned and has a contract, and fewer than two phases are built and not tested. On success it prints the contract of P3 and nothing else of the plan. |
+| `phase.js set P3 built` | Writes `planned` or `built` into the table. |
+| `phase.js verdict P3 pass --client "Forever 1.60.1"` | Adds a row with the date and the current commit. `pass` makes the phase `verified`; `fail` leaves it `built`, so it still counts against the cap; `waived` needs `--note` with the owner's reason. |
+
+`--repo` and `--plan` choose the repository and the plan; without `--plan` it takes the one plan under `docs/` that still has open phases. Nothing forces these commands yet: no hook or skill calls them.
 
 ## What's inside bstack-wow (v0.4.0)
 

@@ -1,0 +1,283 @@
+#!/usr/bin/env node
+'use strict';
+// bstack · phase.
+// Reads and writes the state of the phases of a milestone plan, so "where were we?"
+// has one answer and nobody writes a state by hand. The state lives in the plan:
+//
+//   Signed: 2026-12-18
+//
+//   <!-- bstack:phases -->
+//   | ID | Phase | State | Shows |          (header text is free, column order is not)
+//   |----|-------|-------|-------|
+//   | P1 | Add a quest from the menu | built | Right click, "Add": the section appears |
+//
+//   <!-- bstack:verdicts -->
+//   | Date | Phase | Client | Verdict | Commit |
+//
+// States: planned, built, verified, waived. A phase is a vertical slice: the fourth
+// column says what the owner can watch working, and it cannot be empty.
+//
+//   node scripts/phase.js status                      where the milestone stands
+//   node scripts/phase.js open P3                     may P3 start? prints its contract
+//   node scripts/phase.js set P3 built                planned | built
+//   node scripts/phase.js verdict P3 pass --client "Forever 1.60.1" [--note "..."]
+//                                                     pass | fail | waived (waived needs --note)
+//   Options: --repo <path> (default: here), --plan <file> (default: the one open plan under docs/)
+//
+// Exit code: 0 done, 1 a check failed or the plan is malformed, 2 bad usage.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const STATES = ['planned', 'built', 'verified', 'waived'];
+const VERDICTS = ['pass', 'fail', 'waived'];
+const UNTESTED_CAP = 2;
+const PHASES_MARK = '<!-- bstack:phases -->';
+const VERDICTS_MARK = '<!-- bstack:verdicts -->';
+const VERDICTS_HEAD = ['| Date | Phase | Client | Verdict | Commit |', '|------|-------|--------|---------|--------|'];
+
+// ---------------------------------------------------------------- parsing
+
+const cellsOf = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim());
+const plain = (cell) => cell.replace(/[*`]/g, '').trim();
+const isSeparator = (line) => /^\|[\s:|-]+$/.test(line.trim());
+
+// The table that follows a marker: { rows: [{ line, cells }], end } where `line` is a
+// line index and `end` the index of the last table line. Null when there is no marker.
+function tableAfter(lines, mark) {
+  const at = lines.findIndex((l) => l.trim() === mark);
+  if (at === -1) return null;
+  let i = at + 1;
+  while (i < lines.length && lines[i].trim() === '') i++;
+  const rows = [];
+  let end = at;
+  let n = 0;
+  for (; i < lines.length && lines[i].trim().startsWith('|'); i++, n++) {
+    end = i;
+    if (n === 0 || (n === 1 && isSeparator(lines[i]))) continue; // header, separator
+    rows.push({ line: i, cells: cellsOf(lines[i]) });
+  }
+  return { rows, end, mark: at };
+}
+
+// Returns { signed, phases, verdicts, errors, lines, eol }.
+function parsePlan(text) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  const errors = [];
+  const signedLine = lines.map((l) => l.match(/^\s*\**Signed:\**\s*(\d{4}-\d{2}-\d{2})\b/)).find(Boolean);
+  const signed = signedLine ? signedLine[1] : null;
+
+  const phases = [];
+  const table = tableAfter(lines, PHASES_MARK);
+  if (!table) errors.push(`no "${PHASES_MARK}" marker`);
+  else if (table.rows.length === 0) errors.push('the phases table has no rows');
+  for (const row of table ? table.rows : []) {
+    const [id, name, state, shows] = row.cells.map((c) => plain(c || ''));
+    const where = `line ${row.line + 1}`;
+    if (row.cells.length < 4) { errors.push(`${where}: a phase row needs four columns (ID, phase, state, what the owner sees)`); continue; }
+    if (!/^P\d+$/.test(id)) { errors.push(`${where}: "${id}" is not a phase ID (P1, P2, ...)`); continue; }
+    if (phases.some((p) => p.id === id)) errors.push(`${where}: ${id} appears twice`);
+    if (!STATES.includes(state)) errors.push(`${where}: ${id} has state "${state}"; it must be one of ${STATES.join(', ')}`);
+    if (!/[\p{L}\p{N}]/u.test(shows)) errors.push(`${where}: ${id} does not say what the owner will see working; a phase with nothing to watch is a layer, not a slice`);
+    phases.push({ id, name, state, shows, line: row.line });
+  }
+
+  const vt = tableAfter(lines, VERDICTS_MARK);
+  const verdicts = (vt ? vt.rows : []).map((r) => {
+    const [date, phase, client, verdict, commit] = r.cells.map((c) => plain(c || ''));
+    return { date, phase, client, verdict, commit };
+  });
+  return { signed, phases, verdicts, errors, lines, eol, verdictsTable: vt, phasesTable: table };
+}
+
+// The contract of a phase: the text under its heading ("## P3 ..."), up to the next
+// heading of the same or a higher level. Empty string when there is none.
+function contractOf(plan, id) {
+  const head = new RegExp(`^(#{2,4})\\s+\\**${id}\\b`);
+  const start = plan.lines.findIndex((l) => head.test(l));
+  if (start === -1) return '';
+  const level = plan.lines[start].match(head)[1].length;
+  let end = start + 1;
+  while (end < plan.lines.length && !new RegExp(`^#{1,${level}}\\s`).test(plan.lines[end])) end++;
+  const body = plan.lines.slice(start + 1, end).join('\n').trim();
+  return body ? plan.lines[start] + '\n\n' + body : '';
+}
+
+// ---------------------------------------------------------------- finding the plan
+
+function findPlan(repo, explicit) {
+  if (explicit) {
+    const file = path.resolve(repo, explicit);
+    if (!fs.existsSync(file)) throw new Error(`no plan at ${explicit}`);
+    return file;
+  }
+  const found = [];
+  for (const dir of [path.join(repo, 'docs'), repo]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir).sort()) {
+      if (!name.endsWith('.md')) continue;
+      const file = path.join(dir, name);
+      const text = fs.readFileSync(file, 'utf8');
+      if (!text.split(/\r?\n/).some((l) => l.trim() === PHASES_MARK)) continue;
+      found.push({ file, open: parsePlan(text).phases.some((p) => p.state === 'planned' || p.state === 'built') });
+    }
+  }
+  const rel = (f) => path.relative(repo, f.file).replace(/\\/g, '/');
+  if (found.length === 0) throw new Error(`no plan with a "${PHASES_MARK}" table under docs/`);
+  const open = found.filter((f) => f.open);
+  const pick = open.length > 0 ? open : found;
+  if (pick.length > 1) throw new Error(`more than one plan is open (${pick.map(rel).join(', ')}); pass --plan <file>`);
+  return pick[0].file;
+}
+
+// ---------------------------------------------------------------- git
+
+function git(repo, args) {
+  const r = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.trim() : null;
+}
+const dirtyFiles = (repo) => (git(repo, ['status', '--porcelain']) || '').split('\n').filter(Boolean);
+const headCommit = (repo) => git(repo, ['rev-parse', '--short', 'HEAD']) || '-';
+
+// ---------------------------------------------------------------- checks
+
+const untested = (plan) => plan.phases.filter((p) => p.state === 'built');
+
+// Everything that stops a phase from being opened. Empty list: go.
+function openBlockers(plan, id, dirty) {
+  const out = plan.errors.map((e) => 'plan: ' + e);
+  const phase = plan.phases.find((p) => p.id === id);
+  if (!phase) return out.concat(`${id} is not in the phases table`);
+  if (!plan.signed) out.push('the plan is not signed: the owner signs it with a "Signed: YYYY-MM-DD" line');
+  if (phase.state !== 'planned') out.push(`${id} is ${phase.state}, not planned`);
+  const built = untested(plan);
+  if (built.length >= UNTESTED_CAP) {
+    out.push(`${built.length} phases are built and not tested (${built.map((p) => p.id).join(', ')}); the cap is ${UNTESTED_CAP}. Ask the owner to test one, or to waive it`);
+  }
+  if (!contractOf(plan, id)) out.push(`${id} has no contract: add a "## ${id}" section saying what shows, what is in, what is out and what is uncertain`);
+  if (dirty.length > 0) out.push(`the working tree has ${dirty.length} uncommitted file(s); commit or stash first`);
+  return out;
+}
+
+// ---------------------------------------------------------------- writing
+
+const escapeCell = (s) => String(s).replace(/\s+/g, ' ').trim().replace(/(?<!\\)\|/g, '\\|');
+
+function withState(plan, id, state) {
+  const phase = plan.phases.find((p) => p.id === id);
+  const lines = plan.lines.slice();
+  const cells = cellsOf(lines[phase.line]);
+  cells[2] = state;
+  lines[phase.line] = '| ' + cells.join(' | ') + ' |';
+  return lines;
+}
+
+function withVerdictRow(plan, lines, row) {
+  const text = '| ' + [row.date, row.phase, row.client, row.verdict, row.commit].map(escapeCell).join(' | ') + ' |';
+  const vt = plan.verdictsTable;
+  if (vt && vt.end > vt.mark) { lines.splice(vt.end + 1, 0, text); return lines; }
+  if (vt) { lines.splice(vt.mark + 1, 0, ...VERDICTS_HEAD, text); return lines; }
+  lines.splice(plan.phasesTable.end + 1, 0, '', VERDICTS_MARK, ...VERDICTS_HEAD, text);
+  return lines;
+}
+
+// ---------------------------------------------------------------- commands
+
+function renderStatus(plan, planName) {
+  const out = [`Plan: ${planName} (${plan.signed ? 'signed ' + plan.signed : 'NOT SIGNED'})`];
+  const width = Math.max(0, ...plan.phases.map((p) => p.id.length));
+  for (const p of plan.phases) out.push(`  ${p.id.padEnd(width)}  ${p.state.padEnd(8)}  ${p.name}`);
+  const built = untested(plan);
+  out.push(`Built, not tested: ${built.length} of ${UNTESTED_CAP} allowed${built.length ? ' (' + built.map((p) => p.id).join(', ') + ')' : ''}`);
+  if (built.length) out.push(`Next to test: ${built[0].id} - ${built[0].shows}`);
+  const next = plan.phases.find((p) => p.state === 'planned');
+  if (next) out.push(`Next to open: ${next.id}${built.length >= UNTESTED_CAP ? ' (blocked by the cap)' : ''}`);
+  else if (!built.length && plan.phases.length) out.push('Every phase is verified or waived.');
+  const last = plan.verdicts[plan.verdicts.length - 1];
+  if (last) out.push(`Last verdict: ${last.date} ${last.phase} ${last.verdict} (${last.client || '-'}, ${last.commit || '-'})`);
+  for (const e of plan.errors) out.push('PLAN ERROR: ' + e);
+  return out.join('\n');
+}
+
+function parseArgs(argv) {
+  const opts = { repo: process.cwd(), plan: null, client: null, note: null, date: null, words: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (['--repo', '--plan', '--client', '--note', '--date'].includes(a)) {
+      if (argv[i + 1] === undefined) throw new Error(`${a} needs a value`);
+      opts[a.slice(2)] = argv[++i];
+    } else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
+    else opts.words.push(a);
+  }
+  return opts;
+}
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const USAGE = 'usage: phase.js status | open <ID> | set <ID> planned|built | verdict <ID> pass|fail|waived --client <name> [--note <text>]   [--repo <path>] [--plan <file>]';
+
+// Returns { code, out }.
+function run(argv) {
+  let opts;
+  try { opts = parseArgs(argv); } catch (e) { return { code: 2, out: e.message + '\n' + USAGE }; }
+  const [cmd, id, value] = opts.words;
+  if (!['status', 'open', 'set', 'verdict'].includes(cmd)) return { code: 2, out: USAGE };
+
+  let file;
+  try { file = findPlan(opts.repo, opts.plan); } catch (e) { return { code: 1, out: e.message }; }
+  const plan = parsePlan(fs.readFileSync(file, 'utf8'));
+  const planName = path.relative(opts.repo, file).replace(/\\/g, '/');
+  const write = (lines) => fs.writeFileSync(file, lines.join(plan.eol));
+
+  if (cmd === 'status') return { code: plan.errors.length ? 1 : 0, out: renderStatus(plan, planName) };
+  if (!id) return { code: 2, out: USAGE };
+
+  if (cmd === 'open') {
+    const blockers = openBlockers(plan, id, dirtyFiles(opts.repo));
+    if (blockers.length) return { code: 1, out: `${id} cannot be opened:\n` + blockers.map((b) => '  - ' + b).join('\n') };
+    return { code: 0, out: `${id} is open (${planName}). Work from this contract; do not load the rest of the plan.\n\n${contractOf(plan, id)}` };
+  }
+
+  // set and verdict write to the plan: refuse on a malformed one.
+  if (plan.errors.length) return { code: 1, out: 'the plan is malformed:\n' + plan.errors.map((e) => '  - ' + e).join('\n') };
+  const phase = plan.phases.find((p) => p.id === id);
+  if (!phase) return { code: 1, out: `${id} is not in the phases table of ${planName}` };
+
+  if (cmd === 'set') {
+    if (!['planned', 'built'].includes(value)) {
+      return { code: 2, out: 'set takes planned or built; verified and waived come from a verdict:\n' + USAGE };
+    }
+    write(withState(plan, id, value));
+    return { code: 0, out: `${id}: ${phase.state} -> ${value}` };
+  }
+
+  // verdict
+  if (!VERDICTS.includes(value)) return { code: 2, out: USAGE };
+  if (phase.state !== 'built') return { code: 1, out: `${id} is ${phase.state}; only a built phase gets a verdict` };
+  if (value === 'waived' && !opts.note) return { code: 2, out: 'a waiver needs --note with the reason the owner gave' };
+  if (value !== 'waived' && !opts.client) return { code: 2, out: 'a test verdict needs --client (the client and version it was tested on)' };
+  const state = { pass: 'verified', fail: 'built', waived: 'waived' }[value];
+  const row = {
+    date: opts.date || today(), phase: id, client: opts.client || '-',
+    verdict: opts.note ? `${value} - ${opts.note}` : value, commit: headCommit(opts.repo),
+  };
+  write(withVerdictRow(plan, withState(plan, id, state), row));
+  const left = untested(parsePlan(fs.readFileSync(file, 'utf8'))).length;
+  return { code: 0, out: `${id}: ${value} recorded, state ${state}. Built and not tested: ${left} of ${UNTESTED_CAP}.` };
+}
+
+if (require.main === module) {
+  const { code, out } = run(process.argv.slice(2));
+  (code === 0 ? console.log : console.error)(out);
+  process.exit(code);
+}
+
+module.exports = {
+  STATES, VERDICTS, UNTESTED_CAP, PHASES_MARK, VERDICTS_MARK,
+  parsePlan, contractOf, findPlan, openBlockers, withState, withVerdictRow, renderStatus, parseArgs, run,
+};

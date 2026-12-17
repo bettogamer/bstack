@@ -1,5 +1,5 @@
 {
   "name": "bstack",
   "description": "A development process for Claude Code: rules that enforce themselves. The core works in any project.",
-  "version": "0.3.0"
+  "version": "0.4.0"
 }
