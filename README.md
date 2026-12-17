@@ -8,7 +8,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.8.0 (one hook with four rules, a scoreboard, a phase tracker, three skills) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.9.0 (one hook with four rules, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.5.0 (one hook, three skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
@@ -16,7 +16,7 @@ Each new piece goes where it belongs: general pieces in the core, platform-speci
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.8.0)
+## What's inside the core (v0.9.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -105,9 +105,9 @@ The state is one of `planned`, `built`, `verified`, `waived`; anything else is a
 | `phase.js status` | Lists the phases, how many are built and not tested, which to test and which to open next, and the last verdict. |
 | `phase.js check` | Says whether the plan is fit to be signed, and writes nothing. It is not when the tables are malformed, an open phase lacks its contract of four lines (`- Label: text`), a row of the decisions table (the optional `<!-- bstack:decisions -->` marker; the last column is the answer) has no answer, or the plan is over 200 lines, verdict rows aside. A decision without an answer that no contract mentions by its ID is called out, so the phases built on it do not read as settled. |
 | `phase.js sign` | Writes `Signed: <today>` above the phases table when `check` passes, or replaces the date of a plan that was signed before. The `no-unasked-sign` rule lets it run only when the owner's prompt says they sign. |
-| `phase.js open P3` | Fails, naming what is missing, unless the plan is signed, the working tree is clean, P3 is planned and has a contract, and fewer than two phases are built and not tested. On success it prints the contract of P3 and nothing else of the plan. |
+| `phase.js open P3` | Fails, naming what is missing and what to do about it (uncommitted files that are not the agent's are the owner's: ask, never stash), unless the plan is signed, the working tree is clean, P3 is planned and has a contract, and fewer than two phases are built and not tested. On success it prints the contract of P3 and nothing else of the plan. |
 | `phase.js set P3 built` | Writes `planned` or `built` into the table. |
-| `phase.js verdict P3 pass --client "Forever 1.60.1"` | Adds a row with the date and the current commit. `pass` makes the phase `verified`; `fail` leaves it `built`, so it still counts against the cap; `waived` needs `--note` with the owner's reason. |
+| `phase.js verdict P3 pass --client "Forever 1.60.1"` | Adds a row with the date and the current commit. Refuses while files other than the plan are not committed: the row records the commit that was tested. `pass` makes the phase `verified`; `fail` leaves it `built`, so it still counts against the cap; `waived` needs `--note` with the owner's reason. |
 
 `--repo` and `--plan` choose the repository and the plan; without `--plan` it takes the one plan under `docs/` that still has open phases. The `phase` skill (`/bstack:phase`, and Claude reaches for it when you say "start P3") is the procedure around these commands, one phase per session: `status`, `open`, build from the contract with the uncertain part first and the "out" list as a wall, verify, `set built`, commit, ask for the real test, and record the verdict when you answer. It is the only piece that calls the script; a platform layer's test procedure (`pull` in bstack-wow) hands the verdict to it. No hook forces any of this yet: it holds as far as the skill is followed.
 

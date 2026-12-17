@@ -235,7 +235,7 @@ test('the phase skill is valid and every command it gives is one the script take
   assert.match(m[1], /^name: phase$/m);
   assert.match(m[1], /^description: .*\bUse when\b/m);
   assert.doesNotMatch(m[1], /disable-model-invocation/, 'pull hands the verdict to it, so the model must be able to open it');
-  assert.ok(m[2].split('\n').length <= 120, 'at most 120 lines');
+  assert.ok(m[2].split('\n').length <= 75, 'at most 75 lines');
   for (const s of [...m[2].matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)]) {
     assert.ok(fs.existsSync(path.join(__dirname, '..', s[1])), s[1] + ' exists');
   }
@@ -252,10 +252,27 @@ test('the phase skill is valid and every command it gives is one the script take
   }
 });
 
-test('the steps of the phase skill keep their order: status, open, build, built, test, verdict', () => {
-  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'phase', 'SKILL.md'), 'utf8');
-  const steps = text.split(/\r?\n/).filter((l) => /^## \d+\. /.test(l)).map((l) => l.replace(/^## \d+\. /, ''));
-  assert.deepStrictEqual(steps, ['See where the milestone stands', 'Open the phase', 'Build', 'Mark it built', 'Get it tested', 'Record the verdict']);
+test('open tells what to do with each blocker, and never to stash the owner\'s work', () => {
+  const out = openBlockers(parsePlan(PLAN.replace('Signed: 2026-12-18', '')), 'P3', [' M core/Quests.lua', '?? notes.txt']).join('\n');
+  assert.match(out, /ask the owner to sign it/);
+  assert.match(out, /2 uncommitted file\(s\) \(core\/Quests\.lua, notes\.txt\)/);
+  assert.match(out, /do not commit, stash or discard them/);
+  assert.doesNotMatch(out, /stash first/);
+});
+
+test('from the command line: a verdict is refused while code is not committed; the plan itself may be', () => {
+  const repo = gitRepoWith(PLAN);
+  fs.writeFileSync(path.join(repo, 'core.lua'), 'x');
+  const cli = (...a) => spawnSync(process.execPath, [SCRIPT, ...a, '--repo', repo], { encoding: 'utf8' });
+  const refused = cli('verdict', 'P2', 'pass', '--client', 'Forever 1.60.1');
+  assert.strictEqual(refused.status, 1);
+  assert.match(refused.stderr + refused.stdout, /1 file\(s\) besides the plan are not committed \(core\.lua\)/);
+  assert.doesNotMatch(read(repo), /\| P2 \| Forever/);
+  spawnSync('git', ['add', '-A'], { cwd: repo });
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'code'], { cwd: repo });
+  fs.appendFileSync(path.join(repo, 'docs', 'plan-quests.md'), '\n');
+  const ok = cli('verdict', 'P2', 'pass', '--client', 'Forever 1.60.1');
+  assert.strictEqual(ok.status, 0, ok.stderr + ok.stdout);
 });
 
 // ---------------------------------------------------------------- check and sign

@@ -151,6 +151,9 @@ function git(repo, args) {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 const dirtyFiles = (repo) => (git(repo, ['status', '--porcelain']) || '').split('\n').filter(Boolean);
+// The path of a `git status --porcelain` line.
+// The status letters may have lost a leading space, and a rename reads "old -> new".
+const pathOf = (line) => line.replace(/^\s*\S{1,2}\s+/, '').replace(/^.* -> /, '').replace(/^"|"$/g, '');
 const headCommit = (repo) => git(repo, ['rev-parse', '--short', 'HEAD']) || '-';
 
 // ---------------------------------------------------------------- checks
@@ -162,14 +165,14 @@ function openBlockers(plan, id, dirty) {
   const out = plan.errors.map((e) => 'plan: ' + e);
   const phase = plan.phases.find((p) => p.id === id);
   if (!phase) return out.concat(`${id} is not in the phases table`);
-  if (!plan.signed) out.push('the plan is not signed: the owner signs it with a "Signed: YYYY-MM-DD" line');
+  if (!plan.signed) out.push('the plan is not signed: ask the owner to sign it (the plan skill checks it and records the signature); do not write the line yourself');
   if (phase.state !== 'planned') out.push(`${id} is ${phase.state}, not planned`);
   const built = untested(plan);
   if (built.length >= UNTESTED_CAP) {
     out.push(`${built.length} phases are built and not tested (${built.map((p) => p.id).join(', ')}); the cap is ${UNTESTED_CAP}. Ask the owner to test one, or to waive it`);
   }
   if (!contractOf(plan, id)) out.push(`${id} has no contract: add a "## ${id}" section saying what shows, what is in, what is out and what is uncertain`);
-  if (dirty.length > 0) out.push(`the working tree has ${dirty.length} uncommitted file(s); commit or stash first`);
+  if (dirty.length > 0) out.push(`the working tree has ${dirty.length} uncommitted file(s) (${dirty.slice(0, 5).map(pathOf).join(', ')}${dirty.length > 5 ? ', ...' : ''}). Changes you did not make in this session are the owner's: ask, and do not commit, stash or discard them`);
   return out;
 }
 
@@ -328,6 +331,11 @@ function run(argv) {
   if (phase.state !== 'built') return { code: 1, out: `${id} is ${phase.state}; only a built phase gets a verdict` };
   if (value === 'waived' && !opts.note) return { code: 2, out: 'a waiver needs --note with the reason the owner gave' };
   if (value !== 'waived' && !opts.client) return { code: 2, out: 'a test verdict needs --client (the client and version it was tested on)' };
+  // The row records HEAD: with code that is not committed, HEAD is not what was tested.
+  const loose = dirtyFiles(opts.repo).map(pathOf).filter((f) => f !== planName);
+  if (loose.length) {
+    return { code: 1, out: `${loose.length} file(s) besides the plan are not committed (${loose.slice(0, 5).join(', ')}${loose.length > 5 ? ', ...' : ''}): the verdict records the commit that was tested. Commit what belongs to ${id}; if the changes are the owner's, ask` };
+  }
   const state = { pass: 'verified', fail: 'built', waived: 'waived' }[value];
   const row = {
     date: opts.date || today(), phase: id, client: opts.client || '-',
