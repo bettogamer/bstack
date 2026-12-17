@@ -9,6 +9,7 @@ const path = require('path');
 
 const RULES = [
   require('./rules/no-push.js'),
+  require('./rules/no-unasked-sign.js'),
   require('./rules/no-ai-attribution.js'),
   require('./rules/no-unbounded-read.js'),
 ];

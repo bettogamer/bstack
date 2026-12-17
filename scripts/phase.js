@@ -196,7 +196,12 @@ function planProblems(plan) {
     }
   }
   for (const d of plan.decisions) {
-    if (!hasText(d.answer)) out.push(`line ${d.line + 1}: decision ${d.id || '?'} has no answer; the owner answers it before signing`);
+    if (hasText(d.answer)) continue;
+    let problem = `line ${d.line + 1}: decision ${d.id || '?'} has no answer; the owner answers it before signing`;
+    // An open decision that no contract mentions makes the phases built on it read as settled.
+    const named = d.id && plan.phases.some((p) => new RegExp(`(?<![\\p{L}\\p{N}])${d.id}(?![\\p{L}\\p{N}])`, 'u').test(contractOf(plan, p.id)));
+    if (d.id && !named) problem += `. No phase names ${d.id}: write it in the "uncertain" line of every phase that depends on it`;
+    out.push(problem);
   }
   const size = plan.lines.length - (plan.verdictsTable ? plan.verdictsTable.rows.length : 0);
   if (size > MAX_PLAN_LINES) {

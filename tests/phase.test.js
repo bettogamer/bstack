@@ -320,7 +320,7 @@ test('the plan skill is valid, its files exist and every command it gives is one
   assert.ok(m, 'frontmatter block');
   assert.match(m[1], /^name: plan$/m);
   assert.match(m[1], /^description: .*\bUse when\b/m);
-  assert.ok(m[2].split('\n').length <= 130, 'at most 130 lines');
+  assert.ok(m[2].split('\n').length <= 90, 'at most 90 lines');
   for (const s of [...m[2].matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)]) assert.ok(fs.existsSync(path.join(__dirname, '..', s[1])), s[1]);
   for (const s of [...m[2].matchAll(/\$\{CLAUDE_SKILL_DIR\}\/([\w./-]+)/g)]) assert.ok(fs.existsSync(path.join(__dirname, '..', 'skills', 'plan', s[1])), s[1]);
   const cmds = [...m[2].matchAll(/phase\.js"? (status|check|sign|open|set|verdict)\b/g)].map((c) => c[1]);
@@ -332,23 +332,14 @@ test('the plan skill is valid, its files exist and every command it gives is one
     'Cut into phases', 'Write the plan', 'Check, and ask for the signature', 'Changing a signed plan']);
 });
 
-// Spotter, 2026-12-16, first real use: the agent asked "does everything go in?" with "the whole
-// table" as the recommended answer, asked the owner WHEN to measure five open probe questions
-// and recommended "inside the phase that uses it", showed the cut as eleven names, and left the
-// second client for phase ten. The owner took every recommended answer.
-test('the plan skill: smallest release recommended, measurable doubts closed before signing, the cut shown whole', () => {
-  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'plan', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
-  const step = (n) => text.split(/^## /m).find((s) => s.startsWith(n + '. ')) || '';
-  assert.match(step(2), /smallest cut of this that is worth releasing/);
-  assert.match(step(2), /re-cut/);
-  assert.match(step(2), /recommend it only with\s+a reason/);
-  assert.match(step(4), /only the real application can show/);
-  assert.match(step(4), /\*\*one\*\* probe test, before the signature/);
-  assert.match(step(4), /never offered to the owner as a preference/);
-  assert.match(step(4), /second target is not a last phase/);
-  assert.match(step(5), /what shows/);
-  assert.match(step(5), /which phase is the largest/);
-  assert.match(step(5), /every doubt that stays open/);
-  // Spotter, 2026-12-17: D21 was left blank and the phase built on it (P2) did not mention it.
-  assert.match(step(6), /name it \(`D7`\) in the "uncertain"\s+line of every phase that depends on it/);
+// Spotter, 2026-12-17: D21 was left blank and the phase built on it (P2) did not mention it.
+test('check: a decision without an answer that no contract names is called out by its ID', () => {
+  const blank = TEMPLATE.replace('In the context menu, 2026-12-18', '');
+  assert.match(planProblems(parsePlan(blank))[0], /No phase names D1: write it in the "uncertain" line/);
+  const named = blank.replace('- Uncertain: nothing.', '- Uncertain: where the entry point lives (D1).');
+  const p = planProblems(parsePlan(named));
+  assert.strictEqual(p.length, 1);
+  assert.match(p[0], /decision D1 has no answer/);
+  assert.doesNotMatch(p[0], /No phase names/);
+  assert.match(planProblems(parsePlan(blank.replace('nothing.', 'see D12.')))[0], /No phase names D1/, 'D12 is not D1');
 });

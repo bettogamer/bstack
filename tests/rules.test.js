@@ -285,3 +285,51 @@ test('process: the prompt is read from the transcript the hook is given', () => 
   assert.strictEqual(run(input('git push origin main')).stdout, '');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// ---- no-unasked-sign ----
+
+const SIGN_CMD = 'node "C:/Users/x/.claude/plugins/bstack/scripts/phase.js" sign';
+const signHit = (cmd, prompt, tool = 'Bash') => evaluate(tool, { command: cmd }, asked(prompt));
+const signBlocked = (cmd, prompt, tool) => { const h = signHit(cmd, prompt, tool); return h !== null && h.rule === 'no-unasked-sign'; };
+
+test('sign: runs when the prompt being answered says the owner signs', () => {
+  for (const prompt of ['sí, firmo', 'firma', 'Fírmalo', 'no veo problemas, firmo', 'ok, sign it', 'signed, go on']) {
+    assert.strictEqual(signHit(SIGN_CMD, prompt), null, prompt);
+  }
+  assert.strictEqual(signHit('node scripts/phase.js --plan docs/plan-a.md sign --date 2026-12-18', 'firmo'), null);
+});
+
+test('sign: blocked when the prompt does not say so, says no, or cannot be read', () => {
+  for (const prompt of ['se ve bien', 'sí', 'ok, sigue', 'no firmo todavía', 'sin firmar, arranca P1', "don't sign yet", 'revisa el diseño', null]) {
+    assert.ok(signBlocked(SIGN_CMD, prompt), String(prompt));
+  }
+  assert.ok(signBlocked('node scripts/phase.js --plan docs/plan-a.md sign', 'se ve bien'));
+  assert.ok(signBlocked('git add -A; node "x/phase.js" --repo "C:/a b" sign', 'se ve bien', 'PowerShell'));
+  const h = evaluate('Bash', { command: SIGN_CMD }, { lastOwnerPrompt: () => { throw new Error('no transcript'); } });
+  assert.ok(h && h.rule === 'no-unasked-sign');
+});
+
+test('sign: the other commands of the script and text that names it pass', () => {
+  for (const cmd of ['node "x/phase.js" check', 'node "x/phase.js" status', 'node "x/phase.js" open P1',
+    'git commit -m "docs: phase.js sign now replaces the date"', 'node other.js sign', 'grep -n sign scripts/phase.js']) {
+    assert.strictEqual(signHit(cmd, 'se ve bien'), null, cmd);
+  }
+});
+
+test('sign: a "Signed:" line is not written into a plan by hand, whatever the prompt says', () => {
+  const plan = '# Plan\n\n<!-- bstack:phases -->\n| ID | Phase | State | Shows |\n';
+  const ctx = (text) => ({ readFile: () => { if (text === null) throw new Error('no file'); return text; }, lastOwnerPrompt: () => 'firmo' });
+  const edit = (input, text) => evaluate('Edit', input, ctx(text));
+  const write = (input, text) => evaluate('Write', input, ctx(text));
+  const rule = (h) => h && h.rule;
+  assert.strictEqual(rule(edit({ file_path: 'docs/plan.md', old_string: '# Plan\n', new_string: '# Plan\n\nSigned: 2026-12-18\n' }, plan)), 'no-unasked-sign');
+  assert.strictEqual(rule(write({ file_path: 'docs/plan.md', content: 'Signed: 2026-12-18\n\n' + plan }, null)), 'no-unasked-sign');
+  assert.strictEqual(rule(write({ file_path: 'docs/plan.md', content: '**Signed:** 2026-12-18\n\n' + plan }, plan)), 'no-unasked-sign');
+  // A signature the plan already carries stays; other files and other lines are not plans.
+  const signed = 'Signed: 2026-12-18\n\n' + plan;
+  assert.strictEqual(write({ file_path: 'docs/plan.md', content: signed + '\n## P1\n' }, signed), null);
+  assert.strictEqual(edit({ file_path: 'docs/plan.md', old_string: 'Signed: 2026-12-18', new_string: 'Signed: 2026-12-18\n\nGoal: x' }, signed), null);
+  assert.strictEqual(edit({ file_path: 'docs/notes.md', old_string: 'a', new_string: 'Signed: 2026-12-18' }, 'no marker here'), null);
+  assert.strictEqual(edit({ file_path: 'tests/phase.test.js', old_string: 'a', new_string: 'Signed: 2026-12-18' }, plan), null);
+  assert.strictEqual(edit({ file_path: 'docs/plan.md', old_string: 'a', new_string: 'The owner signed it.' }, plan), null);
+});

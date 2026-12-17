@@ -8,7 +8,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.7.0 (one hook with three rules, a scoreboard, a phase tracker, three skills) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.8.0 (one hook with four rules, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.5.0 (one hook, three skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
@@ -16,12 +16,13 @@ Each new piece goes where it belongs: general pieces in the core, platform-speci
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.7.0)
+## What's inside the core (v0.8.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
-| `hooks/guard.js` | `PreToolUse` hook (Bash, PowerShell, Read) | Runs every matching tool call through the rules in `hooks/rules/`. The first rule that fires blocks the call and tells the agent why. |
+| `hooks/guard.js` | `PreToolUse` hook (Bash, PowerShell, Read, Edit, Write) | Runs every matching tool call through the rules in `hooks/rules/`. The first rule that fires blocks the call and tells the agent why. |
 | `hooks/rules/no-push.js` | Rule | The agent pushes only when the owner asks: blocks `git push` (branches and tags) and `gh repo create --push` unless the prompt being answered asks for a push (and does not forbid it). `gh pr create` and `gh release create` follow the same rule with their own words: the prompt must ask for a pull request or a release with a verb ("abre un PR", "create the release"); asking for a push does not allow them, and naming a release is not asking for one. Does not fire on `git stash push` or on text inside a commit message. |
+| `hooks/rules/no-unasked-sign.js` | Rule | The owner signs a plan: blocks `phase.js sign` unless the prompt being answered says so by name ("firmo", "sign it") and does not forbid it. Also blocks an `Edit` or `Write` that adds a `Signed:` line by hand to a Markdown plan (a file with the phases marker), whatever the prompt says: `sign` checks the plan first. |
 | `hooks/rules/no-ai-attribution.js` | Rule | Blocks commits, tags, PRs and releases whose message carries AI co-authorship (`Co-Authored-By: Claude ...`) or tool attribution (`Generated with ...`). Checks the command and the file passed with `-F` / `--file`. Human co-authors are allowed. |
 | `hooks/rules/no-unbounded-read.js` | Rule | Blocks a `Read` with no `limit` on a data file over 200 lines (`.json`, `.jsonl`, `.csv`, `.tsv`, `.log`, `.xml`, and Lua under `SavedVariables/` or `dumps/`) or on any text file over 2000 lines. Tells the agent to write a reducer script, delegate to a cheap subagent, or read a slice. A `limit` above 2000 does not count as a slice. Images and PDFs pass. |
 
@@ -102,8 +103,8 @@ The state is one of `planned`, `built`, `verified`, `waived`; anything else is a
 | Command | What it does |
 |---|---|
 | `phase.js status` | Lists the phases, how many are built and not tested, which to test and which to open next, and the last verdict. |
-| `phase.js check` | Says whether the plan is fit to be signed, and writes nothing. It is not when the tables are malformed, an open phase lacks its contract of four lines (`- Label: text`), a row of the decisions table (the optional `<!-- bstack:decisions -->` marker; the last column is the answer) has no answer, or the plan is over 200 lines, verdict rows aside. |
-| `phase.js sign` | Writes `Signed: <today>` above the phases table when `check` passes, or replaces the date of a plan that was signed before. |
+| `phase.js check` | Says whether the plan is fit to be signed, and writes nothing. It is not when the tables are malformed, an open phase lacks its contract of four lines (`- Label: text`), a row of the decisions table (the optional `<!-- bstack:decisions -->` marker; the last column is the answer) has no answer, or the plan is over 200 lines, verdict rows aside. A decision without an answer that no contract mentions by its ID is called out, so the phases built on it do not read as settled. |
+| `phase.js sign` | Writes `Signed: <today>` above the phases table when `check` passes, or replaces the date of a plan that was signed before. The `no-unasked-sign` rule lets it run only when the owner's prompt says they sign. |
 | `phase.js open P3` | Fails, naming what is missing, unless the plan is signed, the working tree is clean, P3 is planned and has a contract, and fewer than two phases are built and not tested. On success it prints the contract of P3 and nothing else of the plan. |
 | `phase.js set P3 built` | Writes `planned` or `built` into the table. |
 | `phase.js verdict P3 pass --client "Forever 1.60.1"` | Adds a row with the date and the current commit. `pass` makes the phase `verified`; `fail` leaves it `built`, so it still counts against the cap; `waived` needs `--note` with the owner's reason. |
