@@ -1,12 +1,14 @@
 'use strict';
 // Rule: the agent publishes to a remote only when the owner asks for it. A push is allowed when
 // the prompt being answered asks for one; with no such prompt, or when it cannot be read, it is
-// blocked. Opening a pull request or a release is not a push and is always the owner's job.
+// blocked. Opening a pull request or a release follows the same rule with its own words: asking
+// for a push does not ask for a pull request, and naming a release is not asking to create one.
 
 const { gitSub, neutralize } = require('../lib/shell.js');
 
 const GIT_PUSH = gitSub('push');
-const GH_PUBLISHES = /\bgh(?:\.exe)?\s+(?:pr\s+create|release\s+create)\b/i;
+const GH_PR = /\bgh(?:\.exe)?\s+pr\s+create\b/i;
+const GH_RELEASE = /\bgh(?:\.exe)?\s+release\s+create\b/i;
 const GH_REPO_PUSH = /\bgh(?:\.exe)?\s+repo\s+create\b[^\n;|&]*\s--push\b/i;
 
 // "push", "pushea", "pushes": the owner works in Spanish and in English.
@@ -14,20 +16,38 @@ const ASKS = /\bpush\w*/i;
 // "no hagas push", "sin push", "don't push yet": a prompt that names the push to forbid it.
 const FORBIDS = /\b(?:no|sin|nunca|ni|never|not|don'?t|without)\b[^.;\n]{0,25}\bpush/i;
 
+// A pull request or a release is asked for with a verb: "abre un PR", "crea la release",
+// "open a pull request". "Revisa el PR 12" and "arranca P6, el release" ask for neither.
+const VERB = "(?:crea|cree|create|abr[aei]|open|haz|hagas|make|publi|sube|lanza|mand|send|submit)\\w*";
+const NOT = "(?:no|sin|nunca|ni|never|not|don'?t|without)";
+const asksFor = (thing) => new RegExp('\\b' + VERB + '\\b[^.;\\n]{0,40}\\b(?:' + thing + ')\\b', 'i');
+const forbids = (thing) => new RegExp('\\b' + NOT + '\\b[^.;\\n]{0,40}\\b(?:' + thing + ')\\b', 'i');
+const PR = 'prs?|pull\\s+requests?';
+const RELEASE = 'releases?';
+
+function ownerPrompt(ctx) {
+  try { const p = ctx && ctx.lastOwnerPrompt ? ctx.lastOwnerPrompt() : null; return typeof p === 'string' ? p : null; } catch (_) { return null; }
+}
 function ownerAsked(ctx) {
-  let prompt = null;
-  try { prompt = ctx && ctx.lastOwnerPrompt ? ctx.lastOwnerPrompt() : null; } catch (_) { return false; }
-  return typeof prompt === 'string' && ASKS.test(prompt) && !FORBIDS.test(prompt);
+  const prompt = ownerPrompt(ctx);
+  return prompt !== null && ASKS.test(prompt) && !FORBIDS.test(prompt);
+}
+function ownerAskedFor(ctx, thing) {
+  const prompt = ownerPrompt(ctx);
+  return prompt !== null && asksFor(thing).test(prompt) && !forbids(thing).test(prompt);
 }
 
 function check(toolInput, ctx) {
   const command = toolInput && toolInput.command;
   if (typeof command !== 'string' || command === '') return null;
   const code = neutralize(command);
-  if (GH_PUBLISHES.test(code)) {
-    return 'The command contains a gh command that opens a pull request or a release. Owner rule: ' +
-      'the owner always does that, in any repository. Do not retry and do not look for another ' +
-      'route. Leave the work committed locally and tell the owner what is left to publish.';
+  for (const [re, thing, name] of [[GH_PR, PR, 'a pull request'], [GH_RELEASE, RELEASE, 'a release']]) {
+    if (re.test(code) && !ownerAskedFor(ctx, thing)) {
+      return 'The command contains a gh command that opens ' + name + '. Owner rule: the agent opens ' +
+        'one only when the owner asks for it, and the prompt you are answering does not ask for ' + name +
+        '. Do not retry and do not look for another route. Leave the work as it is and tell the ' +
+        'owner what is left to publish; they will ask if they want you to do it.';
+    }
   }
   const what = GIT_PUSH.test(code) ? 'git push' : GH_REPO_PUSH.test(code) ? 'gh repo create --push' : null;
   if (!what || ownerAsked(ctx)) return null;

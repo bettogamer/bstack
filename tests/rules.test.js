@@ -252,6 +252,27 @@ test('push: the block tells the agent to ask, not to route around', () => {
   assert.match(pushHit('git push', 'haz commit').reason, /only when the owner asks/i);
 });
 
+// Owner decision, 2026-12-17: a pull request and a release follow the rule of the push.
+test('gh pr create and gh release create: allowed when the prompt asks for that thing with a verb', () => {
+  for (const prompt of ['abre un PR con esto', 'crea el pull request', 'open a PR against main', 'haz el PR', 'push y abre el pr']) {
+    assert.strictEqual(pushHit('gh pr create --title t --body b', prompt), null, prompt);
+  }
+  for (const prompt of ['crea la release 0.2.0 en GitHub', 'publica el release', 'create the release with the zip']) {
+    assert.strictEqual(pushHit('gh release create v0.2.0 dist/x.zip', prompt), null, prompt);
+  }
+});
+
+test('gh pr create and gh release create: naming the thing is not asking for it, and one does not allow the other', () => {
+  for (const prompt of ['revisa el PR 12', 'no abras el PR todavía', 'commitea, sin crear PR', 'que dice el pr?', null]) {
+    assert.ok(pushHit('gh pr create --title t --body b', prompt), String(prompt));
+  }
+  for (const prompt of ['arranca P6, el release', 'prepara el changelog del release', 'no crees la release aún', 'todo ok, haz el commit, el tag y el zip']) {
+    assert.ok(pushHit('gh release create v0.2.0 dist/x.zip', prompt), String(prompt));
+  }
+  assert.ok(pushHit('gh release create v0.2.0', 'abre un PR'));
+  assert.ok(pushHit('gh pr create --fill', 'crea la release'));
+});
+
 test('process: the prompt is read from the transcript the hook is given', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-push-'));
   const file = path.join(dir, 's.jsonl');

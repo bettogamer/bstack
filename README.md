@@ -8,7 +8,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.6.2 (one hook with three rules, a scoreboard, a phase tracker, three skills) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.7.0 (one hook with three rules, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.5.0 (one hook, three skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
@@ -16,12 +16,12 @@ Each new piece goes where it belongs: general pieces in the core, platform-speci
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.6.2)
+## What's inside the core (v0.7.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
 | `hooks/guard.js` | `PreToolUse` hook (Bash, PowerShell, Read) | Runs every matching tool call through the rules in `hooks/rules/`. The first rule that fires blocks the call and tells the agent why. |
-| `hooks/rules/no-push.js` | Rule | The agent pushes only when the owner asks: blocks `git push` (branches and tags) and `gh repo create --push` unless the prompt being answered asks for a push (and does not forbid it), and always blocks `gh pr create` and `gh release create`. Does not fire on `git stash push` or on text inside a commit message. |
+| `hooks/rules/no-push.js` | Rule | The agent pushes only when the owner asks: blocks `git push` (branches and tags) and `gh repo create --push` unless the prompt being answered asks for a push (and does not forbid it). `gh pr create` and `gh release create` follow the same rule with their own words: the prompt must ask for a pull request or a release with a verb ("abre un PR", "create the release"); asking for a push does not allow them, and naming a release is not asking for one. Does not fire on `git stash push` or on text inside a commit message. |
 | `hooks/rules/no-ai-attribution.js` | Rule | Blocks commits, tags, PRs and releases whose message carries AI co-authorship (`Co-Authored-By: Claude ...`) or tool attribution (`Generated with ...`). Checks the command and the file passed with `-F` / `--file`. Human co-authors are allowed. |
 | `hooks/rules/no-unbounded-read.js` | Rule | Blocks a `Read` with no `limit` on a data file over 200 lines (`.json`, `.jsonl`, `.csv`, `.tsv`, `.log`, `.xml`, and Lua under `SavedVariables/` or `dumps/`) or on any text file over 2000 lines. Tells the agent to write a reducer script, delegate to a cheap subagent, or read a slice. A `limit` above 2000 does not count as a slice. Images and PDFs pass. |
 
