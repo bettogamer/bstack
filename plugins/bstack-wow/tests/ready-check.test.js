@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { classify, chunk, formatReport, exitCode, parseArgs } = require('../skills/ready-check/scripts/ready-check.js');
+const { classify, chunk, formatReport, exitCode, parseArgs, verdictLine } = require('../skills/ready-check/scripts/ready-check.js');
 
 const FILES = [
   'MyAddon/MyAddon.toc', 'MyAddon/core/Engine.lua', 'MyAddon/ui/Panel.lua',
@@ -55,4 +55,19 @@ test('arguments: stages, line cap and files', () => {
   assert.deepStrictEqual(o.only, ['luac', 'tests']);
   assert.strictEqual(o.maxLines, 9);
   assert.deepStrictEqual(o.files, ['A/core/X.lua']);
+});
+
+test('the verdict line says what the result allows', () => {
+  const pass = { stage: 'luac -p', status: 'PASS' };
+  const skip = { stage: 'tests', status: 'SKIP', note: 'no tests/run.lua and no .busted' };
+  const blocked = { stage: 'taintlint', status: 'BLOCKED', note: 'taintlint not found' };
+  const fail = { stage: 'luacheck', status: 'FAIL', note: '2' };
+  assert.match(verdictLine([pass, blocked, fail]), /^Verdict: FAIL .*Do not commit\.$/);
+  assert.match(verdictLine([pass, blocked, skip]), /^Verdict: BLOCKED - taintlint did not run \(taintlint not found\)\..*not a pass\.$/);
+  assert.strictEqual(verdictLine([pass, skip]), 'Verdict: offline chain green (skipped: tests). This is not an in-game check.');
+  assert.strictEqual(verdictLine([pass]), 'Verdict: offline chain green. This is not an in-game check.');
+});
+
+test('a run of some files or some stages does not call the chain green without saying so', () => {
+  assert.match(verdictLine([{ stage: 'luac -p', status: 'PASS' }], true), /for the part that ran\. Run it whole/);
 });

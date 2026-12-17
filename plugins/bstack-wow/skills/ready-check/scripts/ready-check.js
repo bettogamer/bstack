@@ -59,6 +59,20 @@ function formatReport(results, maxLines = 25) {
   return lines.join('\n');
 }
 
+// The last line of the report says what the result allows, so the reader does not have to remember it.
+function verdictLine(results, partial) {
+  const of = (status) => results.filter((r) => r.status === status);
+  if (of('FAIL').length) return 'Verdict: FAIL - fix the lines above and run again. Do not commit.';
+  const blocked = of('BLOCKED');
+  if (blocked.length) {
+    return 'Verdict: BLOCKED - ' + blocked.map((r) => r.stage + ' did not run (' + r.note + ')').join('; ')
+      + '. Tell the owner which tool is missing; this is not a pass.';
+  }
+  const skipped = of('SKIP').map((r) => r.stage);
+  return 'Verdict: offline chain green' + (skipped.length ? ' (skipped: ' + skipped.join(', ') + ')' : '')
+    + (partial ? ', for the part that ran. Run it whole, with no arguments, before a commit.' : '. This is not an in-game check.');
+}
+
 const exitCode = (results) => (results.every((r) => r.status === 'PASS' || r.status === 'SKIP') ? 0 : 1);
 
 // ---- running tools -------------------------------------------------------------------------
@@ -181,9 +195,10 @@ function main() {
   if (opts.only.includes('taintlint')) results.push(stageTaintlint(root, all.addonDirs));
   if (opts.only.includes('tests')) results.push(stageTests(root));
   console.log(formatReport(results, opts.maxLines));
+  console.log('\n' + verdictLine(results, opts.files.length > 0 || opts.only.length < STAGES.length));
   process.exit(exitCode(results));
 }
 
 if (require.main === module) main();
 
-module.exports = { classify, chunk, formatReport, exitCode, parseArgs };
+module.exports = { classify, chunk, formatReport, exitCode, parseArgs, verdictLine };
