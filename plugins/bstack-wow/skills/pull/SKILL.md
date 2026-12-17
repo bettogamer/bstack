@@ -83,8 +83,10 @@ One line per pull. It is `pass` only when every step showed what was expected; a
 `ok` or `fail`: judge it against the expected values, and ask when you cannot tell. The bstack
 scoreboard counts these lines, so a pull with no verdict line was never counted.
 
-Mark as verified in-game ONLY what the owner confirmed, with the date and the client. On a
-`fail`, run the **post-wipe** skill.
+Mark as verified in-game ONLY what the owner confirmed, with the date and the client. When the
+pull tested a phase of a milestone plan, that mark is a row the script writes: record it with
+step 6 of the **phase** skill of the bstack core, for a `pass` and for a `fail` alike, and never
+by editing the plan. On a `fail`, run the **post-wipe** skill.
 
 ## Excuses and red flags
 

@@ -48,3 +48,11 @@ test('pull: a visible change is compared with its design before the owner sees i
 test('ready-check: the script the skill names exists', () => {
   assert.ok(fs.existsSync(path.join(DIR, 'ready-check', 'scripts', 'ready-check.js')));
 });
+
+test('pull: the verdict of a phase goes through the phase skill of the core, which exists', () => {
+  const text = fs.readFileSync(path.join(DIR, 'pull', 'SKILL.md'), 'utf8');
+  assert.match(text, /step 6 of the \*\*phase\*\* skill of the bstack core/);
+  const core = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'skills', 'phase', 'SKILL.md'), 'utf8');
+  assert.match(core, /^## 6\. Record the verdict$/m);
+  assert.doesNotMatch(text, /phase\.js/, 'pull cannot name a script of another plugin');
+});

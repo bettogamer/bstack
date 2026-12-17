@@ -225,3 +225,35 @@ test('from the command line: open checks the real tree and prints only the contr
 
   assert.strictEqual(cli('nonsense').status, 2);
 });
+
+// ---------------------------------------------------------------- the skill
+
+test('the phase skill is valid and every command it gives is one the script takes', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'phase', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  assert.ok(m, 'frontmatter block');
+  assert.match(m[1], /^name: phase$/m);
+  assert.match(m[1], /^description: .*\bUse when\b/m);
+  assert.doesNotMatch(m[1], /disable-model-invocation/, 'pull hands the verdict to it, so the model must be able to open it');
+  assert.ok(m[2].split('\n').length <= 120, 'at most 120 lines');
+  for (const s of [...m[2].matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)]) {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', s[1])), s[1] + ' exists');
+  }
+  // Every "phase.js <words>" in the body, run against a real plan: none is a usage error.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-phase-skill-'));
+  fs.mkdirSync(path.join(dir, 'docs'));
+  const cmds = [...m[2].matchAll(/phase\.js"? ((?:status|open|set|verdict)[^\n`]*)/g)].map((c) => c[1].trim());
+  for (const name of ['status', 'open', 'set', 'verdict']) assert.ok(cmds.some((c) => c.startsWith(name)), name + ' is in the skill');
+  for (const c of cmds) {
+    fs.writeFileSync(path.join(dir, 'docs', 'plan.md'), PLAN);
+    const argv = (c.match(/"[^"]*"|\S+/g) || []).map((w) => w.replace(/^"|"$/g, '')).map((w) => (w === 'P3' && /^verdict/.test(c) ? 'P2' : w));
+    const r = run([...argv, '--repo', dir]);
+    assert.notStrictEqual(r.code, 2, c + ' -> ' + r.out);
+  }
+});
+
+test('the steps of the phase skill keep their order: status, open, build, built, test, verdict', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'phase', 'SKILL.md'), 'utf8');
+  const steps = text.split(/\r?\n/).filter((l) => /^## \d+\. /.test(l)).map((l) => l.replace(/^## \d+\. /, ''));
+  assert.deepStrictEqual(steps, ['See where the milestone stands', 'Open the phase', 'Build', 'Mark it built', 'Get it tested', 'Record the verdict']);
+});

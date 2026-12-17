@@ -8,15 +8,15 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.4.0 (one hook with three rules, a scoreboard, a phase tracker, one skill) |
-| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.4.0 (one hook, three skills, three agents) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.5.0 (one hook with three rules, a scoreboard, a phase tracker, two skills) |
+| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.5.0 (one hook, three skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.4.0)
+## What's inside the core (v0.5.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -106,9 +106,9 @@ The state is one of `planned`, `built`, `verified`, `waived`; anything else is a
 | `phase.js set P3 built` | Writes `planned` or `built` into the table. |
 | `phase.js verdict P3 pass --client "Forever 1.60.1"` | Adds a row with the date and the current commit. `pass` makes the phase `verified`; `fail` leaves it `built`, so it still counts against the cap; `waived` needs `--note` with the owner's reason. |
 
-`--repo` and `--plan` choose the repository and the plan; without `--plan` it takes the one plan under `docs/` that still has open phases. Nothing forces these commands yet: no hook or skill calls them.
+`--repo` and `--plan` choose the repository and the plan; without `--plan` it takes the one plan under `docs/` that still has open phases. The `phase` skill (`/bstack:phase`, and Claude reaches for it when you say "start P3") is the procedure around these commands, one phase per session: `status`, `open`, build from the contract with the uncertain part first and the "out" list as a wall, verify, `set built`, commit, ask for the real test, and record the verdict when you answer. It is the only piece that calls the script; a platform layer's test procedure (`pull` in bstack-wow) hands the verdict to it. No hook forces any of this yet: it holds as far as the skill is followed.
 
-## What's inside bstack-wow (v0.4.0)
+## What's inside bstack-wow (v0.5.0)
 
 Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.toc` file.
 
@@ -122,7 +122,7 @@ Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.t
 |---|---|
 | `ready-check` | Nobody pulls until everyone is ready. Runs the offline chain with one script (`skills/ready-check/scripts/ready-check.js`): `luac -p`, luacheck, taintlint and the tests. Prints a line per stage (`PASS`, `FAIL`, `BLOCKED`, `SKIP`) and only the lines that fail. A missing tool is `BLOCKED`, never a pass. It needs no model: the script finds the files itself (no vendored `libs/`, no `related-addons/`). |
 | `post-wipe` | After a wipe you find what killed the raid before pulling again. The procedure for a bug: read the error exactly, reproduce it without the owner when possible, find the root cause, decide whether a guard is a fix or a way to hide the bug, verify, and turn the lesson into a check. |
-| `pull` | After the ready check comes the pull. The procedure for asking the owner to test in the game: decide what only the game can show, compare a visible change with its design control by control, ready check, deploy, and write a script with a fixed shape (client, steps with expected values already computed, what to report back) under a `## Pull:` heading. When the owner answers, the agent opens its reply with `Pull verdict: pass` or `Pull verdict: fail - <what>`, which the scoreboard counts. |
+| `pull` | After the ready check comes the pull. The procedure for asking the owner to test in the game: decide what only the game can show, compare a visible change with its design control by control, ready check, deploy, and write a script with a fixed shape (client, steps with expected values already computed, what to report back) under a `## Pull:` heading. When the owner answers, the agent opens its reply with `Pull verdict: pass` or `Pull verdict: fail - <what>`, which the scoreboard counts. When the pull tested a phase of a milestone plan, the verdict is also recorded in the plan through the `phase` skill of the core. |
 
 The three tell one cycle: `ready-check`, then `pull`, and `post-wipe` when it goes wrong. They are invoked as `/bstack-wow:<name>`, and Claude also reaches for them on its own.
 
