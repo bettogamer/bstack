@@ -51,7 +51,10 @@ test('a fix just outside the window still counts against a tag inside it', () =>
 });
 
 test('the transcript folder name replaces every non-alphanumeric character', () => {
-  assert.strictEqual(slugFor('c:\\Users\\Usuario\\Documents\\Workspace\\bstack'), 'c--Users-Usuario-Documents-Workspace-bstack');
+  // A path that is absolute on the machine running the test: a Windows path is relative on macOS.
+  const slug = slugFor(path.resolve(path.sep, 'Users', 'Some User', 'my.repo_1'));
+  assert.match(slug, /^[a-zA-Z0-9-]+$/);
+  assert.ok(slug.endsWith('-Users-Some-User-my-repo-1'), slug);
 });
 
 const human = (text, ts) => ({ type: 'user', timestamp: ts, origin: { kind: 'human' }, message: { content: [{ type: 'text', text }] } });
