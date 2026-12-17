@@ -349,4 +349,6 @@ test('the plan skill: smallest release recommended, measurable doubts closed bef
   assert.match(step(5), /what shows/);
   assert.match(step(5), /which phase is the largest/);
   assert.match(step(5), /every doubt that stays open/);
+  // Spotter, 2026-12-17: D21 was left blank and the phase built on it (P2) did not mention it.
+  assert.match(step(6), /name it \(`D7`\) in the "uncertain"\s+line of every phase that depends on it/);
 });

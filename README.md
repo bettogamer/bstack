@@ -8,7 +8,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.6.1 (one hook with three rules, a scoreboard, a phase tracker, three skills) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.6.2 (one hook with three rules, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.5.0 (one hook, three skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
@@ -16,7 +16,7 @@ Each new piece goes where it belongs: general pieces in the core, platform-speci
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.6.1)
+## What's inside the core (v0.6.2)
 
 | Piece | Kind | What it does |
 |---|---|---|

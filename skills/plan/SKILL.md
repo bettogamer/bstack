@@ -88,7 +88,8 @@ its docs in. Keep the three markers and the state words as they are; header text
 The file goes under `docs/`.
 
 - **Decisions:** one row each, with who decides and the answer with its date. An unanswered
-  row is allowed while you work and blocks the signature.
+  row is allowed while you work and blocks the signature; name it (`D7`) in the "uncertain"
+  line of every phase that depends on it, so the phase does not read as settled.
 - **Out of scope:** what a reader would expect and will not find.
 - **Phases:** every state is `planned`. The fourth column is what the owner will see.
 - **A contract per phase**, under `## P1`: four list lines for what shows, what is in, what
