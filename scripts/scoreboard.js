@@ -73,8 +73,9 @@ const slugFor = (repoPath) => path.resolve(repoPath).replace(/[^a-zA-Z0-9]/g, '-
 const HOOK_BLOCK = /\b(bstack(?:-[a-z0-9]+)?) \[([a-z0-9-]+)\]/;
 
 // The line the bstack-wow `pull` skill makes the agent write when the owner reports
-// the result of an in-game test. Returns 'pass', 'fail' or null.
-const VERDICT = /^[ \t>*_`]*Pull verdict:[ \t*_`]*(pass|fail)\b/im;
+// the result of an in-game test. Returns 'pass', 'fail', 'incomplete' or null. A test the owner
+// could not finish is not a failed one: it is counted apart.
+const VERDICT = /^[ \t>*_`]*Pull verdict:[ \t*_`]*(pass|fail|incomplete)\b/im;
 function verdictOf(text) {
   const m = VERDICT.exec(text);
   return m ? m[1].toLowerCase() : null;
@@ -100,7 +101,7 @@ const countImages = (content) => (Array.isArray(content) ? content.filter((b) =>
 
 // records: the parsed lines of one session file.
 function summarizeSession(records) {
-  const s = { start: null, prompts: 0, peakContext: 0, bigResults: 0, pass: 0, fail: 0, blocks: {},
+  const s = { start: null, prompts: 0, peakContext: 0, bigResults: 0, pass: 0, fail: 0, incomplete: 0, blocks: {},
     resultChars: {}, bigBy: {}, promptImages: 0, resultImages: 0 };
   const calls = new Map(); // tool_use id -> { name, target }
   const add = (bag, k, n) => { bag[k] = (bag[k] || 0) + n; };
@@ -176,6 +177,7 @@ function summarizeSessions(sessions, from, to, big) {
     bigResults: sum((s) => s.bigResults),
     pass: sum((s) => s.pass || 0),
     fail: sum((s) => s.fail || 0),
+    incomplete: sum((s) => s.incomplete || 0),
     blocks,
   };
 }
@@ -256,7 +258,7 @@ function rows(score, big) {
     r.push(['Peak context, median session', (x) => kTok(x.medianPeakContext), s]);
     r.push(['Sessions over ' + kTok(big) + ' tokens', (x) => x.bigSessions + ' of ' + x.sessions, s]);
     r.push(['Tool results over 20k chars, per session', (x) => (x.sessions ? (x.bigResults / x.sessions).toFixed(1) : '-'), s]);
-    r.push(['In-game tests failed, share of answered', (x) => (x.pass + x.fail ? pct(x.fail, x.pass + x.fail) + ' (' + x.fail + ' of ' + (x.pass + x.fail) + ')' : '-'), s]);
+    r.push(['In-game tests failed, share of answered', (x) => (x.pass + x.fail ? pct(x.fail, x.pass + x.fail) + ' (' + x.fail + ' of ' + (x.pass + x.fail) + ')' : '-') + (x.incomplete ? ', ' + x.incomplete + ' incomplete' : ''), s]);
     r.push(['Hook blocks', (x) => blocksLine(x.blocks), s]);
   }
   return r.map(([label, f, src]) => [label, f(src.before), f(src.now)]);

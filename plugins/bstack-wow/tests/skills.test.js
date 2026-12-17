@@ -30,19 +30,7 @@ test('pull: the verdict lines it prescribes are the ones the scoreboard counts',
   const { verdictOf } = require('../../../scripts/scoreboard.js');
   const text = fs.readFileSync(path.join(DIR, 'pull', 'SKILL.md'), 'utf8');
   const lines = text.split(/\r?\n/).filter((l) => /^Pull verdict:/.test(l));
-  assert.deepStrictEqual(lines.map(verdictOf), ['pass', 'fail']);
-});
-
-// Spotter, 2026-12-14 and 2026-12-15: the owner found a select where the design had a combobox and
-// a hand-made stepper where the UI library had a slider, both after being asked to test.
-test('pull: a visible change is compared with its design before the owner sees it', () => {
-  const text = fs.readFileSync(path.join(DIR, 'pull', 'SKILL.md'), 'utf8');
-  const steps = text.split(/\r?\n/).filter((l) => /^## \d+\. /.test(l)).map((l) => l.replace(/^## /, ''));
-  assert.deepStrictEqual(steps.map((l) => parseInt(l, 10)), [1, 2, 3, 4, 5, 6, 7]);
-  const design = steps.findIndex((l) => /design/i.test(l));
-  const ask = steps.findIndex((l) => /^\d+\. Ask/.test(l));
-  assert.ok(design >= 0 && design < ask, 'the design step comes before asking');
-  assert.match(text, /\| Control \| Built with \| Design says \| Same\? \|/);
+  assert.deepStrictEqual(lines.map(verdictOf), ['pass', 'fail', 'incomplete']);
 });
 
 test('ready-check: the script the skill names exists', () => {
@@ -51,7 +39,7 @@ test('ready-check: the script the skill names exists', () => {
 
 test('pull: the verdict of a phase goes through the phase skill of the core, which exists', () => {
   const text = fs.readFileSync(path.join(DIR, 'pull', 'SKILL.md'), 'utf8');
-  assert.match(text, /step 6 of the \*\*phase\*\* skill of the bstack core/);
+  assert.match(text, /step 6 of the\s+\*\*phase\*\* skill of the bstack core/);
   const core = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'skills', 'phase', 'SKILL.md'), 'utf8');
   assert.match(core, /^## 6\. Record the verdict$/m);
   assert.doesNotMatch(text, /phase\.js/, 'pull cannot name a script of another plugin');

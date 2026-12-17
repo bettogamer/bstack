@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
-const {
+const { rows,
   isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs, targetOf, contextLines,
 } = require('../scripts/scoreboard.js');
 
@@ -111,7 +111,7 @@ test('session figures cover sessions that start in the window and have a prompt'
     { start: null, prompts: 0, peakContext: 0, bigResults: 0, blocks: {} },
   ];
   const r = summarizeSessions(sessions, day(5), day(15), 150000);
-  assert.deepStrictEqual(r, { sessions: 3, prompts: 6, medianPeakContext: 180000, bigSessions: 2, bigResults: 3, pass: 3, fail: 2, blocks: { 'no-push': 3 },
+  assert.deepStrictEqual(r, { sessions: 3, prompts: 6, medianPeakContext: 180000, bigSessions: 2, bigResults: 3, pass: 3, fail: 2, incomplete: 0, blocks: { 'no-push': 3 },
     resultChars: {}, bigBy: {}, promptImages: 0, resultImages: 0 });
 });
 
@@ -123,6 +123,18 @@ test('reads the verdict line of a pull', () => {
   assert.strictEqual(verdictOf('Leí la sonda.\n\nPull verdict: FAIL - sin glow'), 'fail');
   assert.strictEqual(verdictOf('The pull verdict: pass is written by the agent'), null);
   assert.strictEqual(verdictOf('Pull verdict: pending'), null);
+});
+
+// Spotter, 2026-12-17: the owner answered "solo pude hacer hasta el 3" and the test went down as a
+// fail, so the scoreboard read "failed 100 % (2 of 2)" with one test that had not failed.
+test('a test the owner could not finish is counted apart from the failed ones', () => {
+  assert.strictEqual(verdictOf('Pull verdict: incomplete - solo se corrieron los pasos 1 a 3'), 'incomplete');
+  const s = summarizeSession([says('Pull verdict: incomplete - pasos 4 a 10 sin correr'), says('Pull verdict: fail - la sonda rompe'), says('Pull verdict: pass')]);
+  assert.deepStrictEqual([s.pass, s.fail, s.incomplete], [1, 1, 1]);
+  const zero = { commits: 0, activeDays: 0, fixes: 0, tags: 0, tagsFixedSoon: 0, aiTrailers: 0 };
+  const win = { sessions: 1, prompts: 3, medianPeakContext: 0, bigSessions: 0, bigResults: 0, pass: 1, fail: 1, incomplete: 1, blocks: {} };
+  const row = rows({ git: { now: zero, before: zero }, sessions: { now: win, before: { ...win, incomplete: 0 } } }, 150000).find((r) => /^In-game tests failed/.test(r[0]));
+  assert.deepStrictEqual(row.slice(1), ['50 % (1 of 2)', '50 % (1 of 2), 1 incomplete']);
 });
 
 test('a session counts the verdicts the agent wrote, not those of subagents', () => {

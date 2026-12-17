@@ -55,7 +55,7 @@ const lastSegment = (name) => String(name).trim().replace(/^\//, '').split(':').
 // ---------------------------------------------------------------- one session
 
 function digestSession(records) {
-  const d = { start: null, prompts: [], goAheads: 0, blocks: {}, fails: [], passes: 0, skills: {}, agents: {} };
+  const d = { start: null, prompts: [], goAheads: 0, blocks: {}, fails: [], passes: 0, incompletes: [], skills: {}, agents: {} };
   const bump = (bag, key) => { if (key) bag[key] = (bag[key] || 0) + 1; };
   const block = (text) => { const m = HOOK_BLOCK.exec(text); if (m) bump(d.blocks, m[2]); };
   for (const r of records) {
@@ -90,6 +90,7 @@ function digestSession(records) {
         if (b.type === 'text' && typeof b.text === 'string') {
           const v = verdictOf(b.text);
           if (v === 'pass') d.passes++;
+          if (v === 'incomplete') d.incompletes.push(short((/^.*Pull verdict:.*$/im.exec(b.text) || [''])[0].replace(/^[\s>*_`]+/, '')));
           if (v === 'fail') d.fails.push(short((/^.*Pull verdict:.*$/im.exec(b.text) || [''])[0].replace(/^[\s>*_`]+/, '')));
         } else if (b.type === 'tool_use' && b.input) {
           if (b.name === 'Skill') bump(d.skills, lastSegment(b.input.skill || ''));
@@ -161,8 +162,8 @@ function render(e) {
   if (!e.sessions) { L.push('No transcripts found for this repository.'); return L.join('\n') + '\n'; }
   L.push('Sessions: ' + e.sessions.length + ' · owner prompts: ' + e.promptCount + ' (' + e.goAheads + ' bare go-aheads left out)');
   L.push('Hook blocks: ' + counts(e.blocks));
-  L.push('In-game tests: ' + e.passes + ' passed, ' + e.fails.length + ' failed');
-  for (const f of e.fails) L.push('  - ' + f);
+  L.push('In-game tests: ' + e.passes + ' passed, ' + e.fails.length + ' failed, ' + e.incompletes.length + ' incomplete');
+  for (const f of [...e.fails, ...e.incompletes]) L.push('  - ' + f);
   L.push('Skills used: ' + counts(e.skills));
   L.push('Agents used: ' + counts(e.agents));
   const unused = (kind, used) => e.pieces[kind].filter((n) => !used[n]).sort().join(', ') || 'none';
@@ -249,6 +250,7 @@ function collect(repo, opts) {
   e.agents = merge(sessions.map((s) => s.agents));
   e.passes = sessions.reduce((n, s) => n + s.passes, 0);
   e.fails = sessions.flatMap((s) => s.fails);
+  e.incompletes = sessions.flatMap((s) => s.incompletes);
   // Keep the newest prompts when there are more than the cap.
   let room = maxPrompts;
   for (let i = sessions.length - 1; i >= 0; i--) {

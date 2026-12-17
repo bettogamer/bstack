@@ -8,15 +8,15 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.10.0 (one hook with four rules, a scoreboard, a phase tracker, three skills) |
-| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.5.0 (one hook, three skills, three agents) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.11.0 (one hook with four rules, a scoreboard, a phase tracker, three skills) |
+| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.6.0 (one hook, three skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.10.0)
+## What's inside the core (v0.11.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -60,7 +60,7 @@ Each figure is shown for the window and for the window just before it:
 | Peak context, median session | transcripts | How full sessions get. |
 | Sessions over 150k tokens | transcripts | Sessions that grew past the point where a fresh one is cheaper (`--big` changes the threshold). |
 | Tool results over 20k chars, per session | transcripts | Large data loaded into the main thread. |
-| In-game tests failed, share of answered | transcripts | Rounds of testing that came back broken. Counts the `Pull verdict: pass` / `fail` line that the `pull` skill of bstack-wow makes the agent write; empty where that skill is not used. |
+| In-game tests failed, share of answered | transcripts | Rounds of testing that came back broken. Counts the `Pull verdict: pass` / `fail` line that the `pull` skill of bstack-wow makes the agent write; empty where that skill is not used. A test the owner could not finish is `Pull verdict: incomplete`: it is shown next to the share and does not count as failed. |
 | Hook blocks | transcripts | How often each bstack rule had to step in. |
 
 Under the table it says what filled the context in the current window: the share of tool result text by tool, the calls that returned the results over 20k characters (grouped by file, program, agent or skill), and the number of images in owner prompts and in tool results. Read it before proposing a fix for sessions that grow too large.
@@ -115,7 +115,7 @@ The state is one of `planned`, `built`, `verified`, `waived`; anything else is a
 
 The `plan` skill (`/bstack:plan`) is how a plan gets written. It reads before asking, attacks the premise ("what is the smallest cut that is worth releasing?", and that cut is the recommended scope), interviews in rounds of up to four questions with a recommended answer each, and sorts every doubt that is left into a fact (the agent finds it), a fact only the real application can show (all of them in one probe test before the signature, on every target the project ships to), a decision of the owner (asked, never closed by the agent) or a matter of look and feel (a throwaway prototype on its own branch; only the decision reaches the plan). Then it cuts the work into vertical phases, the thinnest end-to-end path first and the most uncertain next, writes the plan from `skills/plan/template.md` with no test scripts or logs in it, runs `check`, and stops to ask for the signature. It runs `sign` only after the owner says yes, and it never opens a phase in the planning session. The same skill re-cuts an existing plan and changes a signed one, which needs signing again.
 
-## What's inside bstack-wow (v0.5.0)
+## What's inside bstack-wow (v0.6.0)
 
 Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.toc` file.
 
@@ -129,7 +129,7 @@ Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.t
 |---|---|
 | `ready-check` | Nobody pulls until everyone is ready. Runs the offline chain with one script (`skills/ready-check/scripts/ready-check.js`): `luac -p`, luacheck, taintlint and the tests. Prints a line per stage (`PASS`, `FAIL`, `BLOCKED`, `SKIP`) and only the lines that fail. A missing tool is `BLOCKED`, never a pass. It needs no model: the script finds the files itself (no vendored `libs/`, no `related-addons/`). |
 | `post-wipe` | After a wipe you find what killed the raid before pulling again. The procedure for a bug: read the error exactly, reproduce it without the owner when possible, find the root cause, decide whether a guard is a fix or a way to hide the bug, verify, and turn the lesson into a check. |
-| `pull` | After the ready check comes the pull. The procedure for asking the owner to test in the game: decide what only the game can show, compare a visible change with its design control by control, ready check, deploy, and write a script with a fixed shape (client, steps with expected values already computed, what to report back) under a `## Pull:` heading. When the owner answers, the agent opens its reply with `Pull verdict: pass` or `Pull verdict: fail - <what>`, which the scoreboard counts. When the pull tested a phase of a milestone plan, the verdict is also recorded in the plan through the `phase` skill of the core. |
+| `pull` | After the ready check comes the pull. The procedure for asking the owner to test in the game: decide what only the game can show, compare a visible change with its design control by control, ready check, deploy, and write a script with a fixed shape (client, steps with expected values already computed, what to report back) under a `## Pull:` heading. When the owner answers, the agent opens its reply with `Pull verdict: pass`, `Pull verdict: fail - <what>` or `Pull verdict: incomplete - <which steps were not run>`, which the scoreboard counts. When the pull tested a phase of a milestone plan, the verdict is also recorded in the plan through the `phase` skill of the core. |
 
 The three tell one cycle: `ready-check`, then `pull`, and `post-wipe` when it goes wrong. They are invoked as `/bstack-wow:<name>`, and Claude also reaches for them on its own.
 
