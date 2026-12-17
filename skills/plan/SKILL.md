@@ -27,9 +27,13 @@ before anything else.
 
 ## 2. Attack the premise
 
-The first question is always the same: **what is the smallest cut of this that can be seen
-working?** Say what you think it is and why. An idea that survives this is a milestone; one
-that fits in a session is a single change and needs no plan: say so and stop.
+The first question is always the same, also when you re-cut a plan that exists: **what is the
+smallest cut of this that is worth releasing?** Name it, and make it the recommended answer
+of the scope question. "All of it" is an option the owner may pick; you recommend it only with
+a reason why nothing smaller is worth shipping. The owner tends to take the recommended
+answer, so a lazy recommendation becomes the plan.
+
+An idea that fits in one session is a single change and needs no plan: say so and stop.
 
 ## 3. Interview in rounds
 
@@ -49,8 +53,14 @@ Each open doubt is one of three kinds, and each has one way out:
 | Kind | Way out |
 |---|---|
 | A fact (what an API returns, what the code does) | You find it: read, search, or measure it with a probe. |
+| A fact only the real application can show (it costs the owner a test) | Gather them all into **one** probe test, before the signature. |
 | A decision that is the owner's (scope, behaviour, wording) | Ask. Never close it yourself. |
 | How it will look or feel in use | A throwaway prototype in the real application, on its own branch. |
+
+A measurable fact is never offered to the owner as a preference ("when do we measure it?").
+It is put off into a phase only when it cannot be measured without the code of that phase,
+and the contract says so. When the project ships to more than one target (two clients, two
+platforms), the probe runs on each of them now: the second target is not a last phase.
 
 The prototype answers one doubt with the least code that shows it, and the owner looks at it.
 It is never merged and never grown into the feature: only the decision reaches the plan. A
@@ -67,8 +77,9 @@ prototype is compared with.
   about five files, or whose "shows" lists two unrelated things.
 - IDs are `P1`, `P2`... in the order they will be built.
 
-Show the owner the list (ID, name, what shows) before writing the document, and iterate
-until they agree with the cut.
+Show the owner the cut before writing the document: a table of ID, name and what shows, then
+which phase is the largest and why it is not split, and every doubt that stays open with the
+phase it waits in. Iterate until they agree. A list of names is not the cut.
 
 ## 6. Write the plan
 
@@ -108,13 +119,14 @@ the date. Never widen a phase that is open; that is a new phase.
 |---|---|
 | "I have enough to start, the rest will come up" | What comes up mid-phase costs a phase. Ask or prototype now. |
 | "The first phase sets up the foundations" | Foundations show nothing. Build the thinnest thing that runs and grow it. |
+| "The first phase does not depend on it, we can measure later" | A plan signed over a measurable doubt gets rewritten when the doubt lands. One probe test now. |
+| "Everything in the old plan goes in" | That is the scope nobody questioned. Recommend the smallest release. |
 | "This doubt is small, I'll pick the sensible option" | If it is the owner's decision, the sensible option is a recommendation, not an answer. |
-| "The prototype works, I'll keep it" | It was written to answer a question, not to last. The decision is what you keep. |
 | "I'll put the test steps in the plan so they are not lost" | The plan loaded in every session is what filled them. Steps belong to the test. |
 | "They said it looks good, that is a signature" | Looking good is not signing. Ask for it by name. |
-| "One more question to be thorough" | A question that changes nothing in the cut is the owner's time spent on your comfort. |
 
-Red flags: a phase with nothing to watch; a question the code could answer; a decision row
+Red flags: a scope question whose recommended answer is "all"; an "uncertain" line a probe
+could close today; a second target left for the end; a phase with nothing to watch; a question the code could answer; a decision row
 you answered for the owner; prototype code on the main branch; a `Signed:` line written by
 hand or before the owner said yes; a plan that grew past its ceiling; a phase opened in the
 planning session.

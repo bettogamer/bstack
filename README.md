@@ -8,7 +8,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.6.0 (one hook with three rules, a scoreboard, a phase tracker, three skills) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.6.1 (one hook with three rules, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.5.0 (one hook, three skills, three agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
 
@@ -16,7 +16,7 @@ Each new piece goes where it belongs: general pieces in the core, platform-speci
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.6.0)
+## What's inside the core (v0.6.1)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -110,7 +110,7 @@ The state is one of `planned`, `built`, `verified`, `waived`; anything else is a
 
 `--repo` and `--plan` choose the repository and the plan; without `--plan` it takes the one plan under `docs/` that still has open phases. The `phase` skill (`/bstack:phase`, and Claude reaches for it when you say "start P3") is the procedure around these commands, one phase per session: `status`, `open`, build from the contract with the uncertain part first and the "out" list as a wall, verify, `set built`, commit, ask for the real test, and record the verdict when you answer. It is the only piece that calls the script; a platform layer's test procedure (`pull` in bstack-wow) hands the verdict to it. No hook forces any of this yet: it holds as far as the skill is followed.
 
-The `plan` skill (`/bstack:plan`) is how a plan gets written. It reads before asking, attacks the premise ("what is the smallest cut that can be seen working?"), interviews in rounds of up to four questions with a recommended answer each, and sorts every doubt that is left into a fact (the agent finds it), a decision of the owner (asked, never closed by the agent) or a matter of look and feel (a throwaway prototype on its own branch; only the decision reaches the plan). Then it cuts the work into vertical phases, the thinnest end-to-end path first and the most uncertain next, writes the plan from `skills/plan/template.md` with no test scripts or logs in it, runs `check`, and stops to ask for the signature. It runs `sign` only after the owner says yes, and it never opens a phase in the planning session. The same skill re-cuts an existing plan and changes a signed one, which needs signing again.
+The `plan` skill (`/bstack:plan`) is how a plan gets written. It reads before asking, attacks the premise ("what is the smallest cut that is worth releasing?", and that cut is the recommended scope), interviews in rounds of up to four questions with a recommended answer each, and sorts every doubt that is left into a fact (the agent finds it), a fact only the real application can show (all of them in one probe test before the signature, on every target the project ships to), a decision of the owner (asked, never closed by the agent) or a matter of look and feel (a throwaway prototype on its own branch; only the decision reaches the plan). Then it cuts the work into vertical phases, the thinnest end-to-end path first and the most uncertain next, writes the plan from `skills/plan/template.md` with no test scripts or logs in it, runs `check`, and stops to ask for the signature. It runs `sign` only after the owner says yes, and it never opens a phase in the planning session. The same skill re-cuts an existing plan and changes a signed one, which needs signing again.
 
 ## What's inside bstack-wow (v0.5.0)
 

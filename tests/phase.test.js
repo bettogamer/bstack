@@ -331,3 +331,22 @@ test('the plan skill is valid, its files exist and every command it gives is one
   assert.deepStrictEqual(steps, ['Read before asking', 'Attack the premise', 'Interview in rounds', 'Sort what is left unknown',
     'Cut into phases', 'Write the plan', 'Check, and ask for the signature', 'Changing a signed plan']);
 });
+
+// Spotter, 2026-12-16, first real use: the agent asked "does everything go in?" with "the whole
+// table" as the recommended answer, asked the owner WHEN to measure five open probe questions
+// and recommended "inside the phase that uses it", showed the cut as eleven names, and left the
+// second client for phase ten. The owner took every recommended answer.
+test('the plan skill: smallest release recommended, measurable doubts closed before signing, the cut shown whole', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'plan', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  const step = (n) => text.split(/^## /m).find((s) => s.startsWith(n + '. ')) || '';
+  assert.match(step(2), /smallest cut of this that is worth releasing/);
+  assert.match(step(2), /re-cut/);
+  assert.match(step(2), /recommend it only with\s+a reason/);
+  assert.match(step(4), /only the real application can show/);
+  assert.match(step(4), /\*\*one\*\* probe test, before the signature/);
+  assert.match(step(4), /never offered to the owner as a preference/);
+  assert.match(step(4), /second target is not a last phase/);
+  assert.match(step(5), /what shows/);
+  assert.match(step(5), /which phase is the largest/);
+  assert.match(step(5), /every doubt that stays open/);
+});
