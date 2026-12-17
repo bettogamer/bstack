@@ -1,0 +1,17 @@
+{
+  "description": "bstack-web: owner rules for web projects, enforced instead of written down.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/pr-gate.js"]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -10,7 +10,8 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 |---|---|---|
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.11.0 (one hook with four rules, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.8.0 (one hook, three skills, three agents) |
-| `bstack-<platform>` | Other platforms (Flutter, iOS, Android, React...). | Added when a real project needs one |
+| `bstack-web` | Web projects: the checks are a gate before a pull request. | v0.1.0 (one script, one hook) |
+| `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
 
@@ -145,6 +146,21 @@ Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copie
 
 An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
 
+## What's inside bstack-web (v0.1.0)
+
+Lives in `plugins/bstack-web/`. It only acts in a git repository whose root `package.json` declares a `check` or a `check:full` script.
+
+In a web project the agent can run the product, so the checks stop being something to remember and become a gate. The project says what a full check is: the `check:full` script of its `package.json`, everything it can run without a person (lint, types, unit tests, build, integration, end-to-end). The layer adds nothing to that chain.
+
+| Piece | Type | What it does |
+|---|---|---|
+| `scripts/check.js` | Script | Runs `check:full` with the project's package manager. When it fails it prints only the tail of the output. When it is green it writes a stamp inside the git directory that says which code was checked: the tree git would write for the files as they are, so a check that ran before `git commit` still stands after it and any later edit needs a new run. It ends with one line: `Verdict: PASS`, `FAIL`, `PARTIAL` (only `check` ran, or the project has no `check:full`) or `BLOCKED`. `--status` runs nothing and says whether the code as it is now carries a stamp. |
+| `hooks/pr-gate.js` | `PreToolUse` hook | Rule `check-before-pr`: a command that opens a pull request (`gh pr create`) is blocked unless the commit it would publish carries a green stamp of the full check. It follows a `cd` to another repository in the same command. |
+
+```
+node plugins/bstack-web/scripts/check.js [--repo <dir>] [--script check] [--max-lines 40] [--status]
+```
+
 ## Install locally
 
 Requires Node on the PATH.
@@ -153,6 +169,7 @@ Requires Node on the PATH.
 claude plugin marketplace add <path-to-this-folder>
 claude plugin install bstack@bstack-local
 claude plugin install bstack-wow@bstack-local   # only if you write WoW addons
+claude plugin install bstack-web@bstack-local   # only if you build web projects
 ```
 
 Inside a session these are `/plugin marketplace add <path>` and `/plugin install bstack@bstack-local`. Changes to the plugin are picked up when a session starts, or with `/reload-plugins`.
