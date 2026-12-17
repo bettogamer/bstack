@@ -14,7 +14,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, verdictOf } = require('./scoreboard.js');
+const { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, verdictOf, scoreRepo, rows, FIGURES, projectsDir } = require('./scoreboard.js');
 
 const PROMPT_CHARS = 180;
 const PLUGIN_ROOT = path.join(__dirname, '..');
@@ -183,6 +183,47 @@ function render(e) {
   return L.join('\n') + '\n';
 }
 
+// The entry a retro appends to its log, with everything a script can know already filled in.
+function entrySkeleton(e, scoreLine) {
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  return [
+    'Append this to ' + e.logFile + ', newest last, with one row per approved change.',
+    'Name each figure as the Scoreboard line does; for any other figure, give the command that prints it, in backticks.',
+    '',
+    '## ' + day(e.now),
+    '',
+    'Window: ' + day(e.since) + ' → ' + day(e.now) + ', ' + (e.sessions ? e.sessions.length : 0) + ' sessions.',
+    'Scoreboard: ' + scoreLine,
+    '',
+    '| Change | Level | Figure it should move | Value today |',
+    '|---|---|---|---|',
+    '',
+    'Looked back: ' + (e.last ? '<one line per change of the ' + e.last.date + ' entry: moved / did not move / cannot tell yet, with the two numbers>' : 'first retro, nothing to look back on.'),
+  ].join('\n') + '\n';
+}
+
+// The figures of the last entry, one verdict each: can the next retro measure it?
+function checkLog(last) {
+  if (!last) return 'The retro log has no entry yet.\n';
+  const lines = last.text.split('\n');
+  const head = lines.findIndex((l) => /^\s*\|/.test(l));
+  const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  const out = [];
+  let changes = 0, open = 0;
+  for (let i = head + 2; head !== -1 && i < lines.length && /^\s*\|/.test(lines[i]); i++) {
+    const row = cells(lines[i]);
+    changes++;
+    const figures = (row[2] || '').split(';').map((f) => f.trim()).filter(Boolean);
+    if (figures.length === 0) { open++; out.push('  ?   row ' + changes + ' names no figure: say what number this change should move'); }
+    for (const f of figures) {
+      if (FIGURES.some((re) => re.test(f))) out.push('  ok  ' + f);
+      else if (/`[^`]+`/.test(f)) out.push('  ok  ' + f + ' (measured by its own command)');
+      else { open++; out.push('  ?   ' + f + ': not a scoreboard figure and no command given. The next retro cannot measure it: name it as the Scoreboard line does, or add the command that prints it, in backticks'); }
+    }
+  }
+  return ['Entry of ' + last.date + ': ' + changes + ' change(s), ' + open + ' figure(s) the next retro cannot measure.', ...out].join('\n') + '\n';
+}
+
 function collect(repo, opts) {
   const { now, since, maxPrompts, projectsRoot, retroRoot, pluginRoot } = opts;
   const file = logFile(repo, retroRoot);
@@ -220,12 +261,14 @@ function collect(repo, opts) {
 }
 
 function parseArgs(argv) {
-  const o = { repo: process.cwd(), since: null, maxPrompts: 150 };
+  const o = { repo: process.cwd(), since: null, maxPrompts: 150, entry: false, checkLog: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
     else if (a === '--since') o.since = Date.parse(argv[++i]);
     else if (a === '--max-prompts') o.maxPrompts = Number(argv[++i]);
+    else if (a === '--entry') o.entry = true;
+    else if (a === '--check-log') o.checkLog = true;
     else throw new Error('unknown argument: ' + a);
   }
   if (!o.repo) throw new Error('--repo takes a path');
@@ -242,11 +285,18 @@ function main() {
   }
   const e = collect(args.repo, {
     now: Date.now(), since: args.since, maxPrompts: args.maxPrompts,
-    projectsRoot: path.join(os.homedir(), '.claude', 'projects'), retroRoot: retroDir(), pluginRoot: PLUGIN_ROOT,
+    projectsRoot: projectsDir(), retroRoot: retroDir(), pluginRoot: PLUGIN_ROOT,
   });
+  if (args.checkLog) { process.stdout.write(checkLog(e.last)); return; }
+  if (args.entry) {
+    const big = 150000;
+    const score = scoreRepo(args.repo, { now: e.now, days: e.days, big, projectsRoot: projectsDir() });
+    process.stdout.write(entrySkeleton(e, rows(score, big).map((x) => x[0] + ' ' + x[2]).join(' · ')));
+    return;
+  }
   process.stdout.write(render(e));
 }
 
 if (require.main === module) main();
 
-module.exports = { retroDir, logFile, lastEntry, cleanPrompt, isGoAhead, digestSession, feedbackMemories, installedPieces, collect, render, parseArgs };
+module.exports = { retroDir, logFile, lastEntry, cleanPrompt, isGoAhead, digestSession, feedbackMemories, installedPieces, collect, render, parseArgs, entrySkeleton, checkLog };

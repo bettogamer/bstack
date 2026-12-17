@@ -6,9 +6,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  retroDir, logFile, lastEntry, cleanPrompt, isGoAhead, digestSession, feedbackMemories, installedPieces, collect, render, parseArgs,
+  retroDir, logFile, lastEntry, cleanPrompt, isGoAhead, digestSession, feedbackMemories, installedPieces, collect, render, parseArgs, entrySkeleton, checkLog,
 } = require('../scripts/retro-evidence.js');
-const { slugFor } = require('../scripts/scoreboard.js');
+const { slugFor, rows, FIGURES, projectsDir } = require('../scripts/scoreboard.js');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'retro-evidence.js');
@@ -21,7 +21,10 @@ test('the retro skill is valid and can only be opened by the owner', () => {
   assert.match(m[1], /^name: retro$/m);
   assert.match(m[1], /^description: .*\bUse when\b/m);
   assert.match(m[1], /^disable-model-invocation: true$/m);
-  assert.ok(m[2].split('\n').length <= 120, 'at most 120 lines');
+  assert.ok(m[2].split('\n').length <= 85, 'at most 85 lines');
+  for (const flag of [...m[2].matchAll(/retro-evidence\.js[^\n`]*?(--[a-z-]+)(?= |`|$)/gm)].map((x) => x[1])) {
+    assert.doesNotThrow(() => parseArgs(flag === '--repo' ? ['--repo', '.'] : [flag]), flag);
+  }
   for (const s of [...m[2].matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)]) {
     assert.ok(fs.existsSync(path.join(ROOT, s[1])), s[1] + ' exists');
   }
@@ -171,4 +174,59 @@ test('runs against this repository', () => {
   const r = spawnSync(process.execPath, [SCRIPT, '--repo', ROOT, '--max-prompts', '3'], { encoding: 'utf8', env: { ...process.env, BSTACK_RETRO_DIR: tmp() } });
   assert.strictEqual(r.status, 0, r.stderr);
   assert.match(r.stdout, /bstack retro evidence · bstack/);
+});
+
+// ---- the log entry ----
+
+// Spotter, 2026-12-16, the first real retro: two of its five figures were not scoreboard figures,
+// so the next retro could not look back on them.
+const SPOTTER_ENTRY = `## 2026-12-16
+
+Window: 2026-11-16 → 2026-12-16, 35 sessions.
+Scoreboard: Commits (active days) 58 (4)
+
+| Change | Level | Figure it should move | Value today |
+|---|---|---|---|
+| the scoreboard prints what filled the context | 3 | Sessions over 150k tokens | 29 of 35 |
+| pull skill step 2, a control table | 4 | Fix commits, share of all; owner prompts of the kind "en el diseño lo veo como..." | 9 %; 3 prompts |
+| push only when the owner's prompt asks | 1 | Hook blocks: no-push | 0 |
+| AGENTS.md without related-addons/ | 1 | Lines of AGENTS.md (ceiling 150) | 147 |
+
+Looked back: first retro, nothing to look back on.
+`;
+
+test('check-log marks the figures the next retro cannot measure, and accepts one that brings its command', () => {
+  const out = checkLog({ date: '2026-12-16', text: SPOTTER_ENTRY });
+  assert.match(out, /^Entry of 2026-12-16: 4 change\(s\), 2 figure\(s\) the next retro cannot measure\./);
+  assert.match(out, /  ok  Sessions over 150k tokens/);
+  assert.match(out, /  ok  Hook blocks: no-push/);
+  assert.match(out, /  \?   owner prompts of the kind .*add the command that prints it/);
+  assert.match(out, /  \?   Lines of AGENTS\.md/);
+  const fixed = checkLog({ date: '2026-12-16', text: SPOTTER_ENTRY.replace('Lines of AGENTS.md (ceiling 150)', 'Lines of AGENTS.md, `wc -l AGENTS.md`') });
+  assert.match(fixed, /1 figure\(s\)/);
+  assert.match(fixed, /  ok  Lines of AGENTS\.md, `wc -l AGENTS\.md` \(measured by its own command\)/);
+  assert.match(checkLog(null), /no entry yet/);
+});
+
+test('every figure the scoreboard prints is one check-log accepts', () => {
+  const zero = { commits: 0, activeDays: 0, fixes: 0, tags: 0, tagsFixedSoon: 0, aiTrailers: 0 };
+  const none = { sessions: 0, prompts: 0, medianPeakContext: 0, bigSessions: 0, bigResults: 0, pass: 0, fail: 0, blocks: {} };
+  const labels = rows({ git: { now: zero, before: zero }, sessions: { now: none, before: none } }, 150000).map((r) => r[0]);
+  assert.strictEqual(labels.length, FIGURES.length);
+  for (const l of labels) assert.ok(FIGURES.some((re) => re.test(l)), l);
+});
+
+test('the entry skeleton carries the window, the sessions and the scoreboard line', () => {
+  const e = { logFile: 'X/Spotter.md', now: Date.parse('2026-12-17T10:00:00Z'), since: Date.parse('2026-12-16T00:00:00Z'), sessions: [1, 2, 3], last: { date: '2026-12-16' } };
+  const out = entrySkeleton(e, 'Fix commits, share of all 9 %');
+  assert.match(out, /^Append this to X\/Spotter\.md/);
+  assert.match(out, /\n## 2026-12-17\n\nWindow: 2026-12-16 → 2026-12-17, 3 sessions\.\nScoreboard: Fix commits, share of all 9 %\n/);
+  assert.match(out, /\| Change \| Level \| Figure it should move \| Value today \|/);
+  assert.match(out, /Looked back: <one line per change of the 2026-12-16 entry/);
+  assert.match(entrySkeleton({ ...e, last: null, sessions: null }, 'x'), /0 sessions\.[\s\S]*Looked back: first retro/);
+});
+
+test('the transcripts folder can be pointed elsewhere', () => {
+  assert.strictEqual(projectsDir({}), path.join(os.homedir(), '.claude', 'projects'));
+  assert.strictEqual(projectsDir({ BSTACK_PROJECTS_DIR: 'X' }), 'X');
 });

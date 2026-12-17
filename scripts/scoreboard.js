@@ -232,6 +232,15 @@ const pct = (a, b) => (b ? Math.round((100 * a) / b) + ' %' : '-');
 const kTok = (n) => (n ? Math.round(n / 1000) + 'k' : '-');
 const blocksLine = (b) => Object.keys(b).sort().map((k) => k + ' ' + b[k]).join(', ') || '0';
 
+// Every figure the table can print, by the start of its label. A retro names the figure a change
+// should move with one of these, so the next retro can read it off the table.
+const FIGURES = [/^commits \(active days\)/i, /^fix commits/i, /^tags with a fix/i, /^commits with ai attribution/i,
+  /^sessions \(owner prompts\)/i, /^peak context/i, /^sessions over \d+k tokens/i, /^tool results over 20k/i,
+  /^in-game tests failed/i, /^hook blocks/i];
+
+// Where Claude Code keeps the transcripts. BSTACK_PROJECTS_DIR points the scripts at a copy.
+const projectsDir = (env = process.env) => env.BSTACK_PROJECTS_DIR || path.join(os.homedir(), '.claude', 'projects');
+
 function rows(score, big) {
   const g = score.git;
   const s = score.sessions;
@@ -319,7 +328,7 @@ function main() {
     now: args.until ? Date.parse(args.until) : Date.now(),
     days: args.days,
     big: args.big,
-    projectsRoot: path.join(os.homedir(), '.claude', 'projects'),
+    projectsRoot: projectsDir(),
   };
   const scores = args.repos.map((r) => scoreRepo(r, opts));
   process.stdout.write(args.json ? JSON.stringify({ until: new Date(opts.now).toISOString(), days: opts.days, big: opts.big, scores }, null, 2) + '\n' : render(scores, opts));
@@ -327,4 +336,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs, rows, targetOf, contextLines };
+module.exports = { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs, rows, targetOf, contextLines, scoreRepo, FIGURES, projectsDir };
