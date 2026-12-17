@@ -5,7 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { parsePlan, contractOf, findPlan, openBlockers, renderStatus, run, UNTESTED_CAP } = require('../scripts/phase.js');
+const { parsePlan, contractOf, findPlan, openBlockers, renderStatus, run, UNTESTED_CAP, planProblems, MAX_PLAN_LINES } = require('../scripts/phase.js');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'phase.js');
 
@@ -256,4 +256,78 @@ test('the steps of the phase skill keep their order: status, open, build, built,
   const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'phase', 'SKILL.md'), 'utf8');
   const steps = text.split(/\r?\n/).filter((l) => /^## \d+\. /.test(l)).map((l) => l.replace(/^## \d+\. /, ''));
   assert.deepStrictEqual(steps, ['See where the milestone stands', 'Open the phase', 'Build', 'Mark it built', 'Get it tested', 'Record the verdict']);
+});
+
+// ---------------------------------------------------------------- check and sign
+
+const TEMPLATE = fs.readFileSync(path.join(__dirname, '..', 'skills', 'plan', 'template.md'), 'utf8').replace(/\r\n/g, '\n');
+
+test('check: the template of the plan skill is fit to be signed', () => {
+  assert.deepStrictEqual(planProblems(parsePlan(TEMPLATE)), []);
+  const repo = repoWith(TEMPLATE);
+  assert.strictEqual(run(['check', '--repo', repo]).code, 0);
+  assert.strictEqual(read(repo), TEMPLATE, 'check writes nothing');
+});
+
+test('check: an open phase needs a contract of four lines; a finished one is history', () => {
+  const problems = planProblems(parsePlan(PLAN));
+  assert.strictEqual(problems.length, 2, problems.join('\n'));
+  assert.match(problems[0], /P2 has no contract/);          // built
+  assert.match(problems[1], /P4: its contract has 0 of 4/);  // planned, prose instead of lines
+  const empty = TEMPLATE.replace('- Uncertain: nothing.', '- Uncertain:');
+  assert.match(planProblems(parsePlan(empty))[0], /P2: its contract has 3 of 4/);
+});
+
+test('check: a decision without an answer blocks the signature, whoever decides it', () => {
+  for (const blank of ['', '⬜', '—', '?']) {
+    const p = planProblems(parsePlan(TEMPLATE.replace('In the context menu, 2026-12-18', blank)));
+    assert.strictEqual(p.length, 1, JSON.stringify(blank));
+    assert.match(p[0], /decision D1 has no answer/);
+  }
+  const none = TEMPLATE.replace(/<!-- bstack:decisions -->[\s\S]*?\n\n/, '\n');
+  assert.deepStrictEqual(planProblems(parsePlan(none)), [], 'a plan with no decisions table is allowed');
+});
+
+test('check: the plan has a ceiling, and verdict rows do not count against it', () => {
+  const pad = '\n' + 'A line of test script.\n'.repeat(MAX_PLAN_LINES);
+  assert.match(planProblems(parsePlan(TEMPLATE + pad)).join('\n'), /the ceiling is 200/);
+  const rows = '| 2026-12-19 | P1 | x | fail | a1b2c3d |\n'.repeat(MAX_PLAN_LINES);
+  const many = TEMPLATE.replace('|------|-------|--------|---------|--------|\n', (m) => m + rows);
+  assert.deepStrictEqual(planProblems(parsePlan(many)), []);
+});
+
+test('sign: refuses a plan that is not fit, writes the line once it is, and re-signs with a new date', () => {
+  const repo = repoWith(TEMPLATE.replace('- Uncertain: nothing.', ''));
+  const refused = run(['sign', '--repo', repo, '--date', '2026-12-18']);
+  assert.strictEqual(refused.code, 1);
+  assert.doesNotMatch(read(repo), /Signed:/);
+
+  fs.writeFileSync(path.join(repo, 'docs', 'plan-quests.md'), TEMPLATE.replace(/\n/g, '\r\n'));
+  assert.strictEqual(run(['sign', '--repo', repo, '--date', '2026-12-18']).code, 0);
+  const signed = read(repo);
+  assert.match(signed, /\r\nSigned: 2026-12-18\r\n\r\n<!-- bstack:phases -->\r\n/);
+  assert.strictEqual(parsePlan(signed).signed, '2026-12-18');
+  assert.strictEqual(signed.replace(/Signed: 2026-12-18\r\n\r\n/, ''), TEMPLATE.replace(/\n/g, '\r\n'), 'nothing else changed');
+
+  const again = run(['sign', '--repo', repo, '--date', '2026-12-20']);
+  assert.match(again.out, /signed 2026-12-20 \(was 2026-12-18\)/);
+  assert.strictEqual(read(repo).match(/Signed:/g).length, 1);
+});
+
+test('the plan skill is valid, its files exist and every command it gives is one the script takes', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'plan', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  assert.ok(m, 'frontmatter block');
+  assert.match(m[1], /^name: plan$/m);
+  assert.match(m[1], /^description: .*\bUse when\b/m);
+  assert.ok(m[2].split('\n').length <= 130, 'at most 130 lines');
+  for (const s of [...m[2].matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)]) assert.ok(fs.existsSync(path.join(__dirname, '..', s[1])), s[1]);
+  for (const s of [...m[2].matchAll(/\$\{CLAUDE_SKILL_DIR\}\/([\w./-]+)/g)]) assert.ok(fs.existsSync(path.join(__dirname, '..', 'skills', 'plan', s[1])), s[1]);
+  const cmds = [...m[2].matchAll(/phase\.js"? (status|check|sign|open|set|verdict)\b/g)].map((c) => c[1]);
+  for (const name of ['status', 'check', 'sign']) assert.ok(cmds.includes(name), name + ' is in the skill');
+  assert.ok(!cmds.includes('open'), 'planning does not open a phase');
+  // The signature comes after the check and after asking, never before.
+  const steps = text.split('\n').filter((l) => /^## \d+\. /.test(l)).map((l) => l.replace(/^## \d+\. /, ''));
+  assert.deepStrictEqual(steps, ['Read before asking', 'Attack the premise', 'Interview in rounds', 'Sort what is left unknown',
+    'Cut into phases', 'Write the plan', 'Check, and ask for the signature', 'Changing a signed plan']);
 });

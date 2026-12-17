@@ -7,7 +7,8 @@ description: The procedure for working one phase of a milestone plan, from openi
 
 A phase is a vertical slice of a milestone: it ends in something the owner can watch working.
 Its state lives in the plan and only `phase.js` writes it. You never edit the state column or
-the verdicts table by hand, and you never write the `Signed:` line: that is the owner's.
+the verdicts table by hand, and you never sign the plan here: the signature is the owner's
+yes, and the **plan** skill records it.
 
 Run the script from the repository. Every command below is this one with different words:
 
@@ -16,7 +17,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" status
 ```
 
 If it finds no plan with a phases table, this repository does not work by phases: say so and work
-without this skill. Do not add the tables on your own.
+without this skill. Do not add the tables on your own: writing a plan is the **plan** skill.
 
 One phase per session. Follow the steps in order and copy them to your task list.
 
@@ -32,7 +33,8 @@ plan, the commits or memory. If the owner named no phase, propose the one the sc
 planned and has a contract, and fewer than two phases are built and not tested.
 
 - **It fails:** stop. Report the list it printed, as it is. Do not fix a blocker by going
-  around it: a missing signature is asked for, two untested phases are tested first, a dirty
+  around it: a missing signature is asked for (and a plan that changed is re-signed through
+  the **plan** skill), two untested phases are tested first, a dirty
   tree is the owner's work until they say otherwise.
 - **It passes:** it prints the contract of the phase: what shows, what is in, what is out, what
   is uncertain. Work from that. Do not load the rest of the plan; read another section only

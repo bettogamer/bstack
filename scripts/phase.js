@@ -14,10 +14,15 @@
 //   <!-- bstack:verdicts -->
 //   | Date | Phase | Client | Verdict | Commit |
 //
+//   <!-- bstack:decisions -->              (optional; the last column is the answer)
+//   | # | Decision | Who decides | Answer |
+//
 // States: planned, built, verified, waived. A phase is a vertical slice: the fourth
 // column says what the owner can watch working, and it cannot be empty.
 //
 //   node scripts/phase.js status                      where the milestone stands
+//   node scripts/phase.js check                       is the plan fit to be signed? writes nothing
+//   node scripts/phase.js sign                        writes "Signed: <today>" if check passes
 //   node scripts/phase.js open P3                     may P3 start? prints its contract
 //   node scripts/phase.js set P3 built                planned | built
 //   node scripts/phase.js verdict P3 pass --client "Forever 1.60.1" [--note "..."]
@@ -35,6 +40,9 @@ const VERDICTS = ['pass', 'fail', 'waived'];
 const UNTESTED_CAP = 2;
 const PHASES_MARK = '<!-- bstack:phases -->';
 const VERDICTS_MARK = '<!-- bstack:verdicts -->';
+const DECISIONS_MARK = '<!-- bstack:decisions -->';
+const MAX_PLAN_LINES = 200;
+const CONTRACT_LINES = 4;
 const VERDICTS_HEAD = ['| Date | Phase | Client | Verdict | Commit |', '|------|-------|--------|---------|--------|'];
 
 // ---------------------------------------------------------------- parsing
@@ -89,7 +97,11 @@ function parsePlan(text) {
     const [date, phase, client, verdict, commit] = r.cells.map((c) => plain(c || ''));
     return { date, phase, client, verdict, commit };
   });
-  return { signed, phases, verdicts, errors, lines, eol, verdictsTable: vt, phasesTable: table };
+  const dt = tableAfter(lines, DECISIONS_MARK);
+  const decisions = (dt ? dt.rows : []).map((r) => ({
+    id: plain(r.cells[0] || ''), answer: plain(r.cells[r.cells.length - 1] || ''), line: r.line,
+  }));
+  return { signed, phases, verdicts, decisions, errors, lines, eol, verdictsTable: vt, phasesTable: table };
 }
 
 // The contract of a phase: the text under its heading ("## P3 ..."), up to the next
@@ -161,6 +173,46 @@ function openBlockers(plan, id, dirty) {
   return out;
 }
 
+const hasText = (s) => /[\p{L}\p{N}]/u.test(s);
+
+// The items of a contract: list lines of the form "- Label: text" with text after the colon.
+function contractItems(contract) {
+  return contract.split('\n').filter((l) => {
+    const m = l.match(/^\s*[-*]\s+([^:]+):(.*)$/);
+    return m && hasText(m[1]) && hasText(m[2]);
+  });
+}
+
+// Everything that stops a plan from being signed. Empty list: fit to sign.
+function planProblems(plan) {
+  const out = plan.errors.slice();
+  for (const p of plan.phases) {
+    if (p.state !== 'planned' && p.state !== 'built') continue;
+    const contract = contractOf(plan, p.id);
+    if (!contract) { out.push(`${p.id} has no contract: add a "## ${p.id}" section`); continue; }
+    const n = contractItems(contract).length;
+    if (n < CONTRACT_LINES) {
+      out.push(`${p.id}: its contract has ${n} of ${CONTRACT_LINES} lines ("- Label: text" for what shows, what is in, what is out, what is uncertain)`);
+    }
+  }
+  for (const d of plan.decisions) {
+    if (!hasText(d.answer)) out.push(`line ${d.line + 1}: decision ${d.id || '?'} has no answer; the owner answers it before signing`);
+  }
+  const size = plan.lines.length - (plan.verdictsTable ? plan.verdictsTable.rows.length : 0);
+  if (size > MAX_PLAN_LINES) {
+    out.push(`the plan has ${size} lines, the ceiling is ${MAX_PLAN_LINES} (verdict rows do not count): test scripts, logs and handoffs do not belong in it`);
+  }
+  return out;
+}
+
+function withSignature(plan, date) {
+  const lines = plan.lines.slice();
+  const at = lines.findIndex((l) => /^\s*\**Signed:/.test(l));
+  if (at !== -1) lines[at] = 'Signed: ' + date;
+  else lines.splice(plan.phasesTable.mark, 0, 'Signed: ' + date, '');
+  return lines;
+}
+
 // ---------------------------------------------------------------- writing
 
 const escapeCell = (s) => String(s).replace(/\s+/g, ' ').trim().replace(/(?<!\\)\|/g, '\\|');
@@ -219,14 +271,14 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-const USAGE = 'usage: phase.js status | open <ID> | set <ID> planned|built | verdict <ID> pass|fail|waived --client <name> [--note <text>]   [--repo <path>] [--plan <file>]';
+const USAGE = 'usage: phase.js status | check | sign | open <ID> | set <ID> planned|built | verdict <ID> pass|fail|waived --client <name> [--note <text>]   [--repo <path>] [--plan <file>]';
 
 // Returns { code, out }.
 function run(argv) {
   let opts;
   try { opts = parseArgs(argv); } catch (e) { return { code: 2, out: e.message + '\n' + USAGE }; }
   const [cmd, id, value] = opts.words;
-  if (!['status', 'open', 'set', 'verdict'].includes(cmd)) return { code: 2, out: USAGE };
+  if (!['status', 'check', 'sign', 'open', 'set', 'verdict'].includes(cmd)) return { code: 2, out: USAGE };
 
   let file;
   try { file = findPlan(opts.repo, opts.plan); } catch (e) { return { code: 1, out: e.message }; }
@@ -235,6 +287,16 @@ function run(argv) {
   const write = (lines) => fs.writeFileSync(file, lines.join(plan.eol));
 
   if (cmd === 'status') return { code: plan.errors.length ? 1 : 0, out: renderStatus(plan, planName) };
+  if (cmd === 'check' || cmd === 'sign') {
+    const problems = planProblems(plan);
+    if (problems.length) {
+      return { code: 1, out: `${planName} is not fit to be signed:\n` + problems.map((p) => '  - ' + p).join('\n') };
+    }
+    if (cmd === 'check') return { code: 0, out: `${planName} is fit to be signed: ${plan.phases.length} phases, ${plan.lines.length} lines.` };
+    const date = opts.date || today();
+    write(withSignature(plan, date));
+    return { code: 0, out: `${planName} signed ${date}${plan.signed ? ' (was ' + plan.signed + ')' : ''}.` };
+  }
   if (!id) return { code: 2, out: USAGE };
 
   if (cmd === 'open') {
@@ -278,6 +340,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  STATES, VERDICTS, UNTESTED_CAP, PHASES_MARK, VERDICTS_MARK,
+  STATES, VERDICTS, UNTESTED_CAP, PHASES_MARK, VERDICTS_MARK, DECISIONS_MARK, MAX_PLAN_LINES,
+  planProblems, contractItems, withSignature,
   parsePlan, contractOf, findPlan, openBlockers, withState, withVerdictRow, renderStatus, parseArgs, run,
 };
