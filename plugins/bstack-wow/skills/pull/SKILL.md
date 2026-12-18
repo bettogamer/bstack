@@ -34,41 +34,67 @@ row for each:
 Fix every difference you can before the pull. Each one you leave goes in the script as a question
 to the owner, by name.
 
-## 3. Ready check
+## 3. Write the script
+
+Same rules wherever the script goes: at most ten steps, cheap ones first, and each step says what
+to do and what must be seen, with the expected values **already computed** by the same code the UI
+uses. "Check that it looks right" is not a step. Before a step that spends something or takes a
+trip, ask. A longer script goes in the milestone plan, and the message points to it.
+
+`AGENTS.md` says where the script goes:
+
+- **Loaded into the game**, when `AGENTS.md` names a script file of the test bench (ProvingGrounds,
+  `dev/PGPull.lua`). Rewrite the table of that file, following the rules written at its top: a new
+  id for every pull, also when you repeat one after a fix. What code can check goes in a step that
+  runs it, not in a question. The owner walks the script in the bench's panel and the answers are
+  saved: the script is **not** written in the message.
+- **In the message**, otherwise. Draft it now and send it in step 6.
+
+## 4. Ready check
 
 Run the **ready-check** skill, whole. On a `FAIL` or `BLOCKED`, stop here and fix it.
 
-## 4. Deploy
+## 5. Deploy
 
 Run the repository's deploy script yourself, without asking: `AGENTS.md` has the command and
 the client it targets. Check that it succeeded. Deploy to every client the test covers.
 
-## 5. Write the script
+## 6. Ask once and stop
 
-The script is the last thing in your message, under a heading that starts with the word **Pull**
-in any language you are writing in (`## Pull: <what is being tested>`). Keep this shape:
+The request is the last thing in your message, under a heading that starts with the word **Pull**
+in any language you are writing in (`## Pull: <what is being tested>`).
+
+With a loaded script, it is four lines and no steps:
 
 - **Client:** which client and which character or place, when it matters.
+- **Loaded:** "there is a script loaded", with its title and what it needs from the owner's
+  character (a quest in the log, a place, a group).
+- **Do:** `/reload`, open the bench's panel (`/pg`), walk that script, and press its save and
+  reload button.
+- **Report back:** one word when it is done. The answers come from the reader, not from the chat.
+
+With the script in the message, keep this shape:
+
+- **Client:** as above.
 - **Before:** what to set up, if anything.
-- **Steps:** numbered. Each one says what to do and what must be seen, with the expected values
-  **already computed** by the same code the UI uses. "Check that it looks right" is not a step.
-- **Cost:** say what each step needs from the owner's character (a quest in the log, a place, a
-  group). Put the cheap steps first. Before a step that spends something or takes a trip, ask.
+- **Steps:** numbered, with what each one needs from the owner's character.
 - **Report back:** exactly what you need - the output of a command, what `/sack` shows, a
   screenshot of one thing. Ask for the answer to open with one word, `ok` or `fail`.
 - **End:** if you will read SavedVariables, the last step is `/reload`, because the client only
   writes them on reload or logout.
 
-At most ten steps. A longer script goes in the milestone plan, and the message points to it.
-
-## 6. Ask once and stop
-
 End the turn. Do not keep coding on the assumption that it will pass.
 
 ## 7. When the owner answers
 
-Read dumps with a reducer, never whole. Then open your reply with the verdict, alone on the first
-line and in exactly this form, in English whatever language you are writing in:
+With a loaded script, run the reader command that `AGENTS.md` gives, for the id of this pull: it
+prints one line. Every step passed and no error during the script is `pass`; a failed step or an
+error is `fail`; steps without an answer are `incomplete`; a script that is not loaded or not
+answered means the owner has not reloaded yet, so ask. Read the step-by-step detail from the same
+reader only on a `fail`. Otherwise read dumps with a reducer, never whole.
+
+Then open your reply with the verdict, alone on the first line and in exactly this form, in
+English whatever language you are writing in:
 
 ```
 Pull verdict: pass

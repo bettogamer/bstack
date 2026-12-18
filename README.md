@@ -9,7 +9,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 | Plugin | Scope | Status |
 |---|---|---|
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.12.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, three skills) |
-| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.8.0 (one hook, three skills, three agents) |
+| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.9.0 (one hook, three skills, three agents) |
 | `bstack-web` | Web projects: the checks are a gate before a pull request, three agents that did not write the code read the change, and a fourth walks the running application. | v0.3.0 (three scripts, one hook with four rules, two skills, four agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
@@ -119,7 +119,7 @@ The state is one of `planned`, `built`, `verified`, `waived`; anything else is a
 
 The `plan` skill (`/bstack:plan`) is how a plan gets written. It reads before asking, attacks the premise ("what is the smallest cut that is worth releasing?", and that cut is the recommended scope), interviews in rounds of up to four questions with a recommended answer each, and sorts every doubt that is left into a fact (the agent finds it), a fact only the real application can show (all of them in one probe test before the signature, on every target the project ships to), a decision of the owner (asked, never closed by the agent) or a matter of look and feel (a throwaway prototype on its own branch; only the decision reaches the plan). Then it cuts the work into vertical phases, the thinnest end-to-end path first and the most uncertain next, writes the plan from `skills/plan/template.md` with no test scripts or logs in it, runs `check`, and stops to ask for the signature. It runs `sign` only after the owner says yes, and it never opens a phase in the planning session. The same skill re-cuts an existing plan and changes a signed one, which needs signing again.
 
-## What's inside bstack-wow (v0.8.0)
+## What's inside bstack-wow (v0.9.0)
 
 Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.toc` file.
 
@@ -133,7 +133,7 @@ Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.t
 |---|---|
 | `ready-check` | Nobody pulls until everyone is ready. Runs the offline chain with one script (`skills/ready-check/scripts/ready-check.js`): `luac -p`, luacheck, taintlint and the tests. Prints a line per stage (`PASS`, `FAIL`, `BLOCKED`, `SKIP`) , only the lines that fail, and a last `Verdict:` line that says what the result allows. A missing tool is `BLOCKED`, never a pass. It needs no model: the script finds the files itself (no vendored `libs/`, no `related-addons/`). |
 | `post-wipe` | After a wipe you find what killed the raid before pulling again. The procedure for a bug: read the error exactly, reproduce it without the owner when possible, find the root cause, decide whether a guard is a fix or a way to hide the bug, verify, and turn the lesson into a check. |
-| `pull` | After the ready check comes the pull. The procedure for asking the owner to test in the game: decide what only the game can show, compare a visible change with its design control by control, ready check, deploy, and write a script with a fixed shape (client, steps with expected values already computed, what to report back) under a `## Pull:` heading. When the owner answers, the agent opens its reply with `Pull verdict: pass`, `Pull verdict: fail - <what>` or `Pull verdict: incomplete - <which steps were not run>`, which the scoreboard counts. When the pull tested a phase of a milestone plan, the verdict is also recorded in the plan through the `phase` skill of the core. |
+| `pull` | After the ready check comes the pull. The procedure for asking the owner to test in the game: decide what only the game can show, compare a visible change with its design control by control, ready check, deploy, and write a script with a fixed shape (client, steps with expected values already computed, what to report back) under a `## Pull:` heading. When the addon's `AGENTS.md` names a script file of the test bench (ProvingGrounds), the script is written to that file and loaded into the game instead of the message: the owner walks it in the bench's panel and the verdict comes from one line of the bench's reader. When the owner answers, the agent opens its reply with `Pull verdict: pass`, `Pull verdict: fail - <what>` or `Pull verdict: incomplete - <which steps were not run>`, which the scoreboard counts. When the pull tested a phase of a milestone plan, the verdict is also recorded in the plan through the `phase` skill of the core. |
 
 The three tell one cycle: `ready-check`, then `pull`, and `post-wipe` when it goes wrong. They are invoked as `/bstack-wow:<name>`, and Claude also reaches for them on its own.
 
