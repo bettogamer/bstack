@@ -8,8 +8,8 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.11.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, three skills) |
-| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.8.0 (one hook, three skills, three agents) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.12.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, three skills, one agent) |
+| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.9.0 (one hook, three skills, two agents) |
 | `bstack-web` | Web projects: the checks are a gate before a pull request. | v0.1.0 (one script, one hook) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
@@ -17,7 +17,7 @@ Each new piece goes where it belongs: general pieces in the core, platform-speci
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.11.0)
+## What's inside the core (v0.12.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -42,6 +42,16 @@ The hook catches attribution lines; Claude Code can also stop generating them. A
   "attribution": { "commit": "", "pr": "", "sessionUrl": false }
 }
 ```
+
+### Agent
+
+One subagent in `agents/`, invoked as `bstack:scribe`. It carries no project context of its own: it reads `AGENTS.md` at the repository root (`CLAUDE.md` if there is none) before acting.
+
+| Agent | Model | Use it when |
+|---|---|---|
+| `scribe` | Sonnet | The result is a document: research on a topic, an inventory of a codebase or of third-party code, a checklist, the analysis of a large file. Reads and searches the web, writes the file under `docs/` and returns at most 20 lines plus the path, so the detail never enters the main thread. Cannot run commands, edit code, commit or push. |
+
+An agent named `scribe` under `.claude/agents/` in a repository is a separate agent. Delete the local copy once its project context has moved to `AGENTS.md`.
 
 ### Scoreboard
 
@@ -119,7 +129,7 @@ The state is one of `planned`, `built`, `verified`, `waived`; anything else is a
 
 The `plan` skill (`/bstack:plan`) is how a plan gets written. It reads before asking, attacks the premise ("what is the smallest cut that is worth releasing?", and that cut is the recommended scope), interviews in rounds of up to four questions with a recommended answer each, and sorts every doubt that is left into a fact (the agent finds it), a fact only the real application can show (all of them in one probe test before the signature, on every target the project ships to), a decision of the owner (asked, never closed by the agent) or a matter of look and feel (a throwaway prototype on its own branch; only the decision reaches the plan). Then it cuts the work into vertical phases, the thinnest end-to-end path first and the most uncertain next, writes the plan from `skills/plan/template.md` with no test scripts or logs in it, runs `check`, and stops to ask for the signature. It runs `sign` only after the owner says yes, and it never opens a phase in the planning session. The same skill re-cuts an existing plan and changes a signed one, which needs signing again.
 
-## What's inside bstack-wow (v0.8.0)
+## What's inside bstack-wow (v0.9.0)
 
 Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.toc` file.
 
@@ -139,15 +149,16 @@ The three tell one cycle: `ready-check`, then `pull`, and `post-wipe` when it go
 
 ### Agents
 
-Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copied into every addon repository. They carry no project context of their own: each one reads `AGENTS.md` at the repository root (`CLAUDE.md` if there is none) before acting, so what is specific to an addon lives in that addon. They are invoked as `bstack-wow:<name>`.
+Two subagents in `plugins/bstack-wow/agents/`, installed once instead of copied into every addon repository. They carry no project context of their own: each one reads `AGENTS.md` at the repository root (`CLAUDE.md` if there is none) before acting, so what is specific to an addon lives in that addon. They are invoked as `bstack-wow:<name>`.
 
 | Agent | Model | Use it when |
 |---|---|---|
-| `scribe` | Sonnet | The result is a document: an inventory of a reference addon, a parity checklist, the analysis of a large dump. Writes under `docs/` and returns at most 20 lines plus the path. |
 | `loremaster` | Sonnet | You need a fact you must not guess: the real behaviour of a client API, whether a value can be secret, how a reference addon solves something. Read-only; every claim is cited and marked measured, inferred or guess. |
 | `inspect` | Sonnet | The owner gives screenshot paths and wants to know what is wrong with a screen. Writes one prioritized report. |
 
-An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
+`scribe`, which writes documents, is in the core as `bstack:scribe`: it is not specific to addons.
+
+An agent of the same name under `.claude/agents/` in a repository is a separate agent (`inspect` next to `bstack-wow:inspect`). Delete the local copy once its project context has moved to `AGENTS.md`.
 
 ## What's inside bstack-web (v0.1.0)
 
