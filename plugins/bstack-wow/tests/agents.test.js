@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DIR = path.join(__dirname, '..', 'agents');
-const EXPECTED = ['inspect', 'loremaster'];
+const EXPECTED = ['inspect', 'loremaster', 'scribe'];
 const KNOWN_TOOLS = new Set(['Read', 'Write', 'Edit', 'Grep', 'Glob', 'Bash', 'WebFetch', 'WebSearch']);
 const READ_ONLY = ['loremaster'];
 
