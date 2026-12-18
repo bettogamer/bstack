@@ -12,6 +12,7 @@ const RULES = [
   require('./rules/no-unasked-sign.js'),
   require('./rules/no-ai-attribution.js'),
   require('./rules/no-unbounded-read.js'),
+  require('./rules/no-hook-bypass.js'),
 ];
 
 // Returns null to allow, or { rule, reason }.

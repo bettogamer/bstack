@@ -333,3 +333,76 @@ test('sign: a "Signed:" line is not written into a plan by hand, whatever the pr
   assert.strictEqual(edit({ file_path: 'tests/phase.test.js', old_string: 'a', new_string: 'Signed: 2026-12-18' }, plan), null);
   assert.strictEqual(edit({ file_path: 'docs/plan.md', old_string: 'a', new_string: 'The owner signed it.' }, plan), null);
 });
+
+// ---------------------------------------------------------------- no-hook-bypass
+
+const bypassHit = (cmd, prompt) => {
+  const h = evaluate('Bash', { command: cmd }, { readFile: noFile, lastOwnerPrompt: () => (prompt === undefined ? 'arregla el test y haz commit' : prompt) });
+  return h !== null && h.rule === 'no-hook-bypass';
+};
+
+test('blocks a commit, a push or a merge that skips the hooks', () => {
+  for (const cmd of [
+    'git commit --no-verify -m "x"',
+    'git commit -m "x" --no-verify',
+    'git -C ../repo commit -am "x" -n',
+    'git commit -nm "x"',
+    'git add -A && git commit -n -m "fix"',
+    'git merge --no-verify feature',
+  ]) assert.ok(bypassHit(cmd), cmd);
+  // Asking for a push is not asking to skip the hooks of the push.
+  assert.ok(bypassHit('git push --no-verify origin main', 'pushea la rama'));
+});
+
+test('blocks pointing git away from the hooks, and turning husky off', () => {
+  for (const cmd of [
+    'git -c core.hooksPath=/dev/null commit -m "x"',
+    'git config core.hooksPath /dev/null',
+    'git config core.hooksPath ""',
+    'git config --local core.hooksPath "$TMPDIR/empty"',
+    'git config core.hooksPath ../elsewhere',
+    'git config --unset core.hooksPath',
+    'HUSKY=0 git commit -m "x"',
+    'cd repo && HUSKY=0 git commit -m x',
+    'export HUSKY=0; git commit -m x',
+  ]) assert.ok(bypassHit(cmd), cmd);
+});
+
+test('does not fire on the same words as text, on reading the setting or on installing the hooks', () => {
+  for (const cmd of [
+    'git commit -m "docs: never use --no-verify"',
+    'git commit -m "$(cat <<EOF\nuse -n and --no-verify\nEOF\n)"',
+    "cat > notes.md <<'EOF'\ngit commit --no-verify\nHUSKY=0 git commit\nEOF",
+    'git config core.hooksPath',
+    'git config --get core.hooksPath',
+    'git config core.hooksPath; git config user.email',
+    'git config core.hooksPath .githooks',
+    'git config core.hooksPath ".githooks"',
+    'git push -n origin main',
+    'git merge -n feature',
+    'git log -n 5',
+    'git commit -am "x" && git log -n 3',
+    'git clean -n',
+    'git commit --amend --no-edit',
+    'grep -n no-verify README.md',
+    'echo HUSKY=0 is off',
+  ]) assert.ok(!bypassHit(cmd), cmd);
+});
+
+test('skipping the hooks is allowed when the owner asks for it, and not when the prompt forbids it', () => {
+  const cmd = 'git commit --no-verify -m "wip"';
+  assert.ok(!bypassHit(cmd, 'haz commit con --no-verify, el hook está roto'));
+  assert.ok(!bypassHit(cmd, 'commitea saltándote los hooks'));
+  assert.ok(!bypassHit(cmd, 'commit it and skip the hooks this once'));
+  assert.ok(bypassHit(cmd, 'haz commit, pero nunca uses --no-verify'));
+  assert.ok(bypassHit(cmd, 'commit, and do not skip the hooks'));
+  assert.ok(bypassHit(cmd, 'revisa los hooks del repo y haz commit'));
+  assert.ok(bypassHit(cmd, null));
+});
+
+test('the hook blocks a bypass end to end and says what to do instead', () => {
+  const r = spawnSync('node', [HOOK], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git commit --no-verify -m "x"' } }), encoding: 'utf8' });
+  const out = JSON.parse(r.stdout);
+  assert.strictEqual(out.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(out.hookSpecificOutput.permissionDecisionReason, /^bstack \[no-hook-bypass\]: blocked\. .*fix the cause/);
+});

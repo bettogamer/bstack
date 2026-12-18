@@ -8,7 +8,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.11.0 (one hook with four rules, a scoreboard, a phase tracker, three skills) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.11.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.8.0 (one hook, three skills, three agents) |
 | `bstack-web` | Web projects: the checks are a gate before a pull request. | v0.1.0 (one script, one hook) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
@@ -26,6 +26,7 @@ bstack is written in English, but it does not change the language you work in: C
 | `hooks/rules/no-unasked-sign.js` | Rule | The owner signs a plan: blocks `phase.js sign` unless the prompt being answered says so by name ("firmo", "sign it") and does not forbid it. Also blocks an `Edit` or `Write` that adds a `Signed:` line by hand to a Markdown plan (a file with the phases marker), whatever the prompt says: `sign` checks the plan first. |
 | `hooks/rules/no-ai-attribution.js` | Rule | Blocks commits, tags, PRs and releases whose message carries AI co-authorship (`Co-Authored-By: Claude ...`) or tool attribution (`Generated with ...`). Checks the command and the file passed with `-F` / `--file`. Human co-authors are allowed. |
 | `hooks/rules/no-unbounded-read.js` | Rule | Blocks a `Read` with no `limit` on a data file over 200 lines (`.json`, `.jsonl`, `.csv`, `.tsv`, `.log`, `.xml`, and Lua under `SavedVariables/` or `dumps/`) or on any text file over 2000 lines. Tells the agent to write a reducer script, delegate to a cheap subagent, or read a slice. A `limit` above 2000 does not count as a slice. Images and PDFs pass. |
+| `hooks/rules/no-hook-bypass.js` | Rule | The agent does not go around a repository's git hooks: blocks `--no-verify` on `git commit`, `push` and `merge`, `git commit -n`, `core.hooksPath` pointed outside the repository or unset, and `HUSKY=0`, unless the prompt being answered asks for it ("con --no-verify", "skip the hooks"). Reading the setting and pointing it at a folder of the repository (`.githooks`) are allowed. Does not fire on the same words inside a commit message or a heredoc. |
 | `hooks/session-size.js` | `UserPromptSubmit` hook | Tells the agent when the context of the session passes 150k tokens, and again every 50k: finish the step in progress, start nothing else, write the handoff and propose a new session. It measures the context of the last model call, not the tokens spent in total. Once per step; it never blocks a prompt. `BSTACK_SESSION_BIG` changes the threshold (`0` turns it off). |
 
 The hook fails open: if it receives something it does not understand, or a rule throws, the command goes through.
