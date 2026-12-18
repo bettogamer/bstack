@@ -1,5 +1,5 @@
 {
   "name": "bstack-web",
   "description": "The bstack layer for web projects: the checks are a gate, and the agent that verifies is not the one that wrote the code.",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

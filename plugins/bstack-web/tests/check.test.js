@@ -131,7 +131,7 @@ test('the gate blocks a pull request on unchecked code, and the check alone does
   assert.match(blocked.reason, /has not passed the full check: no check has been recorded/);
   assert.match(blocked.reason, /check\.js" --repo "/);
   run(root);
-  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'verify-before-pr');
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'review-before-pr');
   fs.writeFileSync(path.join(root, 'app.ts'), 'export const a = 9;\n');
   sh(root, ['commit', '-q', '-am', 'fix: later']);
   assert.match(gate.evaluate('gh pr create --fill', root).reason, /the code changed after the last green check/);

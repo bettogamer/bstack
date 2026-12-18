@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const checks = require('../scripts/check.js');
 const walks = require('../scripts/verify.js');
+const reviews = require('../scripts/review.js');
 const gate = require('../hooks/pr-gate.js');
 
 const HOOK = path.join(__dirname, '..', 'hooks', 'pr-gate.js');
@@ -30,6 +31,11 @@ function makeRepo(checked) {
   sh(root, ['add', '-A']);
   sh(root, ['commit', '-q', '-m', 'feat: first']);
   if (checked !== false) checks.check({ repo: root, script: null, maxLines: 40, status: false }, () => ({ status: 0, output: '' }));
+  // A closed review of this branch, so that the gate reaches the rule about the walk.
+  const first = sh(root, ['rev-parse', 'HEAD']);
+  const stamp = { state: 'answered', branch: sh(root, ['rev-parse', '--abbrev-ref', 'HEAD']), base: first, mergeBase: first, at: '2026-01-01T00:00:00.000Z', total: 0, open: 0 };
+  fs.mkdirSync(path.dirname(reviews.stampFile(root)), { recursive: true });
+  fs.writeFileSync(reviews.stampFile(root), JSON.stringify(stamp));
   return root;
 }
 // The criteria live outside the product repository, as a spec in another one would.

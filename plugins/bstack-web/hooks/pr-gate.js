@@ -1,22 +1,26 @@
 #!/usr/bin/env node
 'use strict';
-// bstack-web · pull request gate (PreToolUse hook). Two rules, both about `gh pr create` in a
+// bstack-web · pull request gate (PreToolUse hook). Three rules, all about `gh pr create` in a
 // web project (a repository whose package.json declares a check):
 //   check-before-pr   the commit it would publish carries a green stamp of the full check,
 //                     written by scripts/check.js;
+//   review-before-pr  the work on this branch was reviewed and every finding has an answer,
+//                     recorded by scripts/review.js;
 //   verify-before-pr  and a verdict of pass or notes from a walk through the running
 //                     application, written by scripts/verify.js.
-// A third rule guards the way out of the second: `verify.js waive` runs only when the prompt
+// A fourth rule guards the way out of the third: `verify.js waive` runs only when the prompt
 // being answered asks for it by name. Fails open: an error of our own never stops the work.
 
 const fs = require('fs');
 const path = require('path');
 const checks = require('../scripts/check.js');
 const walks = require('../scripts/verify.js');
+const reviews = require('../scripts/review.js');
 
 const GH_PR_CREATE = /\bgh(?:\.exe)?\s+pr\s+create\b/i;
 const CHECK_SCRIPT = path.join(__dirname, '..', 'scripts', 'check.js');
 const VERIFY_SCRIPT = path.join(__dirname, '..', 'scripts', 'verify.js');
+const REVIEW_SCRIPT = path.join(__dirname, '..', 'scripts', 'review.js');
 
 // `node <path>/verify.js [--option value]... waive`, with the path usually quoted.
 const WAIVE = /\bnode(?:\.exe)?\s+(?:Q|\S*verify\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+waive\b/i;
@@ -95,6 +99,13 @@ function evaluate(command, cwd, prompt) {
       cover.why + '. Run `node "' + CHECK_SCRIPT + '" --repo "' + root + '"`, commit whatever it makes you fix, and open the ' +
       'pull request when it prints "Verdict: PASS". The stamp covers the committed code, so uncommitted edits do not count. ' +
       'Do not open the pull request another way.' };
+  }
+  const read = reviews.stampCovers(root);
+  if (!read.ok) {
+    return { rule: 'review-before-pr', reason: 'This command opens a pull request, and the work it would publish has no closed review: ' +
+      read.why + '. The owner merges without reading the diff, so somebody else has to. Follow the `review` skill of bstack-web: three ' +
+      'agents read the change apart (standards, spec, bugs), and `node "' + REVIEW_SCRIPT + '" close --repo "' + root + '"` closes the review ' +
+      'when every finding has an answer. Do not answer findings you did not look into.' };
   }
   const walked = walks.stampCovers(root, head);
   if (walked.ok) return null;
