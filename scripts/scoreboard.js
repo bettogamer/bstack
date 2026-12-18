@@ -101,7 +101,7 @@ const countImages = (content) => (Array.isArray(content) ? content.filter((b) =>
 
 // records: the parsed lines of one session file.
 function summarizeSession(records) {
-  const s = { start: null, prompts: 0, peakContext: 0, bigResults: 0, pass: 0, fail: 0, incomplete: 0, blocks: {},
+  const s = { start: null, prompts: 0, firstContext: 0, peakContext: 0, bigResults: 0, pass: 0, fail: 0, incomplete: 0, blocks: {},
     resultChars: {}, bigBy: {}, promptImages: 0, resultImages: 0 };
   const calls = new Map(); // tool_use id -> { name, target }
   const add = (bag, k, n) => { bag[k] = (bag[k] || 0) + n; };
@@ -140,6 +140,9 @@ function summarizeSession(records) {
       if (v) s[v]++;
       const u = r.message.usage || {};
       const ctx = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+      // The first call carries what a session loads before any work: system prompt, tools, skills,
+      // connectors, memory and the project's instructions.
+      if (!s.firstContext) s.firstContext = ctx;
       if (ctx > s.peakContext) s.peakContext = ctx;
     } else if (r.type === 'system' && r.subtype === 'stop_hook_summary' && Array.isArray(r.hookErrors)) {
       for (const e of r.hookErrors) block(String(e));
@@ -172,6 +175,7 @@ function summarizeSessions(sessions, from, to, big) {
     resultImages: sum((s) => s.resultImages || 0),
     sessions: w.length,
     prompts: sum((s) => s.prompts),
+    medianFirstContext: median(w.map((s) => s.firstContext || 0).filter((n) => n > 0)),
     medianPeakContext: median(w.map((s) => s.peakContext)),
     bigSessions: w.filter((s) => s.peakContext >= big).length,
     bigResults: sum((s) => s.bigResults),
@@ -237,7 +241,7 @@ const blocksLine = (b) => Object.keys(b).sort().map((k) => k + ' ' + b[k]).join(
 // Every figure the table can print, by the start of its label. A retro names the figure a change
 // should move with one of these, so the next retro can read it off the table.
 const FIGURES = [/^commits \(active days\)/i, /^fix commits/i, /^tags with a fix/i, /^commits with ai attribution/i,
-  /^sessions \(owner prompts\)/i, /^peak context/i, /^sessions over \d+k tokens/i, /^tool results over 20k/i,
+  /^sessions \(owner prompts\)/i, /^context at first call/i, /^peak context/i, /^sessions over \d+k tokens/i, /^tool results over 20k/i,
   /^in-game tests failed/i, /^hook blocks/i];
 
 // Where Claude Code keeps the transcripts. BSTACK_PROJECTS_DIR points the scripts at a copy.
@@ -255,6 +259,7 @@ function rows(score, big) {
   }
   if (s) {
     r.push(['Sessions (owner prompts)', (x) => x.sessions + ' (' + x.prompts + ')', s]);
+    r.push(['Context at first call, median session', (x) => kTok(x.medianFirstContext), s]);
     r.push(['Peak context, median session', (x) => kTok(x.medianPeakContext), s]);
     r.push(['Sessions over ' + kTok(big) + ' tokens', (x) => x.bigSessions + ' of ' + x.sessions, s]);
     r.push(['Tool results over 20k chars, per session', (x) => (x.sessions ? (x.bigResults / x.sessions).toFixed(1) : '-'), s]);

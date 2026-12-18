@@ -58,6 +58,7 @@ Each figure is shown for the window and for the window just before it:
 | Tags with a fix within 48 h | git | Releases that shipped something broken. |
 | Commits with AI attribution | git | Should be 0 once `no-ai-attribution` is installed. |
 | Sessions (owner prompts) | transcripts | Volume. |
+| Context at first call, median session | transcripts | The fixed load: what a session carries before any work (system prompt, tools, skills, connectors, memory, the project's instructions). It is paid again on every model call. |
 | Peak context, median session | transcripts | How full sessions get. |
 | Sessions over 150k tokens | transcripts | Sessions that grew past the point where a fresh one is cheaper (`--big` changes the threshold). |
 | Tool results over 20k chars, per session | transcripts | Large data loaded into the main thread. |

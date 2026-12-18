@@ -78,6 +78,23 @@ test('peak context is the largest prompt sent, cache included', () => {
   assert.strictEqual(s.peakContext, 155010);
 });
 
+test('context at first call is what the session loaded before any work', () => {
+  const s = summarizeSession([assistant(2, 26000, 24000), assistant(10, 150000, 5000)]);
+  assert.strictEqual(s.firstContext, 50002);
+  // A subagent's call is not the session's first one.
+  const side = { ...assistant(1, 900000, 0), isSidechain: true };
+  assert.strictEqual(summarizeSession([side, assistant(1, 100, 0)]).firstContext, 101);
+});
+
+test('the median first-call context leaves out sessions without a model call', () => {
+  const mk = (first) => ({ start: day(10), prompts: 1, firstContext: first, peakContext: first, bigResults: 0, blocks: {} });
+  const r = summarizeSessions([mk(40000), mk(0), mk(52000), mk(48000)], day(5), day(15), 150000);
+  assert.strictEqual(r.medianFirstContext, 48000);
+  const zero = { commits: 0, activeDays: 0, fixes: 0, tags: 0, tagsFixedSoon: 0, aiTrailers: 0 };
+  const row = rows({ git: { now: zero, before: zero }, sessions: { now: r, before: { ...r, medianFirstContext: 0 } } }, 150000).find((x) => /^Context at first call/.test(x[0]));
+  assert.deepStrictEqual(row.slice(1), ['-', '48k']);
+});
+
 test('subagent records are left out', () => {
   const side = { ...assistant(1, 900000, 0), isSidechain: true };
   assert.strictEqual(summarizeSession([side, assistant(1, 100, 0)]).peakContext, 101);
@@ -114,7 +131,7 @@ test('session figures cover sessions that start in the window and have a prompt'
     { start: null, prompts: 0, peakContext: 0, bigResults: 0, blocks: {} },
   ];
   const r = summarizeSessions(sessions, day(5), day(15), 150000);
-  assert.deepStrictEqual(r, { sessions: 3, prompts: 6, medianPeakContext: 180000, bigSessions: 2, bigResults: 3, pass: 3, fail: 2, incomplete: 0, blocks: { 'no-push': 3 },
+  assert.deepStrictEqual(r, { sessions: 3, prompts: 6, medianFirstContext: 0, medianPeakContext: 180000, bigSessions: 2, bigResults: 3, pass: 3, fail: 2, incomplete: 0, blocks: { 'no-push': 3 },
     resultChars: {}, bigBy: {}, promptImages: 0, resultImages: 0 });
 });
 
