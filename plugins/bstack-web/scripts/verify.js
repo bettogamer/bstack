@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+'use strict';
+// bstack-web · records the verdict of a walk through the running application.
+// A walk is done by an agent that did not write the code: it drives the real application against
+// the acceptance criteria of the change, on every viewport, and keeps evidence of each one. This
+// script does not walk. It opens a run (which code, which criteria, where the evidence goes),
+// and when the walk is over it reads the report, refuses one with holes in it, DERIVES the
+// verdict from what the report says, and stamps the code that was walked. The agent never
+// chooses "pass".
+//
+//   node verify.js start --criteria <file.md> [--repo <dir>] [--viewports phone,desktop]
+//   node verify.js record [--repo <dir>]
+//   node verify.js waive --note "<the owner's reason>" [--repo <dir>]
+//   node verify.js --status [--repo <dir>]
+//
+// The criteria are the list or table under the `<!-- bstack:criteria -->` marker of a Markdown
+// file, each with an ID (C1, C2, AC-3...). The file may live in another repository.
+// Exit code: 0 for PASS and NOTES (and for a start or a waiver that worked), 1 for anything else.
+
+const fs = require('fs');
+const path = require('path');
+const checks = require('./check.js');
+
+const MARK = '<!-- bstack:criteria -->';
+const RESULTS = ['met', 'not-met', 'n/a'];
+const CLASSES = ['defect', 'design', 'decision'];
+const GOOD = ['pass', 'notes', 'waived'];
+const DEFAULT_VIEWPORTS = ['phone', 'desktop'];
+
+const ID = '([A-Z]{1,5}-?\\d+[a-z]?)';
+const LIST_ROW = new RegExp('^\\s*(?:[-*+]|\\d+[.)])\\s+(?:\\[[ xX]\\]\\s+)?[*_`]*' + ID + '[*_`]*\\s*[:.)\\-–—]*\\s*(.*)$');
+const TABLE_ROW = new RegExp('^\\s*\\|\\s*[*_`]*' + ID + '[*_`]*\\s*\\|\\s*(.*?)\\s*\\|');
+
+// The criteria of a Markdown text: [{ id, text }], or { error }.
+function parseCriteria(text) {
+  const at = text.indexOf(MARK);
+  if (at < 0) return { error: 'it has no `' + MARK + '` marker. Put the marker above the list of acceptance criteria, one per line with its ID: `- C1: what the user sees`.' };
+  const out = [];
+  const seen = new Set();
+  for (const line of text.slice(at + MARK.length).split(/\r?\n/)) {
+    if (/^\s*#/.test(line) || line.includes('<!-- bstack:')) break;
+    const m = line.match(LIST_ROW) || line.match(TABLE_ROW);
+    if (!m) continue;
+    if (seen.has(m[1])) return { error: 'the criterion ' + m[1] + ' appears twice.' };
+    seen.add(m[1]);
+    out.push({ id: m[1], text: m[2].trim() });
+  }
+  if (out.length === 0) return { error: 'no criterion follows the marker. Each one is a line with its ID: `- C1: what the user sees`.' };
+  return out;
+}
+
+function dir(root) {
+  const d = checks.stampFile(root);
+  return d === null ? null : path.dirname(d);
+}
+const runFile = (root) => path.join(dir(root), 'verify-run.json');
+const stampFile = (root) => path.join(dir(root), 'verify.json');
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
+const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n'); };
+const readStamp = (root) => readJson(stampFile(root));
+
+// Does `tree` carry a verdict the pull request gate accepts? Returns { ok, why }.
+function stampCovers(root, tree) {
+  const stamp = readStamp(root);
+  if (!stamp) return { ok: false, why: 'no walk has been recorded for this repository' };
+  if (stamp.tree !== tree) return { ok: false, why: 'the code changed after the last recorded walk (' + String(stamp.at).slice(0, 16) + ', ' + stamp.verdict + ')' };
+  if (!GOOD.includes(stamp.verdict)) return { ok: false, why: 'the last walk of this code ended in "' + stamp.verdict + '"' };
+  return { ok: true, why: stamp.verdict + ' recorded ' + String(stamp.at).slice(0, 16) };
+}
+
+function parseArgs(argv) {
+  const o = { command: null, repo: process.cwd(), criteria: null, viewports: null, note: null, status: false, now: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--repo') o.repo = argv[++i];
+    else if (a === '--criteria') o.criteria = argv[++i];
+    else if (a === '--viewports') o.viewports = String(argv[++i] || '').split(',').map((s) => s.trim()).filter(Boolean);
+    else if (a === '--note') o.note = argv[++i];
+    else if (a === '--status') o.status = true;
+    else if (!a.startsWith('--') && o.command === null) o.command = a;
+  }
+  return o;
+}
+
+const blocked = (why) => ({ code: 1, lines: ['Verdict: BLOCKED - ' + why] });
+const stampName = (d) => d.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+
+function start(root, o) {
+  if (!o.criteria) return blocked('`start` needs --criteria <file.md>: the acceptance criteria of the change. Without them there is nothing to walk against.');
+  const file = path.resolve(o.criteria);
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (_) { return blocked('the criteria file ' + file + ' cannot be read.'); }
+  const criteria = parseCriteria(text);
+  if (criteria.error) return blocked('the criteria file ' + file + ' cannot be used: ' + criteria.error);
+  const viewports = o.viewports && o.viewports.length ? o.viewports : DEFAULT_VIEWPORTS;
+  const tree = checks.workingTree(root);
+  if (tree === null) return blocked('git could not describe the code of ' + root + '.');
+  const cover = checks.stampCovers(root, tree);
+  if (!cover.ok) return blocked('the code to walk has not passed the full check: ' + cover.why + '. Run check.js first; a walk over code that does not pass its own tests proves nothing.');
+
+  const now = o.now || new Date();
+  const evidence = path.join(dir(root), 'verify', stampName(now) + '-' + tree.slice(0, 8));
+  fs.mkdirSync(evidence, { recursive: true });
+  const report = path.join(evidence, 'report.json');
+  writeJson(report, {
+    blocked: '',
+    ran: [],
+    criteria: criteria.map((c) => ({ id: c.id, text: c.text, result: '', evidence: Object.fromEntries(viewports.map((v) => [v, ''])), note: '' })),
+    findings: [],
+    notRun: [],
+  });
+  writeJson(runFile(root), { tree, startedAt: now.toISOString(), criteriaFile: file, criteria, viewports, evidence, report });
+
+  const lines = ['Walk opened for the code as it is now (' + tree.slice(0, 8) + ').', 'Criteria (' + criteria.length + '), each on ' + viewports.join(' and ') + ':'];
+  for (const c of criteria) lines.push('  ' + c.id + '  ' + c.text);
+  lines.push('Evidence folder: ' + evidence);
+  lines.push('Report to fill:  ' + report);
+  lines.push('For each criterion: "result" is met, not-met or n/a (n/a needs a "note" saying why), and "evidence" names one file per viewport, saved in the evidence folder during this walk.');
+  lines.push('"ran" lists every command you ran: { "command", "outcome" }. "findings" lists anything else you saw: { "class": defect | design | decision, "text", "evidence" }.');
+  lines.push('If the environment kept you from walking, write why in "blocked" and stop. Leave the product code exactly as it is: `record` refuses a tree that changed.');
+  return { code: 0, lines };
+}
+
+// What is wrong with a report, as a list of sentences. Empty when it can be recorded.
+function holes(report, run) {
+  const bad = [];
+  if (!report || typeof report !== 'object') return ['the report is not valid JSON'];
+  if (!Array.isArray(report.ran) || report.ran.filter((r) => r && typeof r.command === 'string' && r.command.trim()).length === 0) {
+    bad.push('"ran" is empty: a walk that ran nothing is not a walk');
+  }
+  const byId = new Map((Array.isArray(report.criteria) ? report.criteria : []).map((c) => [c && c.id, c]));
+  const started = Date.parse(run.startedAt) - 2000;
+  for (const want of run.criteria) {
+    const c = byId.get(want.id);
+    if (!c) { bad.push(want.id + ' is missing from the report'); continue; }
+    if (!RESULTS.includes(c.result)) { bad.push(want.id + ' has no result (met, not-met or n/a)'); continue; }
+    if (c.result === 'n/a') {
+      if (!c.note || !String(c.note).trim()) bad.push(want.id + ' is n/a without a note saying why');
+      continue;
+    }
+    for (const v of run.viewports) {
+      const named = c.evidence && c.evidence[v];
+      if (!named || !String(named).trim()) { bad.push(want.id + ' has no evidence on ' + v); continue; }
+      const file = path.resolve(run.evidence, String(named));
+      if (file !== run.evidence && !file.startsWith(run.evidence + path.sep)) { bad.push(want.id + ' on ' + v + ': ' + named + ' is outside the evidence folder, where a cleanup can delete it'); continue; }
+      let st = null;
+      try { st = fs.statSync(file); } catch (_) { st = null; }
+      if (!st || !st.isFile() || st.size === 0) { bad.push(want.id + ' on ' + v + ': the file ' + named + ' does not exist or is empty'); continue; }
+      if (st.mtimeMs < started) bad.push(want.id + ' on ' + v + ': ' + named + ' is older than this walk');
+    }
+  }
+  for (const [i, f] of (Array.isArray(report.findings) ? report.findings : []).entries()) {
+    if (!f || !CLASSES.includes(f.class)) bad.push('finding ' + (i + 1) + ' has no class (defect, design or decision)');
+    else if (!f.text || !String(f.text).trim()) bad.push('finding ' + (i + 1) + ' has no text');
+  }
+  return bad;
+}
+
+function record(root, o) {
+  const run = readJson(runFile(root));
+  if (!run) return blocked('no walk is open in ' + root + '. Open one with `start --criteria <file.md>`.');
+  const report = readJson(run.report);
+  if (report && typeof report.blocked === 'string' && report.blocked.trim()) {
+    return blocked('the verifier could not walk the application: ' + report.blocked.trim() + ' Nothing was recorded: this is neither a pass nor a fail. Fix the environment and open a new walk.');
+  }
+  const tree = checks.workingTree(root);
+  if (tree !== run.tree) {
+    return { code: 1, lines: ['Verdict: NOT RECORDED - the code is not the code that was walked (' + run.tree.slice(0, 8) + ' then, ' + String(tree).slice(0, 8) + ' now). ' +
+      'If the walk left a file behind (a temporary test, a seed), remove it and record again. If the product code was edited, the walk no longer covers it: open a new one.'] };
+  }
+  const bad = holes(report, run);
+  if (bad.length) return { code: 1, lines: ['The report cannot be recorded:'].concat(bad.map((b) => '  - ' + b), ['Verdict: NOT RECORDED - ' + bad.length + ' hole(s) in the report. Fill them from what you actually ran; do not mark as met what you did not see.']) };
+
+  const notMet = report.criteria.filter((c) => c.result === 'not-met');
+  const na = report.criteria.filter((c) => c.result === 'n/a');
+  const findings = Array.isArray(report.findings) ? report.findings : [];
+  const defects = findings.filter((f) => f.class === 'defect');
+  const verdict = notMet.length || defects.length ? 'fail' : (findings.length || na.length ? 'notes' : 'pass');
+  const now = o.now || new Date();
+  writeJson(stampFile(root), {
+    verdict, tree, at: now.toISOString(), criteriaFile: run.criteriaFile, evidence: run.evidence,
+    met: report.criteria.filter((c) => c.result === 'met').map((c) => c.id), notMet: notMet.map((c) => c.id), na: na.map((c) => c.id),
+    findings: findings.map((f) => ({ class: f.class, text: String(f.text).trim() })),
+  });
+
+  const lines = [];
+  for (const c of notMet) lines.push('  not met  ' + c.id + '  ' + (c.note ? String(c.note).trim() : c.text || ''));
+  for (const c of na) lines.push('  n/a      ' + c.id + '  ' + String(c.note).trim());
+  for (const f of findings) lines.push('  ' + (f.class + '   ').slice(0, 9) + String(f.text).trim());
+  const count = report.criteria.length - notMet.length - na.length + ' of ' + report.criteria.length + ' criteria met on ' + run.viewports.join(' and ');
+  if (verdict === 'fail') {
+    lines.push('Verdict: FAIL - ' + count + '; ' + notMet.length + ' not met, ' + defects.length + ' defect(s). Each one goes back to be fixed with a test that fails first; then the check runs again and a NEW verifier walks the new code. No pull request on this code.');
+    return { code: 1, lines };
+  }
+  if (verdict === 'notes') {
+    lines.push('Verdict: NOTES - ' + count + '. Nothing stops the change; the lines above go into the pull request, and a "decision" is the owner\'s to answer at the merge. Evidence: ' + run.evidence);
+    return { code: 0, lines };
+  }
+  lines.push('Verdict: PASS - ' + count + '. Evidence: ' + run.evidence);
+  return { code: 0, lines };
+}
+
+function waive(root, o) {
+  if (!o.note || !String(o.note).trim()) return blocked('a waiver needs --note with the owner\'s reason.');
+  const tree = checks.workingTree(root);
+  if (tree === null) return blocked('git could not describe the code of ' + root + '.');
+  const now = o.now || new Date();
+  writeJson(stampFile(root), { verdict: 'waived', tree, at: now.toISOString(), note: String(o.note).trim() });
+  return { code: 0, lines: ['Verdict: WAIVED - the owner let this code go without a walk: ' + String(o.note).trim() + ' Say so in the pull request.'] };
+}
+
+function verify(o) {
+  const root = checks.repoRoot(path.resolve(o.repo));
+  if (!root) return blocked(path.resolve(o.repo) + ' is not inside a git repository.');
+  if (o.status) {
+    const cover = stampCovers(root, checks.workingTree(root));
+    return { code: cover.ok ? 0 : 1, lines: ['Verdict: ' + (cover.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + cover.why + '.'] };
+  }
+  if (o.command === 'start') return start(root, o);
+  if (o.command === 'record') return record(root, o);
+  if (o.command === 'waive') return waive(root, o);
+  return blocked('unknown command "' + o.command + '". Use start, record, waive or --status.');
+}
+
+if (require.main === module) {
+  const result = verify(parseArgs(process.argv.slice(2)));
+  process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
+  process.exit(result.code);
+}
+
+module.exports = { MARK, verify, parseArgs, parseCriteria, holes, stampCovers, readStamp, stampFile, runFile };

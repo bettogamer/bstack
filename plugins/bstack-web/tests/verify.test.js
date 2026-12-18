@@ -1,0 +1,242 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const checks = require('../scripts/check.js');
+const walks = require('../scripts/verify.js');
+const gate = require('../hooks/pr-gate.js');
+
+const HOOK = path.join(__dirname, '..', 'hooks', 'pr-gate.js');
+const SCRIPT = path.join(__dirname, '..', 'scripts', 'verify.js');
+const sh = (root, args) => {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
+  return r.stdout.trim();
+};
+const tmp = (prefix) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+
+// A throwaway web repository with one commit and, unless told otherwise, a green full check.
+function makeRepo(checked) {
+  const root = tmp('bstack-web-verify-');
+  sh(root, ['init', '-q']);
+  sh(root, ['config', 'user.email', 'test@example.invalid']);
+  sh(root, ['config', 'user.name', 'Test']);
+  sh(root, ['config', 'commit.gpgsign', 'false']);
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'app', packageManager: 'pnpm@10.0.0', scripts: { 'check:full': 'x' } }));
+  fs.writeFileSync(path.join(root, 'app.ts'), 'export const a = 1;\n');
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'feat: first']);
+  if (checked !== false) checks.check({ repo: root, script: null, maxLines: 40, status: false }, () => ({ status: 0, output: '' }));
+  return root;
+}
+// The criteria live outside the product repository, as a spec in another one would.
+function criteriaFile(text) {
+  const file = path.join(tmp('bstack-web-criteria-'), 'spec.md');
+  fs.writeFileSync(file, text || '# Export\n\n<!-- bstack:criteria -->\n- C1: the button downloads a file\n- C2: a seller does not see the button\n\n## Notes\n- C9: not a criterion\n');
+  return file;
+}
+const go = (root, extra) => walks.verify(Object.assign({ command: null, repo: root, criteria: null, viewports: null, note: null, status: false, now: null }, extra));
+const verdict = (result) => result.lines[result.lines.length - 1];
+const run = (root) => JSON.parse(fs.readFileSync(walks.runFile(root), 'utf8'));
+
+// Fills the report of the open walk: every criterion met with a fresh file per viewport, then `change`.
+function fill(root, change) {
+  const r = run(root);
+  const report = JSON.parse(fs.readFileSync(r.report, 'utf8'));
+  report.ran.push({ command: 'playwright test zz-verify.spec.ts', outcome: '4 passed' });
+  for (const c of report.criteria) {
+    c.result = 'met';
+    for (const v of r.viewports) {
+      c.evidence[v] = c.id + '-' + v + '.png';
+      fs.writeFileSync(path.join(r.evidence, c.evidence[v]), 'png');
+    }
+  }
+  if (change) change(report, r);
+  fs.writeFileSync(r.report, JSON.stringify(report));
+}
+
+test('criteria are read from a list or a table under the marker, and only until the next heading', () => {
+  assert.deepStrictEqual(walks.parseCriteria('x\n<!-- bstack:criteria -->\n- C1: one\n* **C2** two\n1. AC-3 - three\n- [ ] C4: four\n\n## Next\n- C5: no\n'),
+    [{ id: 'C1', text: 'one' }, { id: 'C2', text: 'two' }, { id: 'AC-3', text: 'three' }, { id: 'C4', text: 'four' }]);
+  assert.deepStrictEqual(walks.parseCriteria('<!-- bstack:criteria -->\n| ID | Criterio |\n|---|---|\n| C1 | se ve el total |\n| C2 | sin permiso no entra |\n'),
+    [{ id: 'C1', text: 'se ve el total' }, { id: 'C2', text: 'sin permiso no entra' }]);
+  assert.match(walks.parseCriteria('- C1: one\n').error, /has no `<!-- bstack:criteria -->` marker/);
+  assert.match(walks.parseCriteria('<!-- bstack:criteria -->\nprose only\n').error, /no criterion follows the marker/);
+  assert.match(walks.parseCriteria('<!-- bstack:criteria -->\n- C1: a\n- C1: b\n').error, /C1 appears twice/);
+});
+
+test('a walk does not open on code that has not passed the full check, or without criteria', () => {
+  const root = makeRepo(false);
+  assert.match(verdict(go(root, { command: 'start', criteria: criteriaFile() })), /^Verdict: BLOCKED - the code to walk has not passed the full check/);
+  const ok = makeRepo();
+  assert.match(verdict(go(ok, { command: 'start' })), /^Verdict: BLOCKED - `start` needs --criteria/);
+  assert.match(verdict(go(ok, { command: 'start', criteria: criteriaFile('no marker\n') })), /cannot be used: it has no/);
+  assert.match(verdict(go(ok, { command: 'record' })), /^Verdict: BLOCKED - no walk is open/);
+});
+
+test('start lists the criteria and leaves a report to fill, with one evidence slot per viewport', () => {
+  const root = makeRepo();
+  const opened = go(root, { command: 'start', criteria: criteriaFile() });
+  assert.strictEqual(opened.code, 0);
+  assert.match(opened.lines.join('\n'), /C1 {2}the button downloads a file\n {2}C2 {2}a seller does not see the button/);
+  const r = run(root);
+  assert.deepStrictEqual(r.viewports, ['phone', 'desktop']);
+  const report = JSON.parse(fs.readFileSync(r.report, 'utf8'));
+  assert.deepStrictEqual(report.criteria.map((c) => c.id), ['C1', 'C2']);
+  assert.deepStrictEqual(report.criteria[0].evidence, { phone: '', desktop: '' });
+  assert.strictEqual(sh(root, ['status', '--porcelain']), '', 'the evidence lives in the git directory, not in the tree');
+  go(root, { command: 'start', criteria: criteriaFile(), viewports: ['desktop'] });
+  assert.deepStrictEqual(run(root).viewports, ['desktop']);
+});
+
+test('every criterion met with evidence on both viewports is a pass, and the stamp covers that code', () => {
+  const root = makeRepo();
+  go(root, { command: 'start', criteria: criteriaFile() });
+  fill(root);
+  const done = go(root, { command: 'record' });
+  assert.strictEqual(done.code, 0);
+  assert.match(verdict(done), /^Verdict: PASS - 2 of 2 criteria met on phone and desktop/);
+  assert.strictEqual(walks.readStamp(root).verdict, 'pass');
+  assert.match(verdict(go(root, { status: true })), /^Verdict: VERIFIED - pass recorded/);
+  fs.writeFileSync(path.join(root, 'app.ts'), 'export const a = 2;\n');
+  assert.match(verdict(go(root, { status: true })), /^Verdict: NOT VERIFIED - the code changed after the last recorded walk/);
+});
+
+test('the verdict is derived from the report: a criterion not met or a defect is a fail, anything else noted is notes', () => {
+  const root = makeRepo();
+  const file = criteriaFile();
+  go(root, { command: 'start', criteria: file });
+  fill(root, (report) => { report.criteria[1].result = 'not-met'; report.criteria[1].note = 'the seller sees the button'; });
+  const failed = go(root, { command: 'record' });
+  assert.strictEqual(failed.code, 1);
+  assert.match(failed.lines.join('\n'), /not met {2}C2 {2}the seller sees the button/);
+  assert.match(verdict(failed), /^Verdict: FAIL - 1 of 2 criteria met.*a NEW verifier/);
+  assert.strictEqual(walks.readStamp(root).verdict, 'fail');
+  assert.match(verdict(go(root, { status: true })), /ended in "fail"/);
+
+  go(root, { command: 'start', criteria: file });
+  fill(root, (report) => { report.findings.push({ class: 'defect', text: 'Cancel overlaps the table on desktop' }); });
+  assert.match(verdict(go(root, { command: 'record' })), /^Verdict: FAIL - 2 of 2 criteria met.*1 defect/);
+
+  go(root, { command: 'start', criteria: file });
+  fill(root, (report) => { report.findings.push({ class: 'design', text: 'the column repeats its header' }, { class: 'decision', text: 'should the phone have "choose all"?' }); });
+  const notes = go(root, { command: 'record' });
+  assert.strictEqual(notes.code, 0);
+  assert.match(verdict(notes), /^Verdict: NOTES - 2 of 2/);
+  assert.strictEqual(walks.readStamp(root).findings.length, 2);
+
+  go(root, { command: 'start', criteria: file });
+  fill(root, (report) => { report.criteria[0].result = 'n/a'; report.criteria[0].note = 'needs a real printer'; report.criteria[0].evidence = {}; });
+  assert.match(verdict(go(root, { command: 'record' })), /^Verdict: NOTES - 1 of 2/);
+});
+
+test('a report with holes is not recorded: no result, no evidence, evidence missing, stale or outside the folder, nothing run', () => {
+  const root = makeRepo();
+  go(root, { command: 'start', criteria: criteriaFile() });
+  const outside = path.join(tmp('bstack-web-out-'), 'shot.png');
+  fs.writeFileSync(outside, 'png');
+  fill(root, (report, r) => {
+    report.ran = [];
+    report.criteria[0].evidence.phone = '';
+    report.criteria[0].evidence.desktop = 'missing.png';
+    report.criteria[1].evidence.phone = outside;
+    const old = path.join(r.evidence, 'old.png');
+    fs.writeFileSync(old, 'png');
+    fs.utimesSync(old, new Date(Date.now() - 3600e3), new Date(Date.now() - 3600e3));
+    report.criteria[1].evidence.desktop = 'old.png';
+    report.findings.push({ class: 'bug', text: 'x' });
+  });
+  const out = go(root, { command: 'record' });
+  const text = out.lines.join('\n');
+  assert.strictEqual(out.code, 1);
+  assert.match(text, /"ran" is empty/);
+  assert.match(text, /C1 has no evidence on phone/);
+  assert.match(text, /C1 on desktop: the file missing\.png does not exist or is empty/);
+  assert.match(text, /C2 on phone: .*is outside the evidence folder/);
+  assert.match(text, /C2 on desktop: old\.png is older than this walk/);
+  assert.match(text, /finding 1 has no class/);
+  assert.match(verdict(out), /^Verdict: NOT RECORDED - 6 hole/);
+  assert.strictEqual(walks.readStamp(root), null);
+
+  go(root, { command: 'start', criteria: criteriaFile() });
+  fill(root, (report) => { report.criteria.pop(); report.criteria[0].result = ''; });
+  const second = go(root, { command: 'record' }).lines.join('\n');
+  assert.match(second, /C1 has no result/);
+  assert.match(second, /C2 is missing from the report/);
+});
+
+test('a walk that left the product code changed is not recorded, and is once the leftover is gone', () => {
+  const root = makeRepo();
+  go(root, { command: 'start', criteria: criteriaFile() });
+  fill(root);
+  fs.writeFileSync(path.join(root, 'zz-verify.spec.ts'), 'test();\n');
+  const left = go(root, { command: 'record' });
+  assert.match(verdict(left), /^Verdict: NOT RECORDED - the code is not the code that was walked/);
+  assert.strictEqual(walks.readStamp(root), null);
+  fs.unlinkSync(path.join(root, 'zz-verify.spec.ts'));
+  assert.match(verdict(go(root, { command: 'record' })), /^Verdict: PASS/);
+});
+
+test('a blocked walk records nothing, whatever else the report says', () => {
+  const root = makeRepo();
+  go(root, { command: 'start', criteria: criteriaFile() });
+  fill(root, (report) => { report.blocked = 'port 3100 is taken by another instance.'; });
+  const out = go(root, { command: 'record' });
+  assert.strictEqual(out.code, 1);
+  assert.match(verdict(out), /^Verdict: BLOCKED - the verifier could not walk the application: port 3100 is taken.*neither a pass nor a fail/);
+  assert.strictEqual(walks.readStamp(root), null);
+});
+
+test('the gate opens a pull request on a pass or on notes, and not on a fail or on code walked before a later commit', () => {
+  const root = makeRepo();
+  const file = criteriaFile();
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'verify-before-pr');
+  go(root, { command: 'start', criteria: file });
+  fill(root, (report) => { report.criteria[0].result = 'not-met'; });
+  go(root, { command: 'record' });
+  assert.match(gate.evaluate('gh pr create --fill', root).reason, /ended in "fail"/);
+  go(root, { command: 'start', criteria: file });
+  fill(root, (report) => { report.findings.push({ class: 'design', text: 'x' }); });
+  go(root, { command: 'record' });
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root), null);
+  fs.writeFileSync(path.join(root, 'app.ts'), 'export const a = 3;\n');
+  sh(root, ['commit', '-q', '-am', 'fix: later']);
+  checks.check({ repo: root, script: null, maxLines: 40, status: false }, () => ({ status: 0, output: '' }));
+  assert.match(gate.evaluate('gh pr create --fill', root).reason, /the code changed after the last recorded walk/);
+});
+
+test('a waiver needs a note, opens the gate, and runs only when the owner asks for it by name', () => {
+  const root = makeRepo();
+  assert.match(verdict(go(root, { command: 'waive' })), /^Verdict: BLOCKED - a waiver needs --note/);
+  const command = 'node "' + SCRIPT + '" waive --note "solo cambia un texto" --repo "' + root + '"';
+  assert.strictEqual(gate.evaluate(command, root, () => 'abre el PR').rule, 'no-unasked-waiver');
+  assert.strictEqual(gate.evaluate(command, root, () => null).rule, 'no-unasked-waiver');
+  assert.strictEqual(gate.evaluate(command, root, () => 'no lo dispenses todavía').rule, 'no-unasked-waiver');
+  assert.strictEqual(gate.evaluate(command, root, () => 'dispensa el recorrido: solo cambia un texto'), null);
+  assert.strictEqual(gate.evaluate(command, root, () => 'abre el PR sin verificar, es un texto'), null);
+  assert.strictEqual(gate.evaluate(command, root, () => 'waive it, copy change only'), null);
+  assert.strictEqual(gate.evaluate('node "' + SCRIPT + '" record --repo "' + root + '"', root, () => null), null);
+  assert.strictEqual(gate.evaluate('git commit -m "docs: verify.js waive needs the owner"', root, () => null), null);
+  assert.match(verdict(go(root, { command: 'waive', note: 'solo cambia un texto' })), /^Verdict: WAIVED/);
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root), null);
+});
+
+test('the hook reads the owner\'s prompt from the transcript, and the script runs from the command line', () => {
+  const root = makeRepo();
+  const transcript = path.join(tmp('bstack-web-tr-'), 't.jsonl');
+  const prompt = (text) => fs.writeFileSync(transcript, JSON.stringify({ type: 'user', origin: { kind: 'human' }, message: { content: text } }) + '\n');
+  const call = (command) => spawnSync('node', [HOOK], { encoding: 'utf8',
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: root, transcript_path: transcript }) });
+  const command = 'node "' + SCRIPT + '" waive --note "x" --repo "' + root + '"';
+  prompt('abre el PR');
+  assert.match(JSON.parse(call(command).stdout).hookSpecificOutput.permissionDecisionReason, /^bstack-web \[no-unasked-waiver\]: blocked\. /);
+  assert.match(JSON.parse(call('gh pr create --fill').stdout).hookSpecificOutput.permissionDecisionReason, /^bstack-web \[verify-before-pr\]: blocked\. /);
+  prompt('dispensa el recorrido, es solo un texto');
+  assert.strictEqual(call(command).stdout, '');
+  const r = spawnSync('node', [SCRIPT, '--status', '--repo', root], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 1);
+  assert.match(r.stdout, /^Verdict: NOT VERIFIED - no walk has been recorded/);
+});

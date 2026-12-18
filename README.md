@@ -10,7 +10,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 |---|---|---|
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.12.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.8.0 (one hook, three skills, three agents) |
-| `bstack-web` | Web projects: the checks are a gate before a pull request. | v0.1.0 (one script, one hook) |
+| `bstack-web` | Web projects: the checks are a gate before a pull request, and an agent that did not write the code walks the running application. | v0.2.0 (two scripts, one hook with three rules, one skill, one agent) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
@@ -149,7 +149,7 @@ Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copie
 
 An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
 
-## What's inside bstack-web (v0.1.0)
+## What's inside bstack-web (v0.2.0)
 
 Lives in `plugins/bstack-web/`. It only acts in a git repository whose root `package.json` declares a `check` or a `check:full` script.
 
@@ -159,9 +159,15 @@ In a web project the agent can run the product, so the checks stop being somethi
 |---|---|---|
 | `scripts/check.js` | Script | Runs `check:full` with the project's package manager. When it fails it prints only the tail of the output. When it is green it writes a stamp inside the git directory that says which code was checked: the tree git would write for the files as they are, so a check that ran before `git commit` still stands after it and any later edit needs a new run. It ends with one line: `Verdict: PASS`, `FAIL`, `PARTIAL` (only `check` ran, or the project has no `check:full`) or `BLOCKED`. `--status` runs nothing and says whether the code as it is now carries a stamp. |
 | `hooks/pr-gate.js` | `PreToolUse` hook | Rule `check-before-pr`: a command that opens a pull request (`gh pr create`) is blocked unless the commit it would publish carries a green stamp of the full check. It follows a `cd` to another repository in the same command. |
+| `scripts/verify.js` | Script | Records the verdict of a walk through the running application. `start --criteria <file.md>` opens a walk on code that carries a green check: it reads the acceptance criteria (the list or table under the `<!-- bstack:criteria -->` marker, each with an ID), creates an evidence folder inside the git directory and leaves a report to fill. `record` reads the report and refuses it when a criterion has no result or no evidence file on one of the viewports, when a file is missing, older than the walk or outside the evidence folder, when nothing was run, or when the code is no longer the code that was walked (so a walk cannot leave the product changed). The verdict is derived, never chosen: `FAIL` if a criterion is not met or a finding is a defect, `NOTES` if anything else was noted, `PASS` otherwise; a walk the environment blocked records nothing. `waive --note` is the owner's way out, and `--status` says whether the code as it is now was walked. |
+| `skills/verify/` | Skill (`/bstack-web:verify`) | The procedure around the script: find the project's recipe (a local skill `verify-<app>`: launch, doctor, drive, evidence, cleanup; written from `recipe-template.md` when there is none), find the criteria, open the walk, send the verifier with nothing but the criteria and the recipe, record. A `FAIL` goes back to be fixed with a test that fails first and is walked again by a new verifier, twice at most. |
+| `agents/verifier.md` | Agent | Walks every criterion on every viewport through the path a user takes, saves a screenshot and an accessibility snapshot of each, classifies what else it sees (`defect`, `design`, `decision`), fills the report and cleans up. It never edits product code and never states a verdict. |
+| `hooks/pr-gate.js` (same hook) | Rules | `verify-before-pr`: a pull request also needs a `pass`, `notes` or `waived` verdict on the commit it would publish. `no-unasked-waiver`: `verify.js waive` runs only when the prompt being answered asks for it by name ("dispensa el recorrido", "sin verificar", "waive it"). |
 
 ```
 node plugins/bstack-web/scripts/check.js [--repo <dir>] [--script check] [--max-lines 40] [--status]
+node plugins/bstack-web/scripts/verify.js start --criteria <file.md> [--repo <dir>] [--viewports phone,desktop]
+node plugins/bstack-web/scripts/verify.js record | waive --note "<reason>" | --status
 ```
 
 ## Install locally

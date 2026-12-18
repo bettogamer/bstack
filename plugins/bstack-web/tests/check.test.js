@@ -124,28 +124,29 @@ test('the package manager comes from package.json, then from the lockfile', () =
   assert.strictEqual(checks.packageManager(root), 'yarn');
 });
 
-test('the gate blocks a pull request on unchecked code and allows it once the commit is stamped', () => {
+test('the gate blocks a pull request on unchecked code, and the check alone does not open it', () => {
   const root = makeRepo({ 'check:full': 'x' });
   const blocked = gate.evaluate('gh pr create --title "feat: x" --body "y"', root);
-  assert.match(blocked, /has not passed the full check: no check has been recorded/);
-  assert.match(blocked, /check\.js" --repo "/);
+  assert.strictEqual(blocked.rule, 'check-before-pr');
+  assert.match(blocked.reason, /has not passed the full check: no check has been recorded/);
+  assert.match(blocked.reason, /check\.js" --repo "/);
   run(root);
-  assert.strictEqual(gate.evaluate('gh pr create --fill', root), null);
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'verify-before-pr');
   fs.writeFileSync(path.join(root, 'app.ts'), 'export const a = 9;\n');
   sh(root, ['commit', '-q', '-am', 'fix: later']);
-  assert.match(gate.evaluate('gh pr create --fill', root), /the code changed after the last green check/);
+  assert.match(gate.evaluate('gh pr create --fill', root).reason, /the code changed after the last green check/);
 });
 
 test('the gate does not accept the quick check', () => {
   const root = makeRepo({ check: 'x', 'check:full': 'y' });
   run(root, { script: 'check' });
-  assert.match(gate.evaluate('gh pr create --fill', root), /ran "check", not "check:full"/);
+  assert.match(gate.evaluate('gh pr create --fill', root).reason, /ran "check", not "check:full"/);
 });
 
 test('the gate follows a cd to another repository in the same command', () => {
   const web = makeRepo({ 'check:full': 'x' });
   const docs = makeRepo(null);
-  assert.match(gate.evaluate('cd "' + web + '" && gh pr create --fill', docs), /has not passed the full check/);
+  assert.match(gate.evaluate('cd "' + web + '" && gh pr create --fill', docs).reason, /has not passed the full check/);
   assert.strictEqual(gate.evaluate('cd ' + docs + ' && gh pr create --fill', web), null);
 });
 

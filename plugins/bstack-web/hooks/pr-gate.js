@@ -1,18 +1,29 @@
 #!/usr/bin/env node
 'use strict';
-// bstack-web · pull request gate (PreToolUse hook).
-// Rule: a pull request is opened only on code that passed the project's full check. When a
-// command opens one (`gh pr create`) in a web project, the commit it would publish must carry a
-// green stamp written by scripts/check.js; otherwise the command is blocked and the agent is
-// told to run the check. Only acts in a repository whose package.json declares a check.
-// Fails open: an error of our own never stops the work.
+// bstack-web · pull request gate (PreToolUse hook). Two rules, both about `gh pr create` in a
+// web project (a repository whose package.json declares a check):
+//   check-before-pr   the commit it would publish carries a green stamp of the full check,
+//                     written by scripts/check.js;
+//   verify-before-pr  and a verdict of pass or notes from a walk through the running
+//                     application, written by scripts/verify.js.
+// A third rule guards the way out of the second: `verify.js waive` runs only when the prompt
+// being answered asks for it by name. Fails open: an error of our own never stops the work.
 
 const fs = require('fs');
 const path = require('path');
 const checks = require('../scripts/check.js');
+const walks = require('../scripts/verify.js');
 
 const GH_PR_CREATE = /\bgh(?:\.exe)?\s+pr\s+create\b/i;
 const CHECK_SCRIPT = path.join(__dirname, '..', 'scripts', 'check.js');
+const VERIFY_SCRIPT = path.join(__dirname, '..', 'scripts', 'verify.js');
+
+// `node <path>/verify.js [--option value]... waive`, with the path usually quoted.
+const WAIVE = /\bnode(?:\.exe)?\s+(?:Q|\S*verify\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+waive\b/i;
+const NAMES_VERIFY = /verify\.js["']?(?:\s|$)/i;
+// "dispensa el recorrido", "sin verificar", "waive it", "skip the walk".
+const ASKS_WAIVER = /(?<![\p{L}\p{N}])(?:dispens[\p{L}]*|waiv[\p{L}]*|sin\s+(?:el\s+|la\s+)?(?:recorrido|verificar|verificaci[oó]n)|skip\s+(?:the\s+)?(?:walk|verif[\p{L}]*))/iu;
+const FORBIDS_WAIVER = /\b(?:no|nunca|ni|never|not|don'?t)\b[^.,;\n]{0,25}(?<![\p{L}\p{N}])(?:dispens|waiv|skip)/iu;
 
 // Everything that is text rather than command: heredoc bodies and quoted strings.
 function neutralize(command) {
@@ -38,9 +49,40 @@ function targetDir(command, cwd) {
   return dir;
 }
 
-// Returns null to allow, or the reason for blocking.
-function evaluate(command, cwd) {
-  if (typeof command !== 'string' || !GH_PR_CREATE.test(stripQuotes(neutralize(command)))) return null;
+// The text of the most recent prompt the owner typed in this session, or null.
+function lastOwnerPrompt(transcript) {
+  if (typeof transcript !== 'string' || transcript === '') return null;
+  const lines = fs.readFileSync(transcript, 'utf8').split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].includes('"human"')) continue;
+    let r;
+    try { r = JSON.parse(lines[i]); } catch (_) { continue; }
+    if (!r || r.type !== 'user' || r.isMeta || r.isSidechain || !r.origin || r.origin.kind !== 'human' || !r.message) continue;
+    const c = r.message.content;
+    if (typeof c === 'string') return c;
+    if (!Array.isArray(c)) continue;
+    return c.map((b) => (b && b.type === 'text' && typeof b.text === 'string' ? b.text : '')).join('\n');
+  }
+  return null;
+}
+
+function ownerWaives(prompt) {
+  return typeof prompt === 'string' && ASKS_WAIVER.test(prompt) && !FORBIDS_WAIVER.test(prompt);
+}
+
+// Returns null to allow, or { rule, reason }. `prompt()` gives the owner's last prompt.
+function evaluate(command, cwd, prompt) {
+  if (typeof command !== 'string') return null;
+  const bare = stripQuotes(neutralize(command));
+  if (NAMES_VERIFY.test(command) && WAIVE.test(bare)) {
+    let said = null;
+    try { said = prompt ? prompt() : null; } catch (_) { said = null; }
+    if (ownerWaives(said)) return null;
+    return { rule: 'no-unasked-waiver', reason: 'The command runs `verify.js waive`. Owner rule: only the owner lets code go to a pull ' +
+      'request without a walk, and the prompt you are answering does not ask for that. Do not retry. Either have a verifier walk the ' +
+      'application, or tell the owner what blocks the walk and let them decide.' };
+  }
+  if (!GH_PR_CREATE.test(bare)) return null;
   const dir = targetDir(neutralize(command), cwd);
   if (!fs.existsSync(dir)) return null;
   const root = checks.repoRoot(dir);
@@ -48,24 +90,31 @@ function evaluate(command, cwd) {
   const head = checks.headTree(root);
   if (head === null) return null;
   const cover = checks.stampCovers(root, head);
-  if (cover.ok) return null;
-  return 'This command opens a pull request, and the commit it would publish has not passed the full check: ' +
-    cover.why + '. Run `node "' + CHECK_SCRIPT + '" --repo "' + root + '"`, commit whatever it makes you fix, and open the ' +
-    'pull request when it prints "Verdict: PASS". The stamp covers the committed code, so uncommitted edits do not count. ' +
-    'Do not open the pull request another way.';
+  if (!cover.ok) {
+    return { rule: 'check-before-pr', reason: 'This command opens a pull request, and the commit it would publish has not passed the full check: ' +
+      cover.why + '. Run `node "' + CHECK_SCRIPT + '" --repo "' + root + '"`, commit whatever it makes you fix, and open the ' +
+      'pull request when it prints "Verdict: PASS". The stamp covers the committed code, so uncommitted edits do not count. ' +
+      'Do not open the pull request another way.' };
+  }
+  const walked = walks.stampCovers(root, head);
+  if (walked.ok) return null;
+  return { rule: 'verify-before-pr', reason: 'This command opens a pull request, and nobody has walked the running application on the commit it would publish: ' +
+    walked.why + '. The check is green, but green tests are not a verdict. Follow the `verify` skill of bstack-web: an agent that did not ' +
+    'write the code walks the acceptance criteria on every viewport, and `node "' + VERIFY_SCRIPT + '" record --repo "' + root + '"` writes the verdict. ' +
+    'Open the pull request when it prints PASS or NOTES. Do not record a verdict for a walk that did not happen.' };
 }
 
 function main() {
   let input;
   try { input = JSON.parse(fs.readFileSync(0, 'utf8')); } catch (_) { return; }
   if (!input || input.hook_event_name !== 'PreToolUse') return;
-  const reason = evaluate(input.tool_input && input.tool_input.command, input.cwd || process.cwd());
-  if (!reason) return;
+  const hit = evaluate(input.tool_input && input.tool_input.command, input.cwd || process.cwd(), () => lastOwnerPrompt(input.transcript_path));
+  if (!hit) return;
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: 'bstack-web [check-before-pr]: blocked. ' + reason,
+      permissionDecisionReason: 'bstack-web [' + hit.rule + ']: blocked. ' + hit.reason,
     },
   }));
 }
@@ -75,4 +124,4 @@ if (require.main === module) {
   process.exit(0);
 }
 
-module.exports = { evaluate, targetDir };
+module.exports = { evaluate, targetDir, lastOwnerPrompt };
