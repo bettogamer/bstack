@@ -37,10 +37,11 @@ const verdict = (result) => result.lines[result.lines.length - 1];
 test('a green full check passes and stamps the code as it is', () => {
   const root = makeRepo({ 'check:full': 'x' });
   const calls = [];
-  const r = run(root, {}, (cmd, args, cwd) => { calls.push([cmd, args.join(' '), cwd]); return green(); });
+  // git names the repository with forward slashes on Windows, so the folders are compared resolved.
+  const r = run(root, {}, (cmd, args, cwd) => { calls.push([cmd, args.join(' '), path.resolve(cwd)]); return green(); });
   assert.strictEqual(r.code, 0);
   assert.match(verdict(r), /^Verdict: PASS - /);
-  assert.deepStrictEqual(calls, [['pnpm', 'run check:full', root]]);
+  assert.deepStrictEqual(calls, [['pnpm', 'run check:full', path.resolve(root)]]);
   assert.strictEqual(checks.readStamp(root).tree, checks.headTree(root));
 });
 
