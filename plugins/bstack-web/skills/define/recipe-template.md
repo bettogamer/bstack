@@ -23,7 +23,8 @@ quoted.
 
 What the owner decides and what belongs to someone else (a client, a team). For a decision
 that is someone else's: where it is written down, which answer is taken while theirs is
-pending, and when they are asked.
+pending, and when they are asked. When they decide how something looks: what is sent to them
+to choose from (a canvas, a document with screenshots), and how their answer comes back.
 
 ## Words
 

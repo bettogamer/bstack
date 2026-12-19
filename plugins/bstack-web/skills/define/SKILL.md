@@ -62,13 +62,33 @@ smaller than what was asked, that is your first question.
 | A choice that is cheap to change later and that no user could tell | Decide it. It goes in the spec as yours |
 | A choice about what the user gets, or one that is costly to undo | Ask the owner |
 | Something only the client or another person knows | Do not decide for them: take the answer the recipe says to take meanwhile, and mark it `client` |
-| How something should look or feel | Talking will not settle it. Build a throwaway version on a branch, show screenshots of it, and come back with the answer |
+| How something should look or feel | Talking will not settle it: a prototype (section 3b), and come back with the answer |
 
 Never yours, however obvious the answer looks: what is stored and what is not, what one part
 of the system promises another (the contract), the number a calculation starts from and how it
 rounds, money, permissions, and what happens when two people act at the same time or the data
 changed since the user last saw it. Ask them with your recommendation; the owner answering in
 ten seconds costs less than building the opposite of what they would have said.
+
+## 3b. When the open point is how it looks
+
+A prototype is throwaway code that answers one question. Its result is a decision, never code.
+
+1. Write the question in one line, and who answers it: the owner, or a client. No question, no
+   prototype.
+2. The owner answers: three variants on the screen that already exists, with its real data,
+   switched by `?variant=` in the address. They differ in structure (what comes first, what is
+   a list and what is a card, where the main action is), not in colour or wording. Take a
+   screenshot of each at the sizes of screen the recipe names. No tests, no error handling, and
+   no writing to real data.
+3. A client answers: they cannot open a branch. Send what the recipe says is sent to them.
+4. It lives on a branch named `proto-<name>`, cut like any other. That branch is never built,
+   delivered or merged, and it stays as the source of the decision.
+5. One round. Show the variants with your recommendation. "The header of B with the list of C"
+   is an answer, not a reason for a second round.
+6. The answer becomes a row of the decisions of the spec: what was chosen, by whom, and the
+   name of the branch. `build` writes the chosen design again, test first; nothing is copied
+   from the prototype.
 
 ## 4. Ask in rounds
 
