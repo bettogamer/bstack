@@ -8,21 +8,21 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.12.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, three skills) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.13.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.9.0 (one hook, three skills, three agents) |
-| `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, and a fourth walks the running application. | v0.5.1 (five scripts, one hook with five rules, four skills, five agents) |
+| `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, and a script delivers it as a pull request the owner merges. | v0.6.0 (six scripts, one hook with six rules, five skills, five agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.12.0)
+## What's inside the core (v0.13.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
 | `hooks/guard.js` | `PreToolUse` hook (Bash, PowerShell, Read, Edit, Write) | Runs every matching tool call through the rules in `hooks/rules/`. The first rule that fires blocks the call and tells the agent why. |
-| `hooks/rules/no-push.js` | Rule | The agent pushes only when the owner asks: blocks `git push` (branches and tags) and `gh repo create --push` unless the prompt being answered asks for a push (and does not forbid it). `gh pr create` and `gh release create` follow the same rule with their own words: the prompt must ask for a pull request or a release with a verb ("abre un PR", "create the release"); asking for a push does not allow them, and naming a release is not asking for one. Does not fire on `git stash push` or on text inside a commit message. |
+| `hooks/rules/no-push.js` | Rule | The agent pushes only when the owner asks: blocks `git push` (branches and tags) and `gh repo create --push` unless the prompt being answered asks for a push (and does not forbid it). `gh pr create` and `gh release create` follow the same rule with their own words: the prompt must ask for a pull request or a release with a verb ("abre un PR", "create the release"); asking for a push does not allow them, and naming a release is not asking for one. `gh pr merge` runs only when the prompt asks for a merge by name ("fusiona el PR", "merge it"). Does not fire on `git stash push` or on text inside a commit message. |
 | `hooks/rules/no-unasked-sign.js` | Rule | The owner signs a plan: blocks `phase.js sign` unless the prompt being answered says so by name ("firmo", "sign it") and does not forbid it. Also blocks an `Edit` or `Write` that adds a `Signed:` line by hand to a Markdown plan (a file with the phases marker), whatever the prompt says: `sign` checks the plan first. |
 | `hooks/rules/no-ai-attribution.js` | Rule | Blocks commits, tags, PRs and releases whose message carries AI co-authorship (`Co-Authored-By: Claude ...`) or tool attribution (`Generated with ...`). Checks the command and the file passed with `-F` / `--file`. Human co-authors are allowed. |
 | `hooks/rules/no-unbounded-read.js` | Rule | Blocks a `Read` with no `limit` on a data file over 200 lines (`.json`, `.jsonl`, `.csv`, `.tsv`, `.log`, `.xml`, and Lua under `SavedVariables/` or `dumps/`) or on any text file over 2000 lines. Tells the agent to write a reducer script, delegate to a cheap subagent, or read a slice. A `limit` above 2000 does not count as a slice. Images and PDFs pass. |
@@ -149,7 +149,7 @@ Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copie
 
 An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
 
-## What's inside bstack-web (v0.5.1)
+## What's inside bstack-web (v0.6.0)
 
 Lives in `plugins/bstack-web/`. It only acts in a git repository whose root `package.json` declares a `check` or a `check:full` script.
 
@@ -175,6 +175,9 @@ In a web project the agent can run the product, so the checks stop being somethi
 | `skills/verify/` | Skill (`/bstack-web:verify`) | The procedure around the script: find the project's recipe (a local skill `verify-<app>`: launch, doctor, drive, evidence, cleanup; written from `recipe-template.md` when there is none), find the criteria, open the walk, send the verifier with nothing but the criteria and the recipe, record. A `FAIL` goes back to be fixed with a test that fails first and is walked again by a new verifier, twice at most. |
 | `agents/verifier.md` | Agent | Walks every criterion on every viewport through the path a user takes, saves a screenshot and an accessibility snapshot of each, classifies what else it sees (`defect`, `design`, `decision`), fills the report and cleans up. It never edits product code and never states a verdict. |
 | `hooks/pr-gate.js` (same hook) | Rules | `verify-before-pr`: a pull request also needs a `pass`, `notes` or `waived` verdict on the commit it would publish. `no-unasked-waiver`: `verify.js waive` runs only when the prompt being answered asks for it by name ("dispensa el recorrido", "sin verificar", "waive it"). |
+| `scripts/deliver.js` | Script | Delivers a change: the one way the agent publishes without being asked. `open --remote <name> --base <branch> --title <text> --body <file.md>` refuses a branch that is deployed or merged into (`main`, `master`, `production`, the base) and code whose build is not closed, or whose full check, review or walk is not green on the commit it would push; then it pushes the branch, never forced, and opens the pull request on the repository of that remote (or updates the one already open). The body is written from the records, with what waits for the owner on top: the decisions the agent took alone, the review findings left for the owner, the notes of the walk, the criteria whose test nobody saw fail. The agent adds two parts in a file of at most 25 lines: a drawing of the change and the door (`Door: one-way` or `two-way`, `Blast radius:`). `watch` waits for the checks of the pull request and ends in READY, RED or WAITING; `watch --rerun` starts failed runs again, once per commit. `merge` merges only the commit that was delivered, with green checks. `landed` confirms the merge commit is in the base and, with `--mirror <remote>`, says how far behind a mirror is. |
+| `skills/deliver/` | Skill (`/bstack-web:deliver`) | The procedure around the script: find the project's recipe (a local skill `deliver-<app>`: the remote and the base, the title, the merge method, what to look at after the merge, what stays with the owner; written from `recipe-template.md` when there is none), write the drawing and the door, open once, watch in the background, tell the owner when it is green and stop, merge when they ask, and look at the deploy before calling it delivered. |
+| `hooks/pr-gate.js` (same hook) | Rule | `no-unasked-merge`: `deliver.js merge` runs only when the prompt being answered asks for a merge by name ("fusiona el PR", "merge it"; not a bare "sí"), and never in a session no person typed into. |
 
 ```
 node plugins/bstack-web/scripts/spec.js check | approve | --status  --spec <file.md> [--max-lines 80]
@@ -185,6 +188,8 @@ node plugins/bstack-web/scripts/review.js start --base <ref> [--criteria <file.m
 node plugins/bstack-web/scripts/review.js record | close | --status
 node plugins/bstack-web/scripts/verify.js start --criteria <file.md> [--repo <dir>] [--viewports phone,desktop]
 node plugins/bstack-web/scripts/verify.js record | waive --note "<reason>" | --status
+node plugins/bstack-web/scripts/deliver.js open --remote <name> --base <branch> --title <text> --body <file.md> [--dry-run] [--repo <dir>]
+node plugins/bstack-web/scripts/deliver.js watch [--rerun] | merge [--method merge|squash|rebase] | landed [--mirror <remote>] | --status
 ```
 
 ## Install locally

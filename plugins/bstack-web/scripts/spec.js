@@ -88,6 +88,21 @@ function fingerprint(criteria) {
   return crypto.createHash('sha256').update(norm).digest('hex').slice(0, 12);
 }
 
+// The rows of the decisions table: [{ id, decision, answer, by, criteria }]. Empty when the
+// text has no such table. The table is not frozen: it grows while the change is built.
+function parseDecisions(text) {
+  const lines = section(String(text), DECISIONS_MARK);
+  if (lines === null) return [];
+  const out = [];
+  for (const line of lines) {
+    if (!/^\s*\|/.test(line)) continue;
+    const c = cells(line).slice(1, -1);
+    if (c.length < 4 || /^:?-+:?$/.test(c[0]) || !/^[A-Za-z]+\d+$/.test(bare(c[0]))) continue;
+    out.push({ id: bare(c[0]), decision: c[1], answer: c[2], by: bare(c[3]).toLowerCase(), criteria: c[4] || '' });
+  }
+  return out;
+}
+
 // Where a Markdown text stands as a spec: { kind, why }.
 //   none      it has no `Spec:` line: a list of criteria nobody approved through this script
 //   draft     a spec the owner has not approved
@@ -206,4 +221,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { MARK, WALK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, isWalked, fingerprint, state, refusal, problems };
+module.exports = { MARK, WALK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, refusal, problems };

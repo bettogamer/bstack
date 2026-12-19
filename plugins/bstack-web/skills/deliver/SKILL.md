@@ -1,0 +1,106 @@
+---
+name: deliver
+description: The procedure for delivering a web change that was built, reviewed and walked, pushing its branch, opening the pull request with a page the owner can read in minutes, watching its checks, and merging only when the owner asks. Use when the walk of a change ends in pass or notes, when the owner says "deliver", "entrega", "abre el PR" or "fusiona", or when they say a pull request was merged.
+---
+
+# Deliver
+
+The change works on this machine and three agents that did not write it have said so. Delivering
+is getting it in front of the owner as one page they can decide on, and then into the branch
+that is deployed. The owner does not read the diff: they read the page, and they merge. So the
+page says first what is theirs to decide, and nothing in it is written from memory.
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" --status --repo <product repository>
+```
+
+It answers 0 only for a change that landed. Copy the steps to your task list.
+
+## 1. Find the recipe
+
+The recipe is a skill of the project named `deliver-<app>`: the remote and the base branch, how
+a title is written, how the merge is made, what to look at after it, what is never touched.
+Look for it in `.claude/skills/` of the repository you are in and of the product repository. If
+there is none, write it first (last section).
+
+## 2. Write your part of the page
+
+A file outside the repository with two parts and nothing else, at most 25 lines:
+
+```markdown
+## What changes
+
+<the smallest drawing that explains the change>
+
+## Door
+
+Door: two-way
+Blast radius: <what else this can break, in a few words>
+```
+
+- **The drawing** is one of: a component tree with the new parts marked `+`, a call tree,
+  pseudocode of a rule, a shallow file tree. A `diff` block when the shape already existed. Use
+  the words of the spec. No prose summary: the spec is the summary.
+- **The door** is `one-way` when the merge cannot be walked back by reverting it: a migration
+  that drops or rewrites data, a message sent, a contract others already call. Then one more
+  line says what cannot be undone and why it is safe. Anything else is `two-way`.
+
+## 3. Open
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" open --remote <remote> --base <branch> --title "<title>" --body <your file> --repo <product repository>
+```
+
+Run it with `--dry-run` first and read the page it prints. The script pushes the branch and
+opens the pull request; you never run `git push` or `gh pr create` for this. It refuses a
+branch that is deployed, and code whose build, check, review or walk is not green on the
+commit it would push: what it names goes back to that step, not around it. Once per change:
+every push starts the checks of the pull request again.
+
+## 4. Watch
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" watch --repo <product repository>
+```
+
+In the background: it waits for the checks. Then:
+
+- **READY**: one message to the owner with the link and the "For you" part of the page, word
+  for word. Then stop. Green checks do not ask for a merge.
+- **RED**: read the log of the failed check. If the change caused it, it goes back to `build`
+  as a slice (a test that fails for it, the fix, green), then check, walk and `open` again. If
+  it is in something the change does not touch, `watch --rerun` gives it one new run; a second
+  failure is the owner's to hear about, with the log.
+- **WAITING**: run `watch` again.
+
+## 5. Merge, when the owner asks
+
+The merge is the owner's second gate. When their message asks for it by name:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" merge --method <as the recipe says> --repo <product repository>
+```
+
+It merges the commit that was delivered and no other, and only with green checks. An answer to
+something the page asked ("take the shop's time zone") is not a merge: that is a change, and it
+goes through `build` first. If the owner merged it themselves, skip this step.
+
+## 6. Land
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" landed --repo <product repository>
+```
+
+Then what the recipe says comes after a merge: look at the deploy until the new code answers,
+tell the owner what is left on their side, clean the branch. Merged is not deployed until you
+saw it.
+
+## When there is no recipe
+
+Answer from the repository and ask the owner only what it cannot answer: the remote feature
+branches go to and the branch pull requests merge into (in a fork, never the upstream by
+default); how a title is written; how merges are made here (merge, squash or rebase); which
+branches are deployed and from where; how to see that a deploy finished and answers; what stays
+with the owner after a merge (a mirror, a production branch, a tracker); what is never touched.
+Write `.claude/skills/deliver-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`,
+with real names and commands, nothing left as a placeholder.

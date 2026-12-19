@@ -93,9 +93,10 @@ criterion the spec says a test proves (or `covered`), everything committed, and 
 green. What it names as missing goes back to a builder; you do not record a red or a green for work you did
 not see.
 
-Then the `review` skill and the `verify` skill, in that order, without waiting for the owner:
-nobody has read this code or used the application yet. What they find comes back here as
-slices: a test that fails for the finding, the fix, green, commit.
+Then the `review` skill, the `verify` skill and the `deliver` skill, in that order, without
+waiting for the owner: nobody has read this code or used the application yet. What they find
+comes back here as slices: a test that fails for the finding, the fix, green, commit, and
+`close` again, because the delivery asks for a build closed on the code it pushes.
 
 ## When there is no recipe
 

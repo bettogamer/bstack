@@ -406,3 +406,20 @@ test('the hook blocks a bypass end to end and says what to do instead', () => {
   assert.strictEqual(out.hookSpecificOutput.permissionDecision, 'deny');
   assert.match(out.hookSpecificOutput.permissionDecisionReason, /^bstack \[no-hook-bypass\]: blocked\. .*fix the cause/);
 });
+
+// Owner decision, 2026-12-19: the merge is the owner's; the agent merges only when asked by name.
+test('gh pr merge: allowed only when the prompt asks for a merge', () => {
+  for (const prompt of ['fusiona el PR 12', 'haz el merge', 'ok, merge it', 'mergea y revisa la demo']) {
+    assert.strictEqual(pushHit('gh pr merge 12 --squash -R acme/shop', prompt), null, prompt);
+  }
+  for (const prompt of ['pushea la rama', 'abre el PR', 'sí', 'no lo fusiones todavía', "don't merge yet"]) {
+    const h = pushHit('gh pr merge 12 --squash', prompt);
+    assert.ok(h && h.rule === 'no-push', prompt);
+    assert.match(h.reason, /merge is the owner's/);
+  }
+  assert.ok(pushBlocked('gh pr merge 12'));
+  assert.ok(!pushBlocked('gh pr view 12 --json mergedAt'));
+  assert.ok(!pushBlocked('gh pr merge --help | grep squash'));
+  assert.ok(pushBlocked('gh pr merge --help; gh pr merge 12'));
+  assert.ok(!pushBlocked('git merge --ff-only main'));
+});
