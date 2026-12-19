@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
@@ -12,7 +13,7 @@ const reviews = require('../scripts/review.js');
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'build.js');
 const SPEC = path.join(__dirname, '..', 'scripts', 'spec.js');
 const sh = (root, args) => {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
   return r.stdout.trim();
 };
@@ -42,7 +43,7 @@ function setup(approve = true) {
   sh(root, ['checkout', '-q', '-b', 'feat']);
   const spec = path.join(tmp('bstack-web-build-spec-'), 'spec.md');
   fs.writeFileSync(spec, TEXT);
-  if (approve) assert.strictEqual(spawnSync('node', [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
+  if (approve) assert.strictEqual(spawnSync(process.execPath, [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
   return { root, spec };
 }
 const go = (root, ...args) => builds.build(builds.parseArgs(['--repo', root].concat(args)), (command, cwd) => {
@@ -152,7 +153,7 @@ test('opening again keeps what was seen for the criteria that did not change', (
   go(root, 'red', '--criterion', 'C3', '--', 'node app.js');
 
   fs.writeFileSync(spec, fs.readFileSync(spec, 'utf8').replace('gets "No permission"', 'gets "Not allowed"').replace(/^Spec:.*$/m, 'Spec: draft'));
-  assert.strictEqual(spawnSync('node', [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
+  assert.strictEqual(spawnSync(process.execPath, [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
   assert.match(last(go(root, 'red', '--criterion', 'C2', '--', 'node app.js')), /not the ones this build was opened with/);
 
   const r = go(root, 'start', '--spec', spec);
@@ -215,7 +216,7 @@ test('a criterion an earlier slice already made true is recorded as covered, and
 
 test('the script runs from the command line', () => {
   const { root, spec } = setup();
-  const cli = (...args) => spawnSync('node', [SCRIPT, '--repo', root].concat(args), { encoding: 'utf8' });
+  const cli = (...args) => spawnSync(process.execPath, [SCRIPT, '--repo', root].concat(args), { encoding: 'utf8' });
   assert.strictEqual(cli('--status').status, 1);
   assert.strictEqual(cli('start', '--spec', spec).status, 0);
   const r = cli('red', '--criterion', 'C2', '--', 'node', '-e', 'console.log("expected 1 row, got 0"); process.exit(1)');

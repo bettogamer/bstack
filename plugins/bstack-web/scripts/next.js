@@ -18,6 +18,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { bin } = require('./lib/bin.js');
 const checks = require('./check.js');
 const specs = require('./spec.js');
 const builds = require('./build.js');
@@ -29,7 +30,7 @@ const CONFIG = path.join('.claude', 'bstack-web.json');
 const ALSO = 2;
 
 function git(root, args) {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(bin('git'), args, { cwd: root, encoding: 'utf8' });
   return r.status === 0 ? r.stdout.replace(/\s+$/, '') : null;
 }
 const branchOf = (root) => git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);

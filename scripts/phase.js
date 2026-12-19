@@ -34,6 +34,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { bin } = require('./lib/bin.js');
 
 const STATES = ['planned', 'built', 'verified', 'waived'];
 const VERDICTS = ['pass', 'fail', 'waived'];
@@ -147,7 +148,7 @@ function findPlan(repo, explicit) {
 // ---------------------------------------------------------------- git
 
 function git(repo, args) {
-  const r = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+  const r = spawnSync(bin('git'), args, { cwd: repo, encoding: 'utf8' });
   return r.status === 0 ? r.stdout.trim() : null;
 }
 const dirtyFiles = (repo) => (git(repo, ['status', '--porcelain']) || '').split('\n').filter(Boolean);

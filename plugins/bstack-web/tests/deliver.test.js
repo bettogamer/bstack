@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
@@ -15,7 +16,7 @@ const gate = require('../hooks/pr-gate.js');
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'deliver.js');
 const SPEC = path.join(__dirname, '..', 'scripts', 'spec.js');
 const sh = (root, args) => {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
   return r.stdout.trim();
 };
@@ -57,7 +58,7 @@ function setup(records = true) {
   sh(root, ['checkout', '-q', '-b', 'feat']);
   const spec = path.join(tmp('bstack-web-deliver-spec-'), 'spec.md');
   fs.writeFileSync(spec, TEXT);
-  assert.strictEqual(spawnSync('node', [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
+  assert.strictEqual(spawnSync(process.execPath, [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
   const own = path.join(path.dirname(spec), 'own.md');
   fs.writeFileSync(own, OWN);
   const t = { root, bare, spec, own };
@@ -330,7 +331,7 @@ test('the agent merges only when the owner asks for it by name', () => {
 
 test('the script runs from the command line', () => {
   const t = setup();
-  const cli = (...args) => spawnSync('node', [SCRIPT, '--repo', t.root].concat(args), { encoding: 'utf8' });
+  const cli = (...args) => spawnSync(process.execPath, [SCRIPT, '--repo', t.root].concat(args), { encoding: 'utf8' });
   assert.strictEqual(cli('--status').status, 1);
   const r = cli(...openArgs(t), '--dry-run');
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);

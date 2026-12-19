@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const walks = require('../scripts/verify.js');
 const reviews = require('../scripts/review.js');
@@ -13,7 +14,7 @@ const gate = require('../hooks/pr-gate.js');
 const HOOK = path.join(__dirname, '..', 'hooks', 'pr-gate.js');
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'verify.js');
 const sh = (root, args) => {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
   return r.stdout.trim();
 };
@@ -234,7 +235,7 @@ test('the hook reads the owner\'s prompt from the transcript, and the script run
   const root = makeRepo();
   const transcript = path.join(tmp('bstack-web-tr-'), 't.jsonl');
   const prompt = (text) => fs.writeFileSync(transcript, JSON.stringify({ type: 'user', origin: { kind: 'human' }, message: { content: text } }) + '\n');
-  const call = (command) => spawnSync('node', [HOOK], { encoding: 'utf8',
+  const call = (command) => spawnSync(process.execPath, [HOOK], { encoding: 'utf8',
     input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: root, transcript_path: transcript }) });
   const command = 'node "' + SCRIPT + '" waive --note "x" --repo "' + root + '"';
   prompt('abre el PR');
@@ -242,7 +243,7 @@ test('the hook reads the owner\'s prompt from the transcript, and the script run
   assert.match(JSON.parse(call('gh pr create --fill').stdout).hookSpecificOutput.permissionDecisionReason, /^bstack-web \[verify-before-pr\]: blocked\. /);
   prompt('dispensa el recorrido, es solo un texto');
   assert.strictEqual(call(command).stdout, '');
-  const r = spawnSync('node', [SCRIPT, '--status', '--repo', root], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, '--status', '--repo', root], { encoding: 'utf8' });
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /^Verdict: NOT VERIFIED - no walk has been recorded/);
 });

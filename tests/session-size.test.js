@@ -18,7 +18,7 @@ function run(lines, env = {}, sessionId = 'test-' + process.pid + '-' + Math.ran
   fs.writeFileSync(transcript, lines.join('\n') + '\n');
   const go = (more) => {
     if (more) fs.appendFileSync(transcript, more.join('\n') + '\n');
-    const r = spawnSync('node', [HOOK], { input: JSON.stringify({ session_id: sessionId, transcript_path: transcript }),
+    const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ session_id: sessionId, transcript_path: transcript }),
       encoding: 'utf8', env: { ...process.env, BSTACK_SESSION_BIG: '', ...env } });
     return { status: r.status, out: r.stdout };
   };
@@ -77,9 +77,9 @@ test('after a compaction the notice comes back when the session grows again', ()
 });
 
 test('the hook never fails a prompt: no transcript, bad input, or turned off', () => {
-  const none = spawnSync('node', [HOOK], { input: JSON.stringify({ session_id: 'x', transcript_path: '/no/such/file.jsonl' }), encoding: 'utf8' });
+  const none = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ session_id: 'x', transcript_path: '/no/such/file.jsonl' }), encoding: 'utf8' });
   assert.deepStrictEqual([none.status, none.stdout], [0, '']);
-  const bad = spawnSync('node', [HOOK], { input: 'not json', encoding: 'utf8' });
+  const bad = spawnSync(process.execPath, [HOOK], { input: 'not json', encoding: 'utf8' });
   assert.deepStrictEqual([bad.status, bad.stdout], [0, '']);
   const off = run([call(10, 500000)], { BSTACK_SESSION_BIG: '0' });
   assert.deepStrictEqual(off.go(), { status: 0, out: '' });

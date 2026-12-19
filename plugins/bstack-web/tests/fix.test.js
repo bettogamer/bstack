@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
@@ -13,7 +14,7 @@ const nexts = require('../scripts/next.js');
 
 const SPEC = path.join(__dirname, '..', 'scripts', 'spec.js');
 const sh = (root, args) => {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
   return r.stdout.trim();
 };
@@ -99,7 +100,7 @@ test('a change built from a spec does not close on the quick check', () => {
   const root = setup();
   const spec = path.join(tmp('bstack-web-fix-spec-'), 'spec.md');
   fs.writeFileSync(spec, ['# Export', '', 'Spec: draft', '', '<!-- bstack:criteria -->', '| ID | Criterion | Proven by |', '|---|---|---|', '| C1 | A file downloads | unit |', '', '<!-- bstack:out -->', '- Nothing.', ''].join('\n'));
-  assert.strictEqual(spawnSync('node', [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
+  assert.strictEqual(spawnSync(process.execPath, [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
   assert.strictEqual(go(root, 'start', '--spec', spec).code, 0);
   go(root, 'red', '--criterion', 'C1', '--', 'node app.js');
   fs.writeFileSync(path.join(root, 'app.js'), 'process.exit(0);\n');

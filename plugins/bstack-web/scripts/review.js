@@ -25,6 +25,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { bin } = require('./lib/bin.js');
 const checks = require('./check.js');
 const walks = require('./verify.js');
 const specs = require('./spec.js');
@@ -38,7 +39,7 @@ const ANSWERS = ['fixed', 'declined', 'owner'];
 const AXES = ['standards', 'spec', 'bugs'];
 
 function git(root, args) {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync(bin('git'), args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   return r.status === 0 ? r.stdout.replace(/\s+$/, '') : null;
 }
 const list = (text) => (text ? text.split('\n').filter(Boolean) : []);

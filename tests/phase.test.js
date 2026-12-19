@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
 const { parsePlan, contractOf, findPlan, openBlockers, renderStatus, run, UNTESTED_CAP, planProblems, MAX_PLAN_LINES } = require('../scripts/phase.js');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'phase.js');
@@ -50,7 +51,7 @@ function repoWith(planText, name = 'plan-quests.md') {
 const read = (repo, name = 'plan-quests.md') => fs.readFileSync(path.join(repo, 'docs', name), 'utf8');
 function gitRepoWith(planText) {
   const repo = repoWith(planText);
-  const g = (...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
+  const g = (...a) => spawnSync(GIT, a, { cwd: repo, encoding: 'utf8' });
   g('init', '-q');
   g('add', '-A');
   g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'plan');
@@ -268,8 +269,8 @@ test('from the command line: a verdict is refused while code is not committed; t
   assert.strictEqual(refused.status, 1);
   assert.match(refused.stderr + refused.stdout, /1 file\(s\) besides the plan are not committed \(core\.lua\)/);
   assert.doesNotMatch(read(repo), /\| P2 \| Forever/);
-  spawnSync('git', ['add', '-A'], { cwd: repo });
-  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'code'], { cwd: repo });
+  spawnSync(GIT, ['add', '-A'], { cwd: repo });
+  spawnSync(GIT, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'code'], { cwd: repo });
   fs.appendFileSync(path.join(repo, 'docs', 'plan-quests.md'), '\n');
   const ok = cli('verdict', 'P2', 'pass', '--client', 'Forever 1.60.1');
   assert.strictEqual(ok.status, 0, ok.stderr + ok.stdout);

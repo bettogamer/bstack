@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
@@ -16,7 +17,7 @@ const hook = require('../hooks/session-next.js');
 const ROOT = path.join(__dirname, '..');
 const SPEC = path.join(ROOT, 'scripts', 'spec.js');
 const sh = (root, args) => {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
   return r.stdout.trim();
 };
@@ -61,7 +62,7 @@ function setup(config) {
   fs.writeFileSync(spec, TEXT);
   return { product, home, spec };
 }
-const approve = (spec) => assert.strictEqual(spawnSync('node', [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
+const approve = (spec) => assert.strictEqual(spawnSync(process.execPath, [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
 const build = (root, ...args) => builds.build(builds.parseArgs(['--repo', root].concat(args)), (command, cwd) => {
   const r = spawnSync(command, { cwd, encoding: 'utf8', shell: true });
   return { status: r.status, output: (r.stdout || '') + (r.stderr || '') };
@@ -259,21 +260,21 @@ test('the hook speaks only when a change is under way, and in few lines', () => 
   assert.match(text, /\nNext: define - /);
   assert.ok(text.split('\n').length <= hook.MAX + 1);
 
-  const run = (cwd) => spawnSync('node', [path.join(ROOT, 'hooks', 'session-next.js')], { input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', cwd }), encoding: 'utf8' });
+  const run = (cwd) => spawnSync(process.execPath, [path.join(ROOT, 'hooks', 'session-next.js')], { input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', cwd }), encoding: 'utf8' });
   let r = run(idle);
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.stdout, '');
   r = run(t.home);
   assert.strictEqual(r.status, 0);
   assert.match(r.stdout, /Next: define - /);
-  r = spawnSync('node', [path.join(ROOT, 'hooks', 'session-next.js')], { input: 'not json', encoding: 'utf8', cwd: idle });
+  r = spawnSync(process.execPath, [path.join(ROOT, 'hooks', 'session-next.js')], { input: 'not json', encoding: 'utf8', cwd: idle });
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.stdout, '');
 });
 
 test('the command line prints the same lines and exits 0 whatever the records say', () => {
   const t = setup();
-  const r = spawnSync('node', [path.join(ROOT, 'scripts', 'next.js'), '--repo', t.home], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'next.js'), '--repo', t.home], { encoding: 'utf8' });
   assert.strictEqual(r.status, 0);
   assert.match(r.stdout, /Next: define - /);
 });

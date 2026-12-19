@@ -188,7 +188,7 @@ test('finds the repository root from a subfolder', () => {
 test('end to end: Stop blocks, a deploy command clears it', () => {
   const repo = makeRepo();
   const env = Object.assign({}, process.env, { CLAUDE_PLUGIN_DATA: repo.state });
-  const run = (payload) => spawnSync('node', [HOOK], { input: JSON.stringify(payload), env, encoding: 'utf8' });
+  const run = (payload) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify(payload), env, encoding: 'utf8' });
   const stopPayload = { hook_event_name: 'Stop', cwd: repo.root, stop_hook_active: false, last_assistant_message: 'Please /reload and test.' };
 
   const first = run(stopPayload);
@@ -206,7 +206,7 @@ test('end to end: Stop blocks, a deploy command clears it', () => {
 });
 
 test('fails open on input it does not understand', () => {
-  const r = spawnSync('node', [HOOK], { input: 'not json', encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [HOOK], { input: 'not json', encoding: 'utf8' });
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.stdout, '');
 });

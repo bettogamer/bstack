@@ -18,12 +18,13 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { bin } = require('./lib/bin.js');
 
 const FULL = 'check:full';
 const QUICK = 'check';
 
 function git(root, args, env) {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', env: env || process.env });
+  const r = spawnSync(bin('git'), args, { cwd: root, encoding: 'utf8', env: env || process.env });
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
@@ -58,13 +59,20 @@ function packageManager(root) {
 // The identity of the code as it is on disk: the tree git would write if everything that is not
 // ignored were committed now. A check that ran before `git commit` still stands after it, and a
 // single edited byte gives another tree. Uses a throwaway index: the real one is not touched.
+// The copy keeps the date of the real index. git believes the size and the date of a file only
+// when the file is older than the index, and reads it otherwise; a copy dated now made a file
+// that was rewritten in the second of its commit, to the same size, look untouched.
 function workingTree(root) {
   const tmp = path.join(os.tmpdir(), 'bstack-web-index-' + process.pid + '-' + Date.now());
   try {
     const index = git(root, ['rev-parse', '--git-path', 'index']);
     if (index !== null) {
       const real = path.resolve(root, index);
-      if (fs.existsSync(real)) fs.copyFileSync(real, tmp);
+      if (fs.existsSync(real)) {
+        const { atime, mtime } = fs.statSync(real);
+        fs.copyFileSync(real, tmp);
+        fs.utimesSync(tmp, atime, mtime);
+      }
     }
     const env = Object.assign({}, process.env, { GIT_INDEX_FILE: tmp });
     if (git(root, ['add', '-A'], env) === null) return null;
@@ -165,7 +173,7 @@ function check(opts, run) {
 }
 
 function spawnRun(command, args, root) {
-  const r = spawnSync(command, args, { cwd: root, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync(bin(command), args, { cwd: root, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 256 * 1024 * 1024 });
   if (r.error) return { status: 127, output: String(r.error.message) };
   return { status: r.status === null ? 1 : r.status, output: (r.stdout || '') + (r.stderr || '') };
 }

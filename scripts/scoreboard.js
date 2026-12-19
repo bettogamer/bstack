@@ -10,6 +10,7 @@
 //                              [--big 150000] [--json]
 
 const { spawnSync } = require('node:child_process');
+const { bin } = require('./lib/bin.js');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -44,7 +45,7 @@ function summarizeGit(commits, tags, from, to) {
 }
 
 function git(repo, args) {
-  const r = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync(bin('git'), ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   return r.status === 0 ? r.stdout : null;
 }
 

@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const specs = require('../scripts/spec.js');
 const walks = require('../scripts/verify.js');
@@ -15,7 +16,7 @@ const HOOK = path.join(__dirname, '..', 'hooks', 'pr-gate.js');
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'spec.js');
 const tmp = (prefix) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 const sh = (root, args) => {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
   return r.stdout.trim();
 };
@@ -284,7 +285,7 @@ test('the hook blocks an unasked approval end to end and stays quiet otherwise',
   const dir = tmp('bstack-web-spec-hook-');
   const transcript = path.join(dir, 't.jsonl');
   const prompt = (text) => fs.writeFileSync(transcript, JSON.stringify({ type: 'user', origin: { kind: 'human' }, message: { content: text } }) + '\n');
-  const fire = (tool_name, tool_input) => spawnSync('node', [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, tool_input, cwd: dir, transcript_path: transcript }), encoding: 'utf8' });
+  const fire = (tool_name, tool_input) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, tool_input, cwd: dir, transcript_path: transcript }), encoding: 'utf8' });
 
   prompt('sigue');
   let r = fire('Bash', { command: approveCmd });
@@ -308,13 +309,13 @@ test('the hook blocks an unasked approval end to end and stays quiet otherwise',
 
 test('the script runs from the command line and its exit code says whether the spec is ready', () => {
   const file = specFile();
-  let r = spawnSync('node', [SCRIPT, 'check', '--spec', file], { encoding: 'utf8' });
+  let r = spawnSync(process.execPath, [SCRIPT, 'check', '--spec', file], { encoding: 'utf8' });
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /Spec: READY/);
-  r = spawnSync('node', [SCRIPT, '--status', '--spec', file], { encoding: 'utf8' });
+  r = spawnSync(process.execPath, [SCRIPT, '--status', '--spec', file], { encoding: 'utf8' });
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /Spec: DRAFT/);
-  r = spawnSync('node', [SCRIPT, 'check'], { encoding: 'utf8' });
+  r = spawnSync(process.execPath, [SCRIPT, 'check'], { encoding: 'utf8' });
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /name the spec with --spec/);
 });

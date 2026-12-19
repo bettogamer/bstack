@@ -23,6 +23,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { bin } = require('./lib/bin.js');
 const checks = require('./check.js');
 const specs = require('./spec.js');
 const builds = require('./build.js');
@@ -36,12 +37,12 @@ const WHAT = '## What changes';
 const DOOR = '## Door';
 
 function git(root, args) {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(bin('git'), args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return { status: r.status === null ? 1 : r.status, out: (r.stdout || '').replace(/\s+$/, ''), err: (r.stderr || '').replace(/\s+$/, '') };
 }
 const gitOut = (root, args) => { const r = git(root, args); return r.status === 0 ? r.out : null; };
 function spawnGh(args, root) {
-  const r = spawnSync('gh', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(bin('gh'), args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.error) return { status: 127, out: '', err: String(r.error.message) };
   return { status: r.status === null ? 1 : r.status, out: (r.stdout || '').replace(/\s+$/, ''), err: (r.stderr || '').replace(/\s+$/, '') };
 }

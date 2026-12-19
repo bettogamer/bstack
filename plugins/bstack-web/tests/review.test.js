@@ -5,13 +5,14 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const reviews = require('../scripts/review.js');
 const gate = require('../hooks/pr-gate.js');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'review.js');
 const sh = (root, args) => {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
   return r.stdout.trim();
 };
@@ -242,7 +243,7 @@ test('the gate asks for the review after the check and before the walk, and the 
   assert.strictEqual(blocked.rule, 'review-before-pr');
   assert.match(blocked.reason, /no closed review: no review has been recorded/);
   assert.match(blocked.reason, /review\.js" close --repo "/);
-  const r = spawnSync('node', [SCRIPT, 'start', '--base', 'main', '--repo', root], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, 'start', '--base', 'main', '--repo', root], { encoding: 'utf8' });
   assert.strictEqual(r.status, 0);
   assert.match(r.stdout, /^Review opened: 3 file\(s\) changed since "main"/);
   fill(root, (reports) => { reports.bugs.findings.push({ file: 'app.ts', line: 1, severity: 'low', proof: 'read', text: 'x' }); });
@@ -251,7 +252,7 @@ test('the gate asks for the review after the check and before the walk, and the 
   answerAll(root, 'declined');
   go(root, { command: 'close' });
   assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'verify-before-pr');
-  const s = spawnSync('node', [SCRIPT, '--status', '--repo', root], { encoding: 'utf8' });
+  const s = spawnSync(process.execPath, [SCRIPT, '--status', '--repo', root], { encoding: 'utf8' });
   assert.strictEqual(s.status, 0);
   assert.match(s.stdout, /^Review: CLOSED - review closed/);
 });

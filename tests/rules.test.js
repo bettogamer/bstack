@@ -401,7 +401,7 @@ test('skipping the hooks is allowed when the owner asks for it, and not when the
 });
 
 test('the hook blocks a bypass end to end and says what to do instead', () => {
-  const r = spawnSync('node', [HOOK], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git commit --no-verify -m "x"' } }), encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git commit --no-verify -m "x"' } }), encoding: 'utf8' });
   const out = JSON.parse(r.stdout);
   assert.strictEqual(out.hookSpecificOutput.permissionDecision, 'deny');
   assert.match(out.hookSpecificOutput.permissionDecisionReason, /^bstack \[no-hook-bypass\]: blocked\. .*fix the cause/);

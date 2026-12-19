@@ -5,12 +5,13 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const gate = require('../hooks/pr-gate.js');
 
 const HOOK = path.join(__dirname, '..', 'hooks', 'pr-gate.js');
 const sh = (root, args) => {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
   return r.stdout.trim();
 };
@@ -52,6 +53,22 @@ test('a failed check records nothing and shows only the tail of the output', () 
   assert.match(verdict(r), /^Verdict: FAIL - /);
   assert.strictEqual(r.lines[0], 'line 96\nline 97\nline 98\nline 99\nline 100');
   assert.strictEqual(checks.readStamp(root), null);
+});
+
+test('a file rewritten to the same size in the second of its commit is seen as changed', () => {
+  const root = makeRepo({ 'check:full': 'x' });
+  const file = path.join(root, 'app.ts');
+  const index = path.join(root, '.git', 'index');
+  // The second the commit was made in, set by hand: the file and the index carry the same date,
+  // and the rewrite keeps the size and the date. Only the content tells the two apart.
+  const then = new Date(Date.now() - 60000);
+  fs.utimesSync(file, then, then);
+  sh(root, ['add', '-A']);
+  fs.utimesSync(index, then, then);
+  assert.strictEqual(checks.workingTree(root), checks.headTree(root));
+  fs.writeFileSync(file, 'export const a = 2;\n');
+  fs.utimesSync(file, then, then);
+  assert.notStrictEqual(checks.workingTree(root), checks.headTree(root));
 });
 
 test('a failed check does not erase an older stamp, and the older stamp no longer covers edited code', () => {
@@ -161,7 +178,7 @@ test('the gate leaves alone what is not a pull request, and repositories that ar
 
 test('the hook process denies with the rule name, and stays silent when it allows', () => {
   const root = makeRepo({ 'check:full': 'x' });
-  const call = (command) => spawnSync('node', [HOOK], { encoding: 'utf8',
+  const call = (command) => spawnSync(process.execPath, [HOOK], { encoding: 'utf8',
     input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: root }) });
   const denied = call('gh pr create --fill');
   assert.strictEqual(denied.status, 0);
@@ -169,12 +186,12 @@ test('the hook process denies with the rule name, and stays silent when it allow
   assert.strictEqual(out.hookSpecificOutput.permissionDecision, 'deny');
   assert.match(out.hookSpecificOutput.permissionDecisionReason, /^bstack-web \[check-before-pr\]: blocked\. /);
   assert.strictEqual(call('git status').stdout, '');
-  assert.strictEqual(spawnSync('node', [HOOK], { encoding: 'utf8', input: 'not json' }).status, 0);
+  assert.strictEqual(spawnSync(process.execPath, [HOOK], { encoding: 'utf8', input: 'not json' }).status, 0);
 });
 
 test('the script run from the command line prints the verdict and exits with its code', () => {
   const root = makeRepo({ build: 'x' });
-  const r = spawnSync('node', [path.join(__dirname, '..', 'scripts', 'check.js'), '--repo', root], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'check.js'), '--repo', root], { encoding: 'utf8' });
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /^Verdict: BLOCKED - /);
 });
