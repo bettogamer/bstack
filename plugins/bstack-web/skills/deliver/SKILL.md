@@ -43,7 +43,11 @@ Blast radius: <what else this can break, in a few words>
   the words of the spec. No prose summary: the spec is the summary.
 - **The door** is `one-way` when the merge cannot be walked back by reverting it: a migration
   that drops or rewrites data, a message sent, a contract others already call. Then one more
-  line says what cannot be undone and why it is safe. Anything else is `two-way`.
+  line says what cannot be undone and why it is safe, and a line `Way back:` says what is done
+  if it goes wrong once merged and what would be lost: the backup to restore and how old it is,
+  the migration that puts the data back, the step the recipe names. Not a hope: something that
+  exists today. If there is none, write that and what is lost; the owner decides knowing it.
+  Anything else is `two-way`.
 
 ## 3. Open
 
@@ -93,7 +97,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" landed --repo <product repositor
 
 Then what the recipe says comes after a merge: look at the deploy until the new code answers,
 tell the owner what is left on their side, clean the branch. Merged is not deployed until you
-saw it.
+saw it. After a one-way door, also look at what it changed where it is deployed, the way the
+recipe says to read it (the rows a migration rewrote: how many, and two of them by eye), and
+tell the owner what you saw.
 
 When the spec carries a `Phase:` line, the phase is built now and not before. The `phase` skill
 of the core from its step 4: `phase.js set <ID> built`, and commit the plan. Then ask the owner
@@ -108,7 +114,8 @@ that landed: `fix`.
 Answer from the repository and ask the owner only what it cannot answer: the remote feature
 branches go to and the branch pull requests merge into (in a fork, never the upstream by
 default); how a title is written; how merges are made here (merge, squash or rebase); which
-branches are deployed and from where; how to see that a deploy finished and answers; what stays
+branches are deployed and from where; how to see that a deploy finished and answers; how the
+logs and the data of what is deployed are read, and how it goes back when it breaks; what stays
 with the owner after a merge (a mirror, a production branch, a tracker); what is never touched.
 Write `.claude/skills/deliver-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`,
 with real names and commands, nothing left as a placeholder.

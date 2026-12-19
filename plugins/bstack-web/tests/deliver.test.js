@@ -210,7 +210,10 @@ test('the agent writes a drawing and a door, and nothing else', () => {
   assert.match(delivers.ownPart(OWN.replace('Door: two-way', 'Safe to merge')).bad.join('\n'), /Door: one-way.*two-way/);
   assert.match(delivers.ownPart(OWN.replace('Blast radius: the sales page', '')).bad.join('\n'), /Blast radius/);
   assert.match(delivers.ownPart(OWN.replace('two-way', 'one-way')).bad.join('\n'), /one-way door says in one more line/);
-  assert.deepStrictEqual(delivers.ownPart(OWN.replace('two-way', 'one-way') + 'The migration drops the column `legacy_total`; it was empty in every row.\n').bad, []);
+  const oneWay = OWN.replace('two-way', 'one-way') + 'The migration drops the column `legacy_total`; it was empty in every row.\n';
+  assert.match(delivers.ownPart(oneWay).bad.join('\n'), /one-way door needs a line `Way back:/);
+  assert.deepStrictEqual(delivers.ownPart(oneWay + 'Way back: restore the backup of the night before; the sales of the day would be typed again.\n').bad, []);
+  assert.deepStrictEqual(delivers.ownPart(OWN + 'Nothing else.\n').bad, [], 'a two-way door needs no way back');
   const long = OWN.replace('+  <ExportButton />', Array.from({ length: 30 }, (_, i) => '+  <Row' + i + ' />').join('\n'));
   assert.match(delivers.ownPart(long).bad.join('\n'), /the limit is 25/);
 

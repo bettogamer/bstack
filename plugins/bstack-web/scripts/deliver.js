@@ -103,6 +103,7 @@ function ownPart(text) {
   if (!/^\**Door:\**\s*(one-way|two-way)\b/im.test(door)) bad.push('`' + DOOR + '` needs a line `Door: one-way` or `Door: two-way`: can this merge be walked back?');
   if (!/^\**Blast radius:\**\s*\S/im.test(door)) bad.push('`' + DOOR + '` needs a line `Blast radius: <what else this can break, in a few words>`');
   if (/^\**Door:\**\s*one-way\b/im.test(door) && door.split('\n').filter((l) => l.trim()).length < 3) bad.push('a one-way door says in one more line what cannot be undone and why it is safe');
+  if (/^\**Door:\**\s*one-way\b/im.test(door) && !/^\**Way back:\**\s*\S/im.test(door)) bad.push('a one-way door needs a line `Way back: <what is done if it goes wrong once merged, and what would be lost>`. "None" is an answer only with what is lost next to it');
   const count = lines.filter((l) => l.trim()).length;
   if (count > MAX_OWN) bad.push('it has ' + count + ' lines and the limit is ' + MAX_OWN + ': the owner reads this page in minutes. Keep the one drawing that explains the change');
   return { what, door, bad };

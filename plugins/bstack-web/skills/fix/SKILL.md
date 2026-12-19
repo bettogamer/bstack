@@ -37,6 +37,12 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" fix --asked "<the owner's words>" 
   only what was broken, it is a change: say so, and it goes through `define`.
 - When the script says another change is under way in this checkout, make the fix in a worktree
   as it tells you. Never move or remove the other change's work to make room.
+- When the script lists changes that landed in the last days and users are hitting the fault
+  now, ask the owner one question before the reproduction: revert first, or fix forward? Say
+  which change you think brought it and why, what the page of that pull request said about its
+  door, and what a revert would take away from users. A revert is theirs to make or to ask for
+  by name, the way `deliver-<app>` says; you do not push one. Either way the fix goes on: a
+  revert stops the harm, it does not find the cause.
 
 ## 2. Reproduce it
 
@@ -47,9 +53,25 @@ the lowest level that still reaches the fault:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" red --criterion F1 --repo <product repository> -- <command that runs only it>
 ```
 
-Read the failure: it has to be the symptom they described, not another one nearby. If you
-cannot make it fail, stop. Tell the owner what you tried and what you need from them (the file,
-the address, the account). Do not read code to build a theory in its place.
+Read the failure: it has to be the symptom they described, not another one nearby. A test
+that passes here does not say the fault is gone where the owner saw it.
+
+When it will not fail here, find what is different there before you stop, in this order:
+
+1. **Their data.** Read the rows and the files of the case where it happened, the way
+   `deliver-<app>` says the deployed application is read. Most faults that "only happen in
+   production" are a value no test has: an empty one, an old one, two that should be one.
+2. **Their path.** The role, the device and size, the order of the steps, what was open in
+   another tab, the version that is deployed (it may not be the code you are reading).
+3. **Their logs**, at the time it happened.
+4. **Time and company.** Two requests at once, a retry, a job that runs meanwhile, a clock in
+   another zone. Make it fail by forcing the order, not by waiting for it.
+
+Each of these ends in a reproduction or is ruled out by what you ran, and you say which. If
+none reproduces it, stop. Tell the owner what you ruled out and the one thing that would show
+it next time (a line of log to add, the file, the account): adding that line is a change of
+its own, and they decide. Do not read code to build a theory in place of a reproduction, and
+do not fix something nearby because it looks wrong.
 
 ## 3. The cause, then the least code
 

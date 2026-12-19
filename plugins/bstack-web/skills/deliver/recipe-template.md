@@ -27,6 +27,13 @@ Which branch deploys where. How to see that the deploy of the merged commit fini
 the application answers: the exact command or tool, and how long it usually takes. What to do
 with the local branch.
 
+## When what is deployed breaks
+
+How to read what the deployed application says and holds, without changing it: the exact
+command or tool for its logs, and for its data (read only, and which data never leaves it).
+How it goes back: how a merge is reverted here and who does it, whether there is a backup, how
+old it can be and how it is restored. If one of these does not exist, say so here.
+
 ## What stays with the owner
 
 What the agent reports and does not do: a mirror to bring up to date, a production branch, a

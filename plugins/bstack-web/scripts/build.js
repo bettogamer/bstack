@@ -43,6 +43,7 @@ const DEFAULT_BRANCHES = ['main', 'master', 'HEAD'];
 const FIX = 'fix';
 const MAX_FIX_CRITERIA = 3;
 const MAX_FIX_LINES = 60;
+const RECENT_DAYS = 7;
 const CONFIG = path.join('.claude', 'bstack-web.json');
 // A file that is a test or belongs to one: it does not count towards the size of a fix.
 const TEST_FILE = /(?:^|\/)(?:e2e|tests?|__tests__|__mocks__|__snapshots__|fixtures)\/|\.(?:test|spec)\.[a-z]+$|\.snap$/i;
@@ -155,6 +156,13 @@ function glob(g) {
   return new RegExp('^' + re + '$');
 }
 
+// The changes this checkout recorded as landed since a date (deliver.js writes the file).
+function landedSince(root, since) {
+  let list = [];
+  try { list = JSON.parse(fs.readFileSync(path.join(path.dirname(file(root)), 'landed.json'), 'utf8')); } catch (_) { list = []; }
+  return (Array.isArray(list) ? list : []).filter((l) => l && l.url && new Date(l.at) >= since);
+}
+
 // What the project says a fix may be: { maxLines, never }. The numbers are the script's when
 // the project names none.
 function fixLimits(dir) {
@@ -225,6 +233,8 @@ function fix(root, o) {
   lines.push.apply(lines, ledger(read(root)));
   lines.push('It stays a fix up to ' + limits.maxLines + ' lines of product code, tests apart' + (limits.never.length ? ', and away from: ' + limits.never.join(', ') + '.' : '. The project names no path a fix must never touch.'));
   lines.push('Criteria file, for the reader and the walk: ' + note);
+  const recent = landedSince(root, new Date(now.getTime() - RECENT_DAYS * 864e5));
+  if (recent.length) lines.push('Landed in the last ' + RECENT_DAYS + ' days: ' + recent.map((l) => l.url + ' (' + String(l.at).slice(0, 10) + ')').join(', ') + '. If what is broken came with one of them and users are hitting it now, ask the owner whether to revert first.');
   lines.push(criteria.some(needsTest)
     ? 'Now the reproduction, before any fix: `red --criterion <ID> -- <command that runs only it>`. It has to fail the way the owner saw it fail.'
     : 'No criterion names a test, so nothing here will be seen failing: the walk is the only proof. Say so if a test could reproduce it.');
