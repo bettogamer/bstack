@@ -1,9 +1,9 @@
 ---
-name: verify-<app>
-description: How to launch, drive and clean up <app> to prove a change works in the running application. Read by the verifier of bstack-web before a walk.
+name: walk-<app>
+description: How to launch, drive and clean up <app> to prove a change works in the running application. Read by the walker of bstack-web before a walk.
 ---
 
-# Verify <app>
+# Walk <app>
 
 Written for an agent that has never seen this application and reads this in the middle of a task.
 

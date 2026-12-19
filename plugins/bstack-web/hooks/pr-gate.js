@@ -6,9 +6,9 @@
 //                     written by scripts/check.js;
 //   review-before-pr  the work on this branch was reviewed and every finding has an answer,
 //                     recorded by scripts/review.js;
-//   verify-before-pr  and a verdict of pass or notes from a walk through the running
-//                     application, written by scripts/verify.js.
-// A fourth rule guards the way out of the third: `verify.js waive` runs only when the prompt
+//   walk-before-pr  and a verdict of pass or notes from a walk through the running
+//                     application, written by scripts/walk.js.
+// A fourth rule guards the way out of the third: `walk.js waive` runs only when the prompt
 // being answered asks for it by name. A fifth guards the start of the chain: a spec is approved
 // by the owner, so `spec.js approve` runs only when the prompt being answered approves, and an
 // approval line is never written into a file by hand. A sixth guards the end: the merge is the
@@ -18,18 +18,18 @@
 const fs = require('fs');
 const path = require('path');
 const checks = require('../scripts/check.js');
-const walks = require('../scripts/verify.js');
+const walks = require('../scripts/walk.js');
 const reviews = require('../scripts/review.js');
 
 const GH_PR_CREATE = /\bgh(?:\.exe)?\s+pr\s+create\b/i;
 const CHECK_SCRIPT = path.join(__dirname, '..', 'scripts', 'check.js');
-const VERIFY_SCRIPT = path.join(__dirname, '..', 'scripts', 'verify.js');
+const WALK_SCRIPT = path.join(__dirname, '..', 'scripts', 'walk.js');
 const REVIEW_SCRIPT = path.join(__dirname, '..', 'scripts', 'review.js');
 const SPEC_SCRIPT = path.join(__dirname, '..', 'scripts', 'spec.js');
 
-// `node <path>/verify.js [--option value]... waive`, with the path usually quoted.
-const WAIVE = /\bnode(?:\.exe)?\s+(?:Q|\S*verify\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+waive\b/i;
-const NAMES_VERIFY = /verify\.js["']?(?:\s|$)/i;
+// `node <path>/walk.js [--option value]... waive`, with the path usually quoted.
+const WAIVE = /\bnode(?:\.exe)?\s+(?:Q|\S*walk\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+waive\b/i;
+const NAMES_WALK = /walk\.js["']?(?:\s|$)/i;
 // "dispensa el recorrido", "sin verificar", "waive it", "skip the walk".
 const ASKS_WAIVER = /(?<![\p{L}\p{N}])(?:dispens[\p{L}]*|waiv[\p{L}]*|sin\s+(?:el\s+|la\s+)?(?:recorrido|verificar|verificaci[oó]n)|skip\s+(?:the\s+)?(?:walk|verif[\p{L}]*))/iu;
 const FORBIDS_WAIVER = /\b(?:no|nunca|ni|never|not|don'?t)\b[^.,;\n]{0,25}(?<![\p{L}\p{N}])(?:dispens|waiv|skip)/iu;
@@ -149,12 +149,12 @@ function evaluate(command, cwd, prompt) {
       'prompt you are answering does not ask for a merge. Do not retry and do not merge another way. Give the owner the link and what the ' +
       'page says waits for them, and stop; merge when they answer that they want it merged.' };
   }
-  if (NAMES_VERIFY.test(command) && WAIVE.test(bare)) {
+  if (NAMES_WALK.test(command) && WAIVE.test(bare)) {
     let said = null;
     try { said = prompt ? prompt() : null; } catch (_) { said = null; }
     if (ownerWaives(said)) return null;
-    return { rule: 'no-unasked-waiver', reason: 'The command runs `verify.js waive`. Owner rule: only the owner lets code go to a pull ' +
-      'request without a walk, and the prompt you are answering does not ask for that. Do not retry. Either have a verifier walk the ' +
+    return { rule: 'no-unasked-waiver', reason: 'The command runs `walk.js waive`. Owner rule: only the owner lets code go to a pull ' +
+      'request without a walk, and the prompt you are answering does not ask for that. Do not retry. Either have a walker walk the ' +
       'application, or tell the owner what blocks the walk and let them decide.' };
   }
   if (!GH_PR_CREATE.test(bare)) return null;
@@ -180,9 +180,9 @@ function evaluate(command, cwd, prompt) {
   }
   const walked = walks.stampCovers(root, head);
   if (walked.ok) return null;
-  return { rule: 'verify-before-pr', reason: 'This command opens a pull request, and nobody has walked the running application on the commit it would publish: ' +
-    walked.why + '. The check is green, but green tests are not a verdict. Follow the `verify` skill of bstack-web: an agent that did not ' +
-    'write the code walks the acceptance criteria on every viewport, and `node "' + VERIFY_SCRIPT + '" record --repo "' + root + '"` writes the verdict. ' +
+  return { rule: 'walk-before-pr', reason: 'This command opens a pull request, and nobody has walked the running application on the commit it would publish: ' +
+    walked.why + '. The check is green, but green tests are not a verdict. Follow the `walk` skill of bstack-web: an agent that did not ' +
+    'write the code walks the acceptance criteria on every viewport, and `node "' + WALK_SCRIPT + '" record --repo "' + root + '"` writes the verdict. ' +
     'Open the pull request when it prints PASS or NOTES. Do not record a verdict for a walk that did not happen.' };
 }
 

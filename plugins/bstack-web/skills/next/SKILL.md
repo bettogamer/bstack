@@ -34,7 +34,7 @@ the script says and ask what the branch is.
 
 | It is | Route |
 |---|---|
-| A feature, or a change a user will notice | `define`. When the owner has approved the spec, in a new session: `build`, then `review`, `verify` and `deliver` in that same session |
+| A feature, or a change a user will notice | `define`. When the owner has approved the spec, in a new session: `build`, then `review`, `walk` and `deliver` in that same session |
 | An idea that needs more than one change: several specs, weeks of work, an iteration | `plan`, of the core. It cuts the idea into phases the owner signs; each phase is then one change, opened with `define` (next section) |
 | The owner says a pull request was merged, or asks to merge | `deliver` |
 | A question, or something to find out | `investigate`, of the core. No branch, no records, no pull request |
@@ -77,7 +77,7 @@ the records say.
 ## Models
 
 The five agents of this layer name their own model. When `.claude/bstack-web.json` of the
-project names another under `models` for an agent (`builder`, `verifier`, `standards-reviewer`,
+project names another under `models` for an agent (`builder`, `walker`, `standards-reviewer`,
 `spec-reviewer`, `bug-hunter`), pass that one when you launch it. The model of the session is
 the owner's: when the script prints a `Model:` line and the session runs on another, say so
 once, before starting.

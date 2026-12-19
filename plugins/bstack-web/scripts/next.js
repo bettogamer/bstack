@@ -26,7 +26,7 @@ const checks = require('./check.js');
 const specs = require('./spec.js');
 const builds = require('./build.js');
 const reviews = require('./review.js');
-const walks = require('./verify.js');
+const walks = require('./walk.js');
 const delivers = require('./deliver.js');
 const plans = require('./lib/plan.js');
 
@@ -198,8 +198,8 @@ function chain(product, run, delivery) {
   const stamp = walks.readStamp(product);
   lines.push(row('walk', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
   if (!walk.ok) {
-    if (stamp && stamp.tree === head && stamp.verdict === 'fail') say('build - the walk of this code ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a walk by a new verifier.');
-    else say('verify - ' + walk.why + '.');
+    if (stamp && stamp.tree === head && stamp.verdict === 'fail') say('build - the walk of this code ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a walk by a new walker.');
+    else say('walk - ' + walk.why + '.');
   }
 
   if (delivery) lines.push(row('delivery', 'OPEN EARLIER - ' + delivery.url + ' was delivered at ' + String(delivery.sha).slice(0, 8) + ' and the branch has moved since'));
@@ -235,7 +235,7 @@ function fixChain(product, run, delivery, head, lines, say, next) {
     const stamp = walks.readStamp(product);
     lines.push(row('walk', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
     if (!walk.ok) {
-      if (stamp && stamp.tree === head && stamp.verdict === 'fail') say('fix (step 3) - the walk of this code ended in FAIL: what the owner saw is still there. Back to the cause, not to another guard; then `close` and a walk by a new verifier.');
+      if (stamp && stamp.tree === head && stamp.verdict === 'fail') say('fix (step 3) - the walk of this code ended in FAIL: what the owner saw is still there. Back to the cause, not to another guard; then `close` and a walk by a new walker.');
       else say('fix (step 6) - the walk of the reported case: ' + walk.why + '.');
     }
   }

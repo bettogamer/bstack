@@ -19,7 +19,7 @@ Copy the steps to your task list.
 ## 1. Open, before any code
 
 The recipes are the ones of the project: `build-<app>` (how branches are named and what they
-start from, the command that runs one test at each level), `verify-<app>` and `deliver-<app>`.
+start from, the command that runs one test at each level), `walk-<app>` and `deliver-<app>`.
 On a branch of its own, from the base the recipe names:
 
 ```
@@ -110,8 +110,8 @@ fix gets its own failing test; then the quick check and `close` again.
 
 ## 6. Walk the reported case
 
-Only when a criterion names `walk`: the `verify` skill from its step 3, with the same criteria
-file and `check.js --quick` in place of the full check. The verifier walks the case the owner
+Only when a criterion names `walk`: the `walk` skill from its step 3, with the same criteria
+file and `check.js --quick` in place of the full check. The walker walks the case the owner
 reported. A FAIL means what they saw is still there: back to step 3, to the cause.
 
 ## 7. Deliver

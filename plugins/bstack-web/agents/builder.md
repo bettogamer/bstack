@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds one slice of a web change, the code for one acceptance criterion of an approved spec, test first, and commits it. Launched by the build skill of bstack-web with the product repository, the project's build recipe, the spec and the ID of the criterion. Without those it has nothing to build.
+description: Builds one acceptance criterion of an approved spec, test first, and commits it. Launched only by the build skill of bstack-web.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: opus
 ---

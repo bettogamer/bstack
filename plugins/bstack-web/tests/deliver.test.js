@@ -9,7 +9,7 @@ const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
-const walks = require('../scripts/verify.js');
+const walks = require('../scripts/walk.js');
 const delivers = require('../scripts/deliver.js');
 const gate = require('../hooks/pr-gate.js');
 

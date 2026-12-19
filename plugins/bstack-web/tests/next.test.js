@@ -10,7 +10,7 @@ const checks = require('../scripts/check.js');
 const specs = require('../scripts/spec.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
-const walks = require('../scripts/verify.js');
+const walks = require('../scripts/walk.js');
 const delivers = require('../scripts/deliver.js');
 const nexts = require('../scripts/next.js');
 const hook = require('../hooks/session-next.js');
@@ -161,7 +161,7 @@ test('after the build the chain is review, walk and delivery, each read from its
   built(t);
   assert.match(nextLine(at(t.home)), /^Next: review - no review has been recorded/);
   closedReview(t.product);
-  assert.match(nextLine(at(t.home)), /^Next: verify - no walk has been recorded/);
+  assert.match(nextLine(at(t.home)), /^Next: walk - no walk has been recorded/);
   walked(t.product, 'fail');
   assert.match(nextLine(at(t.home)), /^Next: build - the walk of this code ended in FAIL/);
   walked(t.product, 'notes');

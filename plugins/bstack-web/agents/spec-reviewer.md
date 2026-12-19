@@ -1,6 +1,6 @@
 ---
 name: spec-reviewer
-description: Reads a change it did not write against the acceptance criteria it was built for, and says for each criterion where the code does it and which test proves it. Launched by the review skill of bstack-web with the product repository, the project's review recipe, and the output of `review.js start`. Without criteria it has nothing to review.
+description: Reads a change it did not write against its acceptance criteria. Launched only by the review skill of bstack-web.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: opus
 ---
@@ -22,7 +22,7 @@ test that would fail if that place were removed. Then read the change once more 
 side: is there behaviour in it that no criterion asks for?
 
 A criterion that comes with `[proven by: ...]` says where its proof was agreed: `walk` means the
-verifier will see it in the running application, and a test of it is still worth naming; any
+walker will see it in the running application, and a test of it is still worth naming; any
 other word is the level of test that must exist. A test at another level is `partial`.
 
 When the output of `start` carries what the build recorded, it names for each criterion the

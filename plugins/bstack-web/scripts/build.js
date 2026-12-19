@@ -26,7 +26,7 @@
 // touches (`fix` in .claude/bstack-web.json of --project: { "maxLines": 60, "never": ["**/migrations/**"] }).
 // 26 fixes of the pilot project: 13 lines of product code at the median, 7 minutes each.
 //
-// A criterion proven only by a walk needs no test here: the verifier proves it in the running
+// A criterion proven only by a walk needs no test here: the walker proves it in the running
 // application. Exit code: 0 when the command did what it was asked, 1 otherwise. `--status`
 // answers 0 only for a build that is closed on the code as it stands, so a build still open is 1.
 

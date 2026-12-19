@@ -28,7 +28,7 @@ const checks = require('./check.js');
 const specs = require('./spec.js');
 const builds = require('./build.js');
 const reviews = require('./review.js');
-const walks = require('./verify.js');
+const walks = require('./walk.js');
 
 const NEVER = ['main', 'master', 'production', 'prod', 'release', 'HEAD'];
 const MAX_OWN = 25;
@@ -155,7 +155,7 @@ function page(g, own) {
   for (const f of g.findings.filter((x) => x.answer === 'owner')) yours.push('- Review finding left for you, ' + f.id + ' [' + f.weight + '] ' + (f.where || '') + ': ' + one(f.text) + ' → ' + one(f.note));
   if (g.walk.verdict === 'waived') yours.push('- Nobody walked the application: ' + one(g.walk.note));
   for (const f of g.walk.findings || []) yours.push('- Seen on the walk (' + f.class + '): ' + one(f.text));
-  for (const id of g.walk.na || []) yours.push('- Not walked, ' + id + ': the verifier could not reach it');
+  for (const id of g.walk.na || []) yours.push('- Not walked, ' + id + ': the walker could not reach it');
   const covered = g.criteria.filter((c) => slices[c.id] && slices[c.id].covered);
   for (const c of covered) yours.push('- ' + c.id + ' has a test nobody saw fail: it passed on the code of ' + slices[c.id].covered.by);
   const declined = g.findings.filter((x) => x.answer === 'declined').length;

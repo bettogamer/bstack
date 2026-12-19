@@ -8,10 +8,10 @@
 // verdict from what the report says, and stamps the code that was walked. The agent never
 // chooses "pass".
 //
-//   node verify.js start --criteria <file.md> [--repo <dir>] [--viewports phone,desktop]
-//   node verify.js record [--repo <dir>]
-//   node verify.js waive --note "<the owner's reason>" [--repo <dir>]
-//   node verify.js --status [--repo <dir>]
+//   node walk.js start --criteria <file.md> [--repo <dir>] [--viewports phone,desktop]
+//   node walk.js record [--repo <dir>]
+//   node walk.js waive --note "<the owner's reason>" [--repo <dir>]
+//   node walk.js --status [--repo <dir>]
 //
 // The criteria are the list or table under the `<!-- bstack:criteria -->` marker of a Markdown
 // file, each with an ID (C1, C2, AC-3...). The file may live in another repository. When it is
@@ -35,8 +35,8 @@ function dir(root) {
   const d = checks.stampFile(root);
   return d === null ? null : path.dirname(d);
 }
-const runFile = (root) => path.join(dir(root), 'verify-run.json');
-const stampFile = (root) => path.join(dir(root), 'verify.json');
+const runFile = (root) => path.join(dir(root), 'walk-run.json');
+const stampFile = (root) => path.join(dir(root), 'walk.json');
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
 const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n'); };
 const readStamp = (root) => readJson(stampFile(root));
@@ -89,7 +89,7 @@ function start(root, o) {
   if (!cover.ok) return blocked('the code to walk has not passed ' + (fix ? 'its check' : 'the full check') + ': ' + cover.why + '. Run check.js first; a walk over code that does not pass its own tests proves nothing.');
 
   const now = o.now || new Date();
-  const evidence = path.join(dir(root), 'verify', stampName(now) + '-' + tree.slice(0, 8));
+  const evidence = path.join(dir(root), 'walk', stampName(now) + '-' + tree.slice(0, 8));
   fs.mkdirSync(evidence, { recursive: true });
   const report = path.join(evidence, 'report.json');
   writeJson(report, {
@@ -153,7 +153,7 @@ function record(root, o) {
   if (!run) return blocked('no walk is open in ' + root + '. Open one with `start --criteria <file.md>`.');
   const report = readJson(run.report);
   if (report && typeof report.blocked === 'string' && report.blocked.trim()) {
-    return blocked('the verifier could not walk the application: ' + report.blocked.trim() + ' Nothing was recorded: this is neither a pass nor a fail. Fix the environment and open a new walk.');
+    return blocked('the walker could not walk the application: ' + report.blocked.trim() + ' Nothing was recorded: this is neither a pass nor a fail. Fix the environment and open a new walk.');
   }
   const tree = checks.workingTree(root);
   if (tree !== run.tree) {
@@ -181,7 +181,7 @@ function record(root, o) {
   for (const f of findings) lines.push('  ' + (f.class + '   ').slice(0, 9) + String(f.text).trim());
   const count = report.criteria.length - notMet.length - na.length + ' of ' + report.criteria.length + ' criteria met on ' + run.viewports.join(' and ');
   if (verdict === 'fail') {
-    lines.push('Verdict: FAIL - ' + count + '; ' + notMet.length + ' not met, ' + defects.length + ' defect(s). Each one goes back to be fixed with a test that fails first; then the check runs again and a NEW verifier walks the new code. No pull request on this code.');
+    lines.push('Verdict: FAIL - ' + count + '; ' + notMet.length + ' not met, ' + defects.length + ' defect(s). Each one goes back to be fixed with a test that fails first; then the check runs again and a NEW walker walks the new code. No pull request on this code.');
     return { code: 1, lines };
   }
   if (verdict === 'notes') {
@@ -201,7 +201,7 @@ function waive(root, o) {
   return { code: 0, lines: ['Verdict: WAIVED - the owner let this code go without a walk: ' + String(o.note).trim() + ' Say so in the pull request.'] };
 }
 
-function verify(o) {
+function walk(o) {
   const root = checks.repoRoot(path.resolve(o.repo));
   if (!root) return blocked(path.resolve(o.repo) + ' is not inside a git repository.');
   if (o.status) {
@@ -215,9 +215,9 @@ function verify(o) {
 }
 
 if (require.main === module) {
-  const result = verify(parseArgs(process.argv.slice(2)));
+  const result = walk(parseArgs(process.argv.slice(2)));
   process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
   process.exit(result.code);
 }
 
-module.exports = { MARK, verify, parseArgs, parseCriteria, holes, stampCovers, readStamp, stampFile, runFile };
+module.exports = { MARK, walk, parseArgs, parseCriteria, holes, stampCovers, readStamp, stampFile, runFile };

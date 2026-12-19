@@ -8,7 +8,7 @@ const path = require('node:path');
 const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const specs = require('../scripts/spec.js');
-const walks = require('../scripts/verify.js');
+const walks = require('../scripts/walk.js');
 const reviews = require('../scripts/review.js');
 const gate = require('../hooks/pr-gate.js');
 
@@ -75,7 +75,7 @@ function makeRepo() {
   checks.check({ repo: root, script: null, maxLines: 40, status: false }, () => ({ status: 0, output: '' }));
   return root;
 }
-const walk = (root, file) => walks.verify({ command: 'start', repo: root, criteria: file, viewports: null, note: null, status: false, now: null });
+const walk = (root, file) => walks.walk({ command: 'start', repo: root, criteria: file, viewports: null, note: null, status: false, now: null });
 
 test('a complete spec is ready, and the check says how each criterion is proven', () => {
   const r = go(specFile(), 'check');

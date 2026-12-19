@@ -7,12 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
-const walks = require('../scripts/verify.js');
+const walks = require('../scripts/walk.js');
 const reviews = require('../scripts/review.js');
 const gate = require('../hooks/pr-gate.js');
 
 const HOOK = path.join(__dirname, '..', 'hooks', 'pr-gate.js');
-const SCRIPT = path.join(__dirname, '..', 'scripts', 'verify.js');
+const SCRIPT = path.join(__dirname, '..', 'scripts', 'walk.js');
 const sh = (root, args) => {
   const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
@@ -22,7 +22,7 @@ const tmp = (prefix) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), pr
 
 // A throwaway web repository with one commit and, unless told otherwise, a green full check.
 function makeRepo(checked) {
-  const root = tmp('bstack-web-verify-');
+  const root = tmp('bstack-web-walk-');
   sh(root, ['init', '-q']);
   sh(root, ['config', 'user.email', 'test@example.invalid']);
   sh(root, ['config', 'user.name', 'Test']);
@@ -45,7 +45,7 @@ function criteriaFile(text) {
   fs.writeFileSync(file, text || '# Export\n\n<!-- bstack:criteria -->\n- C1: the button downloads a file\n- C2: a seller does not see the button\n\n## Notes\n- C9: not a criterion\n');
   return file;
 }
-const go = (root, extra) => walks.verify(Object.assign({ command: null, repo: root, criteria: null, viewports: null, note: null, status: false, now: null }, extra));
+const go = (root, extra) => walks.walk(Object.assign({ command: null, repo: root, criteria: null, viewports: null, note: null, status: false, now: null }, extra));
 const verdict = (result) => result.lines[result.lines.length - 1];
 const run = (root) => JSON.parse(fs.readFileSync(walks.runFile(root), 'utf8'));
 
@@ -53,7 +53,7 @@ const run = (root) => JSON.parse(fs.readFileSync(walks.runFile(root), 'utf8'));
 function fill(root, change) {
   const r = run(root);
   const report = JSON.parse(fs.readFileSync(r.report, 'utf8'));
-  report.ran.push({ command: 'playwright test zz-verify.spec.ts', outcome: '4 passed' });
+  report.ran.push({ command: 'playwright test zz-walk.spec.ts', outcome: '4 passed' });
   for (const c of report.criteria) {
     c.result = 'met';
     for (const v of r.viewports) {
@@ -120,7 +120,7 @@ test('the verdict is derived from the report: a criterion not met or a defect is
   const failed = go(root, { command: 'record' });
   assert.strictEqual(failed.code, 1);
   assert.match(failed.lines.join('\n'), /not met {2}C2 {2}the seller sees the button/);
-  assert.match(verdict(failed), /^Verdict: FAIL - 1 of 2 criteria met.*a NEW verifier/);
+  assert.match(verdict(failed), /^Verdict: FAIL - 1 of 2 criteria met.*a NEW walker/);
   assert.strictEqual(walks.readStamp(root).verdict, 'fail');
   assert.match(verdict(go(root, { status: true })), /ended in "fail"/);
 
@@ -179,11 +179,11 @@ test('a walk that left the product code changed is not recorded, and is once the
   const root = makeRepo();
   go(root, { command: 'start', criteria: criteriaFile() });
   fill(root);
-  fs.writeFileSync(path.join(root, 'zz-verify.spec.ts'), 'test();\n');
+  fs.writeFileSync(path.join(root, 'zz-walk.spec.ts'), 'test();\n');
   const left = go(root, { command: 'record' });
   assert.match(verdict(left), /^Verdict: NOT RECORDED - the code is not the code that was walked/);
   assert.strictEqual(walks.readStamp(root), null);
-  fs.unlinkSync(path.join(root, 'zz-verify.spec.ts'));
+  fs.unlinkSync(path.join(root, 'zz-walk.spec.ts'));
   assert.match(verdict(go(root, { command: 'record' })), /^Verdict: PASS/);
 });
 
@@ -193,14 +193,14 @@ test('a blocked walk records nothing, whatever else the report says', () => {
   fill(root, (report) => { report.blocked = 'port 3100 is taken by another instance.'; });
   const out = go(root, { command: 'record' });
   assert.strictEqual(out.code, 1);
-  assert.match(verdict(out), /^Verdict: BLOCKED - the verifier could not walk the application: port 3100 is taken.*neither a pass nor a fail/);
+  assert.match(verdict(out), /^Verdict: BLOCKED - the walker could not walk the application: port 3100 is taken.*neither a pass nor a fail/);
   assert.strictEqual(walks.readStamp(root), null);
 });
 
 test('the gate opens a pull request on a pass or on notes, and not on a fail or on code walked before a later commit', () => {
   const root = makeRepo();
   const file = criteriaFile();
-  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'verify-before-pr');
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'walk-before-pr');
   go(root, { command: 'start', criteria: file });
   fill(root, (report) => { report.criteria[0].result = 'not-met'; });
   go(root, { command: 'record' });
@@ -226,7 +226,7 @@ test('a waiver needs a note, opens the gate, and runs only when the owner asks f
   assert.strictEqual(gate.evaluate(command, root, () => 'abre el PR sin verificar, es un texto'), null);
   assert.strictEqual(gate.evaluate(command, root, () => 'waive it, copy change only'), null);
   assert.strictEqual(gate.evaluate('node "' + SCRIPT + '" record --repo "' + root + '"', root, () => null), null);
-  assert.strictEqual(gate.evaluate('git commit -m "docs: verify.js waive needs the owner"', root, () => null), null);
+  assert.strictEqual(gate.evaluate('git commit -m "docs: walk.js waive needs the owner"', root, () => null), null);
   assert.match(verdict(go(root, { command: 'waive', note: 'solo cambia un texto' })), /^Verdict: WAIVED/);
   assert.strictEqual(gate.evaluate('gh pr create --fill', root), null);
 });
@@ -240,7 +240,7 @@ test('the hook reads the owner\'s prompt from the transcript, and the script run
   const command = 'node "' + SCRIPT + '" waive --note "x" --repo "' + root + '"';
   prompt('abre el PR');
   assert.match(JSON.parse(call(command).stdout).hookSpecificOutput.permissionDecisionReason, /^bstack-web \[no-unasked-waiver\]: blocked\. /);
-  assert.match(JSON.parse(call('gh pr create --fill').stdout).hookSpecificOutput.permissionDecisionReason, /^bstack-web \[verify-before-pr\]: blocked\. /);
+  assert.match(JSON.parse(call('gh pr create --fill').stdout).hookSpecificOutput.permissionDecisionReason, /^bstack-web \[walk-before-pr\]: blocked\. /);
   prompt('dispensa el recorrido, es solo un texto');
   assert.strictEqual(call(command).stdout, '');
   const r = spawnSync(process.execPath, [SCRIPT, '--status', '--repo', root], { encoding: 'utf8' });
