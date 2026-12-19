@@ -10,7 +10,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 |---|---|---|
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.12.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.9.0 (one hook, three skills, three agents) |
-| `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, the checks are a gate before a pull request, three agents that did not write the code read the change, and a fourth walks the running application. | v0.4.0 (four scripts, one hook with five rules, three skills, four agents) |
+| `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, the checks are a gate before a pull request, three agents that did not write the code read the change, and a fourth walks the running application. | v0.4.1 (four scripts, one hook with five rules, three skills, four agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
@@ -149,7 +149,7 @@ Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copie
 
 An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
 
-## What's inside bstack-web (v0.4.0)
+## What's inside bstack-web (v0.4.1)
 
 Lives in `plugins/bstack-web/`. It only acts in a git repository whose root `package.json` declares a `check` or a `check:full` script.
 

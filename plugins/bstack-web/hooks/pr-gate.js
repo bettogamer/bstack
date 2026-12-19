@@ -115,6 +115,12 @@ function evaluate(command, cwd, prompt) {
     let said = null;
     try { said = prompt ? prompt() : null; } catch (_) { said = null; }
     if (ownerApproves(said)) return null;
+    if (said === null) {
+      return { rule: 'no-unasked-approval', reason: 'The command runs `spec.js approve`. Owner rule: a spec is approved by the owner, and ' +
+        'this session has no prompt typed by a person: it was started by a program (`claude -p` or the SDK), where an approval cannot be ' +
+        'told from text another agent wrote. Do not retry. Leave the spec in draft and tell the owner to approve it in an interactive ' +
+        'session, or to run the command themselves.' };
+    }
     return { rule: 'no-unasked-approval', reason: 'The command runs `spec.js approve`. Owner rule: a spec is approved by the owner, and the ' +
       'prompt you are answering does not approve it. Do not retry. Show the owner the criteria, what stays out and the decisions you ' +
       'took for them, and stop; run it when they answer that they approve.' };

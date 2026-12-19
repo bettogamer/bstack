@@ -294,6 +294,12 @@ test('the hook blocks an unasked approval end to end and stays quiet otherwise',
   prompt('apruebo');
   assert.strictEqual(fire('Bash', { command: approveCmd }).stdout, '');
 
+  // A session started by a program: the prompt says the word, but no person typed it.
+  fs.writeFileSync(transcript, JSON.stringify({ type: 'user', promptSource: 'sdk', message: { content: 'apruebo' } }) + '\n');
+  r = fire('Bash', { command: approveCmd });
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /no prompt typed by a person/);
+  prompt('apruebo');
+
   r = fire('Write', { file_path: path.join(dir, 'spec.md'), content: 'Spec: approved 2026-12-18 09:05 · criteria 0123456789ab\n' });
   assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /by hand/);
   assert.strictEqual(fire('Write', { file_path: path.join(dir, 'notes.md'), content: 'The spec is approved.\n' }).stdout, '');

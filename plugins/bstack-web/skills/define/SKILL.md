@@ -29,6 +29,11 @@ by section, not whole files; send a subagent for anything long and take back its
 List every point where the sources disagree with each other or with the code, and every point
 nobody settled.
 
+Then look at the real data the change will act on, when the recipe gives a way to read it:
+how many rows, the range of the values, the odd cases (a price of zero, values far apart, rows
+older than a rule). The questions worth asking come from what is there, not from what the
+documents say is there. If you could not read it, say so when you show the spec.
+
 Then the premise: what is the smallest cut of this that the user can see working? If it is
 smaller than what was asked, that is your first question.
 
@@ -38,9 +43,15 @@ smaller than what was asked, that is your first question.
 |---|---|
 | A fact the code, the data or a document can answer | Look it up. Never ask it |
 | A choice that is cheap to change later and that no user could tell | Decide it. It goes in the spec as yours |
-| A choice about what the user gets, or one that is costly to undo (stored data, a public contract, money, permissions) | Ask the owner |
+| A choice about what the user gets, or one that is costly to undo | Ask the owner |
 | Something only the client or another person knows | Do not decide for them: take the answer the recipe says to take meanwhile, and mark it `client` |
 | How something should look or feel | Talking will not settle it. Build a throwaway version on a branch, show screenshots of it, and come back with the answer |
+
+Never yours, however obvious the answer looks: what is stored and what is not, what one part
+of the system promises another (the contract), the number a calculation starts from and how it
+rounds, money, permissions, and what happens when two people act at the same time or the data
+changed since the user last saw it. Ask them with your recommendation; the owner answering in
+ten seconds costs less than building the opposite of what they would have said.
 
 ## 4. Ask in rounds
 
@@ -63,7 +74,9 @@ Start from `${CLAUDE_SKILL_DIR}/spec-template.md`, in the place the recipe names
 - **Proven by** is `walk` when it is seen in the running application. When it cannot be seen
   there (what happens when the thousandth row fails), it is the level of the test that proves it.
 - **Decisions** carry every answer of the owner and every choice you made alone. A decision
-  that changed nothing a user can tell is `internal`.
+  that changed nothing a user can tell is `internal`. One that changes what is stored, what is
+  refused or what a user ends up seeing is not internal: it has a criterion, and if it is on
+  the "never yours" list of step 3 it is not yours either.
 - **Out** names what was asked or expected and is not in this change, and where it goes.
 
 ```
@@ -76,7 +89,8 @@ Fix what it names. It refuses a file name in the spec; say what the user gets in
 
 In one message: the criteria as written, what stays out, and the decisions you took alone, each
 in a line. Nothing about how you will build it. Ask the owner to approve or to change it, and
-end the turn. Do not build, do not open a branch, do not start the next step.
+end the turn. Do not build, do not open a branch, do not commit the draft or anything else, do
+not start the next step.
 
 ## 7. Record the approval
 
@@ -86,7 +100,10 @@ When the owner approves:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/spec.js" approve --spec <spec file>
 ```
 
-Commit the spec. From here the criteria are frozen: the review and the walk refuse them if they
+Now commit the spec, and with it whatever the interview made you correct in the sources. In a
+session run without a person at the keyboard (`claude -p`) the approval cannot be recorded: the
+gate only takes it from a prompt a person typed. Leave the spec in draft and tell the owner the
+command to run. From here the criteria are frozen: the review and the walk refuse them if they
 change without a new approval.
 
 ## When the spec has to change after approval
