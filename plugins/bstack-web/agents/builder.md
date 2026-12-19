@@ -24,7 +24,15 @@ the path of the `build.js` script, and the commits already made for this change.
    node "<build.js>" red --criterion <ID> --repo <repository> -- <command that runs only this test>
    ```
    Read the failure it prints. It has to be your assertion failing. A missing import, a typo or
-   a timeout is not red: fix the test and run `red` again.
+   a timeout is not red: fix the test and run `red` again. If what you call does not exist yet,
+   add an empty stub first, so that the test fails on its assertion and not on the import.
+   If `red` refuses because the test passes: read the test again. When it does assert what the
+   criterion says and an earlier slice of this change already made it true, do not break code
+   to get a red. Record it and commit the test alone:
+   ```
+   node "<build.js>" covered --criterion <ID> --by <the criterion whose slice did it> --repo <repository> -- <same command>
+   ```
+   When the behaviour was there before this change began, stop and report: no slice made it.
 3. Write the least code that makes it pass, following what the recipe says about order and
    about the rules of this project. Then:
    ```

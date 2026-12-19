@@ -15,6 +15,7 @@ that fills up and starts guessing.
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" --status --repo <product repository>
 ```
 
+It answers 0 only for a build closed on the code as it stands; an open build is 1, not an error.
 Copy the steps to your task list. Build in a session other than the one that defined the change.
 
 ## 1. Find the recipe
@@ -32,8 +33,9 @@ On a branch of its own, named as the recipe says:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" start --spec <spec file> --repo <product repository>
 ```
 
-It refuses a spec that is a draft or whose criteria were edited after the approval: that goes
-back to the owner through `define`. It lists the criteria and how each is proven.
+It refuses a spec that is a draft, whose criteria were edited after the approval, or that has
+no `Spec:` line at all: that goes back to the owner through `define`. It lists the criteria and
+how each is proven.
 
 ## 3. Cut the slices
 
@@ -58,7 +60,12 @@ design. What the earlier slices decided is in their commits.
 When it comes back, read its report and `git show --stat HEAD`, and run `--status`:
 
 - **It committed**: copy the choices it made alone into the decisions table of the spec, as
-  `agent` (that table is not frozen), and go to the next slice.
+  `agent` (that table is not frozen; if the spec has none, add it at the end as the spec
+  template of `define` shows it), and go to the next slice.
+- **It recorded `covered`**: the test of its criterion passed at once because an earlier slice
+  of this build already made it true. Check that the criterion it named is the one that did
+  it, and go on. If the behaviour was there before the build, no slice made it: that is a
+  criterion that asks for nothing, and it is the owner's.
 - **It stopped on the spec** (ambiguous, contradictory, impossible as written): that is the
   owner's. Tell them which criterion, what was found and what you propose; the change goes
   through `define` and a new approval. Go on with the slices it does not touch.
@@ -82,8 +89,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" close --repo <product repository>
 ```
 
 The check is long: run it in the background. `close` asks for a red and a green run of every
-criterion the spec says a test proves, everything committed, and the full check green. What it
-names as missing goes back to a builder; you do not record a red or a green for work you did
+criterion the spec says a test proves (or `covered`), everything committed, and the full check
+green. What it names as missing goes back to a builder; you do not record a red or a green for work you did
 not see.
 
 Then the `review` skill and the `verify` skill, in that order, without waiting for the owner:

@@ -30,6 +30,11 @@ what to conclude: open that test and say whether it asserts what the criterion s
 values of the spec. A test that went red for another reason, or that recomputes its expected
 value the way the code does, proves nothing: the criterion is `partial`, and say why.
 
+A criterion the record calls `covered by <ID>` has a test nobody saw fail: it passed at once on
+the code of another slice. Check two things for it: that the test would fail if that code did
+not do what this criterion says (change a value in your head and follow it), and that it is not
+the test of the other criterion under a new name. If either fails, the criterion is `partial`.
+
 ## What counts
 
 - **The criterion is the measure, not the code.** Read what it says a user gets, then look for

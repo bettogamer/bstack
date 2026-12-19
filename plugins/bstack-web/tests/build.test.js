@@ -162,21 +162,55 @@ test('opening again keeps what was seen for the criteria that did not change', (
   assert.strictEqual(run.slices.C3, undefined);
 });
 
-test('a spec with no test level asks for no test, and the review is shown what the build recorded', () => {
-  const root = setup().root;
+test('a list of criteria nobody approved opens no build, and the review is shown what the build recorded', () => {
+  const { root, spec } = setup();
   const list = path.join(tmp('bstack-web-build-list-'), 'criteria.md');
   fs.writeFileSync(list, '# Old change\n\n<!-- bstack:criteria -->\n- C1: the button downloads a file\n');
-  const r = go(root, 'start', '--spec', list);
-  assert.strictEqual(r.code, 0, r.lines.join('\n'));
-  assert.match(r.lines.join('\n'), /no `Spec:` line[\s\S]*no criterion of this spec names a test level/);
+  assert.match(last(go(root, 'start', '--spec', list)), /NOT OPENED.*no `Spec:` line.*define/);
+  assert.strictEqual(builds.read(root), null);
   assert.strictEqual(builds.needsTest({ proof: 'walk' }), false);
   assert.strictEqual(builds.needsTest({}), false);
   assert.strictEqual(builds.needsTest({ proof: 'walk + integration' }), true);
 
+  go(root, 'start', '--spec', spec);
   pass(root);
-  const opened = reviews.review(reviews.parseArgs(['start', '--base', 'main', '--criteria', list, '--repo', root]));
+  const opened = reviews.review(reviews.parseArgs(['start', '--base', 'main', '--criteria', spec, '--repo', root]));
   assert.strictEqual(opened.code, 0, opened.lines.join('\n'));
-  assert.match(opened.lines.join('\n'), /What the build recorded.*NOT closed[\s\S]*C1 {2}\[no proof named\] {2}walk/);
+  assert.match(opened.lines.join('\n'), /What the build recorded.*NOT closed[\s\S]*C1 {2}\[walk\] {2}walk/);
+});
+
+test('a criterion an earlier slice already made true is recorded as covered, and the build can close', () => {
+  const { root, spec } = setup();
+  go(root, 'start', '--spec', spec);
+  const ok = ['--', 'node', '-e', 'process.exit(0)'];
+
+  assert.match(last(go(root, 'covered', '--criterion', 'C3', ...ok)), /COVERED NOT RECORDED.*--by <ID>.*C1, C2/);
+  assert.match(last(go(root, 'covered', '--criterion', 'C3', '--by', 'C3', ...ok)), /COVERED NOT RECORDED.*--by <ID>/);
+  assert.match(last(go(root, 'covered', '--criterion', 'C3', '--by', 'C2', ...ok)), /COVERED NOT RECORDED.*C2 has no red and green of its own/);
+
+  const passes = go(root, 'red', '--criterion', 'C3', ...ok);
+  assert.match(last(passes), /RED NOT RECORDED.*covered --criterion C3 --by/);
+
+  go(root, 'red', '--criterion', 'C2', '--', 'node app.js');
+  pass(root);
+  go(root, 'green', '--criterion', 'C2');
+  assert.match(last(go(root, 'covered', '--criterion', 'C3', '--by', 'C2')), /COVERED NOT RECORDED.*give the command/);
+  const fails = go(root, 'covered', '--criterion', 'C3', '--by', 'C2', '--', 'node', '-e', 'process.exit(1)');
+  assert.match(last(fails), /COVERED NOT RECORDED.*That is a red/);
+  assert.strictEqual(builds.read(root).slices.C3, undefined);
+
+  let r = go(root, 'covered', '--criterion', 'C3', '--by', 'C2', '--', 'node app.js');
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.match(r.lines[0], /COVERED recorded for C3/);
+  assert.match(go(root, '--status').lines.join('\n'), /C3 {2}\[walk \+ integration\] {2}covered by C2, never seen failing {2}`node app\.js`/);
+  // A criterion that is only covered cannot stand for another one.
+  assert.match(last(go(root, 'covered', '--criterion', 'C1', '--by', 'C3', ...ok)), /C3 has no red and green of its own/);
+
+  sh(root, ['commit', '-q', '-am', 'feat: export']);
+  greenCheck(root);
+  r = go(root, 'close');
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.match(r.lines.join('\n'), /CLOSED - 1 criteria with a test seen red and then green.*Covered by another slice, test never seen failing: C3\./);
 });
 
 test('the script runs from the command line', () => {

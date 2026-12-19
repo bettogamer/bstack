@@ -3,6 +3,8 @@
 // bstack-web · keeps the record of building a change from its approved spec, one criterion at a
 // time. For every criterion the spec says a test proves, the record holds two runs of that
 // test: one that failed before the code existed (red) and one that passed after it (green).
+// A criterion whose test passes at once because an earlier slice already made it true has no
+// honest red: `covered` records that, names the slice that did it, and leaves it for the review.
 // "Write the test first" as a sentence in a skill was followed in 4 of 22 slices of the pilot
 // project; a run this script made and saw fail is harder to forget. It does not build and it
 // does not judge the test: it runs the command, reads the exit code and writes down what it saw.
@@ -10,11 +12,13 @@
 //   node build.js start --spec <file.md> [--repo <dir>]
 //   node build.js red   --criterion <ID> [--repo <dir>] -- <command that runs the test>
 //   node build.js green --criterion <ID> [--repo <dir>] [-- <command>]
+//   node build.js covered --criterion <ID> --by <ID> [--repo <dir>] -- <command>
 //   node build.js close [--repo <dir>]
 //   node build.js --status [--repo <dir>]
 //
 // A criterion proven only by a walk needs no test here: the verifier proves it in the running
-// application. Exit code: 0 when the command did what it was asked, 1 otherwise.
+// application. Exit code: 0 when the command did what it was asked, 1 otherwise. `--status`
+// answers 0 only for a build that is closed on the code as it stands, so a build still open is 1.
 
 const fs = require('fs');
 const path = require('path');
@@ -48,13 +52,14 @@ const needsTest = (c) => levels(c).length > 0;
 const mark = (c) => crypto.createHash('sha256').update(specs.fingerprint([c])).digest('hex').slice(0, 12);
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), spec: null, criterion: null, status: false, run: null, now: null };
+  const o = { command: null, repo: process.cwd(), spec: null, criterion: null, by: null, status: false, run: null, now: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { o.run = argv.slice(i + 1); break; }
     if (a === '--repo') o.repo = argv[++i];
     else if (a === '--spec') o.spec = argv[++i];
     else if (a === '--criterion') o.criterion = argv[++i];
+    else if (a === '--by') o.by = argv[++i];
     else if (a === '--status') o.status = true;
     else if (!a.startsWith('--') && o.command === null) o.command = a;
   }
@@ -83,6 +88,10 @@ function start(root, o) {
   if (criteria.error) return refused('NOT OPENED', 'the spec ' + specFile + ' cannot be used: ' + criteria.error);
   const refusal = specs.refusal(text);
   if (refusal) return refused('NOT OPENED', 'nothing is built from ' + specFile + ': ' + refusal);
+  const kind = specs.state(text);
+  if (kind.kind !== 'approved') {
+    return refused('NOT OPENED', 'nothing is built from ' + specFile + ': ' + kind.why + '. A build starts from a spec the owner approved: that goes through `define`.');
+  }
   const branch = branchOf(root);
   if (branch === null || DEFAULT_BRANCHES.includes(branch)) {
     return refused('NOT OPENED', 'this is "' + String(branch) + '". A change is built on a branch of its own: create it, then run `start` again.');
@@ -98,20 +107,19 @@ function start(root, o) {
     }
   }
   const now = o.now || new Date();
-  const kind = specs.state(text);
   write(root, { state: 'open', branch, specFile, spec: kind.kind, startedAt: before && Object.keys(kept).length ? before.startedAt : now.toISOString(),
     criteria: criteria.map((c) => ({ id: c.id, text: c.text, proof: c.proof || '', mark: mark(c) })), slices: kept });
 
   const lines = ['Build opened on "' + branch + '" from ' + specFile + ' (' + criteria.length + ' criteria).'];
   lines.push.apply(lines, ledger(read(root)));
   lines.push('For each criterion a test proves: `red --criterion <ID> -- <command that runs only its test>` before the code, `green --criterion <ID>` after it.');
-  if (kind.kind === 'none') lines.push('Note: ' + kind.why + '.');
   if (!criteria.some(needsTest)) lines.push('Note: no criterion of this spec names a test level, so nothing here asks for a test. The walk is the only proof.');
   return { code: 0, lines };
 }
 
 function stateOf(run, c) {
   const s = run.slices[c.id];
+  if (s && s.covered) return 'covered by ' + s.covered.by + ', never seen failing';
   if (!needsTest(c)) return s && s.green ? 'green (not asked for)' : 'walk';
   if (!s || !s.red) return 'no test seen failing';
   if (!s.green) return 'red, not yet green';
@@ -121,8 +129,8 @@ function stateOf(run, c) {
 function ledger(run) {
   return run.criteria.map((c) => {
     const s = run.slices[c.id];
-    const how = s && s.red ? '  `' + (s.green ? s.green.command : s.red.command) + '`' : '';
-    const other = s && s.green && s.green.command !== s.red.command ? '  (red ran another command: `' + s.red.command + '`)' : '';
+    const how = s && s.covered ? '  `' + s.covered.command + '`' : s && s.red ? '  `' + (s.green ? s.green.command : s.red.command) + '`' : '';
+    const other = s && s.red && s.green && s.green.command !== s.red.command ? '  (red ran another command: `' + s.red.command + '`)' : '';
     return '  ' + c.id + '  [' + (c.proof || 'no proof named') + ']  ' + stateOf(run, c) + how + other;
   });
 }
@@ -157,7 +165,8 @@ function red(root, o, run_) {
   const shown = tail(r.output).map((l) => '  | ' + l);
   if (r.status === 0) {
     return { code: 1, lines: shown.concat(['Build: RED NOT RECORDED - `' + command + '` passes before the code of ' + c.id + ' exists. Either it does not test this criterion ' +
-      '(it ran no test, or asserts nothing the criterion says), or the behaviour was already there. A test that cannot fail proves nothing: make it say what ' + c.id + ' says, with the values of the spec.']) };
+      '(it ran no test, or asserts nothing the criterion says), or the behaviour was already there. A test that cannot fail proves nothing: make it say what ' + c.id + ' says, with the values of the spec. ' +
+      'If it does, and an earlier slice of this build already made it true: `covered --criterion ' + c.id + ' --by <that criterion> -- <command>`.']) };
   }
   const now = o.now || new Date();
   run.slices[c.id] = { mark: c.mark, red: { command, at: now.toISOString(), exit: r.status, tree: checks.workingTree(root), tail: tail(r.output) } };
@@ -183,9 +192,39 @@ function green(root, o, run_) {
   const now = o.now || new Date();
   s.green = { command, at: now.toISOString(), tree: checks.workingTree(root) };
   write(root, run);
-  const left = run.criteria.filter((x) => needsTest(x) && !(run.slices[x.id] && run.slices[x.id].green)).map((x) => x.id);
+  const left = run.criteria.filter((x) => needsTest(x) && !done(run.slices[x.id])).map((x) => x.id);
   return { code: 0, lines: ['Build: GREEN recorded for ' + c.id + '.' + (command !== s.red.command ? ' It ran another command than red did; the record says so.' : ''),
     'Commit the slice. ' + (left.length ? 'Still without red and green: ' + left.join(', ') + '.' : 'Every criterion a test proves has its red and its green.')] };
+}
+
+// A criterion a later one may lean on: its own test was seen red and then green.
+const proven = (s) => Boolean(s && s.red && s.green);
+const done = (s) => proven(s) || Boolean(s && s.covered);
+
+function covered(root, o, run_) {
+  const got = open(root, o, 'COVERED NOT RECORDED');
+  if (got.error) return got.error;
+  const { run, c } = got;
+  const by = run.criteria.find((x) => x.id === o.by);
+  if (!by || by.id === c.id) {
+    return refused('COVERED NOT RECORDED', 'name with --by <ID> the other criterion whose slice already made ' + c.id + ' true. They are: ' + run.criteria.filter((x) => x.id !== c.id).map((x) => x.id).join(', ') + '.');
+  }
+  if (!proven(run.slices[by.id])) {
+    return refused('COVERED NOT RECORDED', by.id + ' has no red and green of its own in this build, so it cannot stand for ' + c.id + '. Code that was there before this change is not a slice: if ' + c.id + ' was true before the build, the spec asks for nothing new and that goes back to the owner.');
+  }
+  if (!o.run || o.run.length === 0) return refused('COVERED NOT RECORDED', 'give the command that runs the test of ' + c.id + ' after `--`. It still gets a test of its own: the one `red` refused.');
+  const command = commandLine(o.run);
+  const r = run_(command, root);
+  if (r.status !== 0) {
+    return { code: 1, lines: tail(r.output).map((l) => '  | ' + l).concat(['Build: COVERED NOT RECORDED - `' + command + '` fails (exit ' + r.status + '), so ' + by.id + ' did not make ' + c.id + ' true. ' +
+      'That is a red: record it with `red --criterion ' + c.id + '` and build the slice.']) };
+  }
+  const now = o.now || new Date();
+  run.slices[c.id] = { mark: c.mark, covered: { by: by.id, command, at: now.toISOString(), tree: checks.workingTree(root) } };
+  run.state = 'open';
+  write(root, run);
+  return { code: 0, lines: ['Build: COVERED recorded for ' + c.id + ' - its test passes on the code of ' + by.id + ' and was never seen failing.',
+    'Commit the test. The review is told, and reads this test harder: nothing here shows it can fail.'] };
 }
 
 function close(root, o) {
@@ -196,6 +235,7 @@ function close(root, o) {
   for (const c of run.criteria) {
     if (!needsTest(c)) continue;
     const s = run.slices[c.id];
+    if (s && s.covered) continue;
     if (!s || !s.red) bad.push(c.id + ' [' + c.proof + ']: no test was seen failing');
     else if (!s.green) bad.push(c.id + ' [' + c.proof + ']: red, and never green');
   }
@@ -211,7 +251,9 @@ function close(root, o) {
   run.tree = head;
   write(root, run);
   const walked = run.criteria.filter((c) => specs.isWalked({ proof: c.proof || undefined })).map((c) => c.id);
-  lines.push('Build: CLOSED - ' + run.criteria.filter(needsTest).length + ' criteria with a test seen red and then green; the full check is green.' +
+  const leaning = run.criteria.filter((c) => run.slices[c.id] && run.slices[c.id].covered).map((c) => c.id);
+  lines.push('Build: CLOSED - ' + run.criteria.filter((c) => needsTest(c) && proven(run.slices[c.id])).length + ' criteria with a test seen red and then green; the full check is green.' +
+    (leaning.length ? ' Covered by another slice, test never seen failing: ' + leaning.join(', ') + '.' : '') +
     (walked.length ? ' For the walk: ' + walked.join(', ') + '.' : ''));
   lines.push('Next: the review, then the walk. Nobody has read this code or used the application yet.');
   return { code: 0, lines };
@@ -237,8 +279,9 @@ function build(o, run_) {
   if (o.command === 'start') return start(root, o);
   if (o.command === 'red') return red(root, o, run_);
   if (o.command === 'green') return green(root, o, run_);
+  if (o.command === 'covered') return covered(root, o, run_);
   if (o.command === 'close') return close(root, o);
-  return { code: 1, lines: ['Build: unknown command "' + o.command + '". Use start, red, green, close or --status.'] };
+  return { code: 1, lines: ['Build: unknown command "' + o.command + '". Use start, red, green, covered, close or --status.'] };
 }
 
 if (require.main === module) {
