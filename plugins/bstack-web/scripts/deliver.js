@@ -50,10 +50,6 @@ function spawnGh(args, root) {
 const file = (root) => { const d = checks.stampFile(root); return d === null ? null : path.join(path.dirname(d), 'deliver.json'); };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return null; } };
 const read = (root) => readJson(file(root));
-// The specs whose change landed from this repository, oldest first: `next.js` reads it so that a
-// spec already delivered is not offered to be built again.
-const landedFile = (root) => { const f = file(root); return f === null ? null : path.join(path.dirname(f), 'landed.json'); };
-const landedSpecs = (root) => { const l = readJson(landedFile(root)); return Array.isArray(l) ? l : []; };
 function write(root, value) {
   fs.mkdirSync(path.dirname(file(root)), { recursive: true });
   fs.writeFileSync(file(root), JSON.stringify(value, null, 2) + '\n');
@@ -343,10 +339,10 @@ function landed(root, o, gh) {
   d.mergeCommit = commit;
   d.landedAt = now.toISOString();
   write(root, d);
-  if (d.specFile && !landedSpecs(root).some((l) => l.specFile === d.specFile)) {
-    fs.writeFileSync(landedFile(root), JSON.stringify(landedSpecs(root).concat([{ specFile: d.specFile, url: d.url, at: d.landedAt }]), null, 2) + '\n');
-  }
+  const marked = d.specFile ? specs.markLanded(d.specFile, d.landedAt.slice(0, 10), d.url) : false;
   const lines = ['Deliver: LANDED - ' + d.url + ' is in "' + baseRef + '" as ' + commit.slice(0, 8) + '.'];
+  if (marked) lines.push('Spec: ' + d.specFile + ' now carries a `Landed:` line. Commit it where the spec lives: that line is how every other copy of the project knows this change is in.');
+  if (marked === null) lines.push('Spec: ' + d.specFile + ' could not be marked as landed (it cannot be read, or has no `Spec:` line). Until it carries a `Landed:` line, `next.js` offers it again.');
   if (o.mirror) {
     const ok = git(root, ['fetch', '--quiet', o.mirror, d.base]).status === 0;
     const n = ok ? Number(gitOut(root, ['rev-list', '--count', o.mirror + '/' + d.base + '..' + baseRef]) || 0) : null;
@@ -378,4 +374,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { deliver, parseArgs, slug, ownPart, page, read, file, landedSpecs, NEVER };
+module.exports = { deliver, parseArgs, slug, ownPart, page, read, file, NEVER };

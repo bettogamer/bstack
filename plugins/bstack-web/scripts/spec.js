@@ -40,6 +40,10 @@ const TABLE_ROW = new RegExp('^\\s*\\|\\s*[*_`]*' + ID + '[*_`]*\\s*\\|(.*)\\|\\
 const SPEC_LINE = /^[ \t]*\**Spec:\**[ \t]*(.*)$/m;
 // The phase of a milestone plan this change builds, when it is one: a line `Phase: P3`.
 const PHASE_LINE = /^[ \t]*\**Phase:\**[ \t]*(.*)$/m;
+// What `deliver.js landed` writes under the `Spec:` line when the change is in the base branch:
+// `Landed: 2026-12-19 · <the pull request>`. The spec travels with its repository, so every
+// copy of the project knows the change is in; a record inside one git directory did not.
+const LANDED_LINE = /^[ \t]*\**Landed:\**[ \t]*(.*)$/m;
 const APPROVED = /^approved\s+(\S+(?:\s+\d\d:\d\d)?)\s*·\s*criteria\s+([0-9a-f]{12})\b/i;
 // A path to a source file: `apps/web/src/x.tsx`, `0024_price_source.sql`.
 const FILE_NAME = /(?:[\w.@-]+\/)+[\w.@-]+\.[a-z]{1,5}\b|\b[\w-]+\.(?:tsx?|jsx|mjs|cjs|sql|py|kt|scss|vue|svelte|ya?ml)\b/;
@@ -120,6 +124,39 @@ function state(text) {
   if (criteria.error) return { kind: 'changed', why: 'the spec was approved on ' + m[1] + ', and its criteria can no longer be read: ' + criteria.error };
   if (fingerprint(criteria) !== m[2].toLowerCase()) return { kind: 'changed', why: 'the criteria were edited after the owner approved them on ' + m[1] };
   return { kind: 'approved', why: 'approved by the owner on ' + m[1], at: m[1] };
+}
+
+// What the spec says about its landing: { at, url }, or null when it does not say it landed.
+function landedOf(text) {
+  const m = String(text || '').match(LANDED_LINE);
+  if (!m) return null;
+  const parts = m[1].split('·').map((s) => bare(s));
+  return parts[0] ? { at: parts[0], url: parts[1] || '' } : null;
+}
+
+// Writes the `Landed:` line under the `Spec:` line of a file. true when it wrote it, false when
+// the file already said so, null when the file cannot be read or has no `Spec:` line.
+function markLanded(file, at, url) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (_) { return null; }
+  if (landedOf(text)) return false;
+  if (!SPEC_LINE.test(text)) return null;
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  fs.writeFileSync(file, text.replace(SPEC_LINE, (line) => line.replace(/\r$/, '') + eol + 'Landed: ' + at + ' · ' + url + (line.endsWith('\r') ? '\r' : '')));
+  return true;
+}
+
+// The specs of a folder that say they landed: [{ file, at, url }].
+function landedIn(dir) {
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort(); } catch (_) { return []; }
+  const out = [];
+  for (const n of names) {
+    let l = null;
+    try { l = landedOf(fs.readFileSync(path.join(dir, n), 'utf8')); } catch (_) { l = null; }
+    if (l) out.push(Object.assign({ file: path.join(dir, n) }, l));
+  }
+  return out;
 }
 
 // Why the criteria of this text cannot be used by a later step, or null when they can.
@@ -232,4 +269,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { MARK, WALK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, phaseOf, refusal, problems };
+module.exports = { MARK, WALK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, phaseOf, landedOf, markLanded, landedIn, refusal, problems };

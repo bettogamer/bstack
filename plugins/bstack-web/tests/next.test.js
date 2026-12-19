@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
+const specs = require('../scripts/spec.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
 const walks = require('../scripts/verify.js');
@@ -216,10 +217,67 @@ test('a change that landed is over, and its spec is not offered again', () => {
   const t = setup();
   built(t);
   delivered(t, { state: 'landed' });
-  writeJson(path.join(path.dirname(delivers.file(t.product)), 'landed.json'), [{ specFile: t.spec, url: 'u', at: 'now' }]);
+  assert.strictEqual(specs.markLanded(t.spec, '2026-12-19', 'https://github.com/acme/shop/pull/7'), true);
   const r = at(t.home);
   assert.strictEqual(r.flight, false);
   assert.match(nextLine(r), /NONE - no change is under way/);
+});
+
+// The copy of the project on another machine has the spec and none of the records.
+test('a copy with no records knows what landed from the spec, and the approval still stands', () => {
+  const t = setup();
+  approve(t.spec);
+  assert.match(nextLine(at(t.home)), /^Next: build/);
+  assert.strictEqual(specs.markLanded(t.spec, '2026-12-19', 'https://github.com/acme/shop/pull/7'), true);
+  const text = fs.readFileSync(t.spec, 'utf8');
+  assert.match(text, /^Spec: approved .*\nLanded: 2026-12-19 · https:\/\/github\.com\/acme\/shop\/pull\/7\n/m);
+  assert.strictEqual(specs.state(text).kind, 'approved');
+  assert.deepStrictEqual(specs.landedOf(text), { at: '2026-12-19', url: 'https://github.com/acme/shop/pull/7' });
+  assert.strictEqual(specs.markLanded(t.spec, '2026-12-20', 'other'), false);
+  assert.strictEqual(fs.readFileSync(t.spec, 'utf8'), text);
+  const r = at(t.home);
+  assert.strictEqual(r.flight, false);
+  assert.match(nextLine(r), /NONE - no change is under way/);
+  // A file with Windows line ends keeps them, and one with no `Spec:` line is not touched.
+  const crlf = path.join(path.dirname(t.spec), '02-crlf.md');
+  fs.writeFileSync(crlf, TEXT.replace(/\n/g, '\r\n'));
+  assert.strictEqual(specs.markLanded(crlf, '2026-12-19', 'u'), true);
+  assert.match(fs.readFileSync(crlf, 'utf8'), /Spec: draft\r\nLanded: 2026-12-19 · u\r\n/);
+  assert.ok(!/[^\r]\n/.test(fs.readFileSync(crlf, 'utf8')));
+  const bare = path.join(path.dirname(t.spec), '03-bare.md');
+  fs.writeFileSync(bare, '# No spec line\n');
+  assert.strictEqual(specs.markLanded(bare, '2026-12-19', 'u'), null);
+  assert.strictEqual(specs.markLanded(path.join(path.dirname(t.spec), 'none.md'), '2026-12-19', 'u'), null);
+});
+
+test('a branch with work of its own and no record is said, and no build is opened on it', () => {
+  const t = setup();
+  approve(t.spec);
+  sh(t.product, ['checkout', '-q', '-b', 'feat']);
+  fs.writeFileSync(path.join(t.product, 'app.js'), 'process.exit(0);\n');
+  sh(t.product, ['commit', '-q', '-am', 'feat: export']);
+  let r = at(t.home);
+  assert.strictEqual(r.flight, true);
+  assert.match(nextLine(r), /^Next: nothing until the owner says what this branch is - "feat" carries 1 commit\(s\) that are in no main branch.*built in another copy, it is finished there/);
+  assert.ok(!r.lines.some((l) => l.startsWith('Next: build')));
+  // A draft is still defined, with the note; with no spec waiting the session start stays silent.
+  fs.writeFileSync(t.spec, TEXT);
+  r = at(t.home);
+  assert.match(nextLine(r), /^Next: define/);
+  assert.match(r.lines[r.lines.length - 1], /^Note: "feat" carries 1 commit/);
+  fs.rmSync(t.spec);
+  r = at(t.home);
+  assert.strictEqual(r.flight, false);
+  assert.match(r.lines[r.lines.length - 1], /^Note: "feat" carries 1 commit/);
+  assert.strictEqual(hook.notice(t.home), null);
+  // A build opened here explains the branch, and on main there is nothing to explain.
+  fs.writeFileSync(t.spec, TEXT);
+  approve(t.spec);
+  assert.strictEqual(build(t.product, 'start', '--spec', t.spec).code, 0);
+  assert.ok(!at(t.home).lines.some((l) => /carries 1 commit/.test(l)));
+  sh(t.product, ['checkout', '-q', 'main']);
+  sh(t.product, ['branch', '-q', '-D', 'feat']);
+  assert.match(nextLine(at(t.home)), /^Next: build/);
 });
 
 test('`landed` writes down the spec of the change it closes', () => {
@@ -235,7 +293,9 @@ test('`landed` writes down the spec of the change it closes', () => {
   const gh = (args) => (args[0] === 'pr' && args[1] === 'view' ? { status: 0, out: JSON.stringify({ number: 7, state: 'MERGED', url: 'u', headRefOid: sha, mergeCommit: { oid: sha } }), err: '' } : { status: 1, out: '', err: 'unexpected' });
   const r = delivers.deliver(delivers.parseArgs(['--repo', t.product, 'landed']), gh);
   assert.strictEqual(r.code, 0, r.lines.join('\n'));
-  assert.deepStrictEqual(delivers.landedSpecs(t.product).map((l) => l.specFile), [t.spec]);
+  assert.match(r.lines.join('\n'), /now carries a `Landed:` line\. Commit it where the spec lives/);
+  assert.match(fs.readFileSync(t.spec, 'utf8'), /^Landed: \d{4}-\d\d-\d\d · https:\/\/github\.com\/acme\/shop\/pull\/7$/m);
+  fs.rmSync(path.dirname(delivers.file(t.product)), { recursive: true });
   assert.strictEqual(at(t.home).flight, false);
 });
 
@@ -360,8 +420,7 @@ test('a phase that landed and still reads planned is recorded before anything el
   const t = setup();
   withPhase(t, 'P1');
   planned(t, true, ['planned', 'planned', 'planned']);
-  writeJson(path.join(path.dirname(delivers.file(t.product)), 'landed.json'), [{ specFile: t.spec, url: 'https://github.com/acme/shop/pull/7', at: '2026-12-19T12:00:00.000Z' }]);
-  assert.deepStrictEqual(delivers.landedSpecs(t.product).map((l) => l.specFile), [t.spec]);
+  assert.strictEqual(specs.markLanded(t.spec, '2026-12-19', 'https://github.com/acme/shop/pull/7'), true);
   const r = at(t.home);
   assert.strictEqual(r.flight, true);
   assert.match(nextLine(r), /^Next: phase - P1 "Export the sales of a day" landed and the plan still reads planned.*phase\.js set P1 built/);

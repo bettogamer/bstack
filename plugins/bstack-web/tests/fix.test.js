@@ -78,13 +78,16 @@ test('a fix opens from the owner\'s words and up to three criteria written befor
   assert.strictEqual(builds.fixOn(root).asked, ASKED);
   // A change that landed days ago is named when the fix opens; an old one is not.
   assert.ok(!r.lines.some((l) => l.startsWith('Landed in the last')));
-  const landed = path.join(path.dirname(builds.read(root).specFile), 'landed.json');
-  const day = (n) => new Date(Date.now() - n * 864e5).toISOString();
-  fs.writeFileSync(landed, JSON.stringify([{ specFile: 'a.md', url: 'https://github.com/acme/shop/pull/7', at: day(2) }, { specFile: 'b.md', url: 'https://github.com/acme/shop/pull/3', at: day(30) }]));
-  const again = open(root).lines.find((l) => l.startsWith('Landed in the last 7 days'));
+  const project = tmp('bstack-web-fix-landed-');
+  writeJson(path.join(project, '.claude', 'bstack-web.json'), { specs: 'specs' });
+  const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  fs.mkdirSync(path.join(project, 'specs'));
+  fs.writeFileSync(path.join(project, 'specs', 'a.md'), '# A\n\nSpec: draft\nLanded: ' + day(2) + ' · https://github.com/acme/shop/pull/7\n');
+  fs.writeFileSync(path.join(project, 'specs', 'b.md'), '# B\n\nSpec: draft\nLanded: ' + day(30) + ' · https://github.com/acme/shop/pull/3\n');
+  fs.writeFileSync(path.join(project, 'specs', 'c.md'), '# C\n\nSpec: draft\n');
+  const again = open(root, '--project', project).lines.find((l) => l.startsWith('Landed in the last 7 days'));
   assert.match(again, /pull\/7 \(\d{4}-\d\d-\d\d\)\. If what is broken came with one of them.*revert first/);
   assert.ok(!/pull\/3/.test(again));
-  fs.rmSync(landed);
   // The criteria file is one the review and the walk can read, and nobody approved it.
   assert.match(fs.readFileSync(builds.read(root).specFile, 'utf8'), /Asked: the 90 MB sheet[\s\S]*<!-- bstack:criteria -->[\s\S]*\| F1 \|/);
 });

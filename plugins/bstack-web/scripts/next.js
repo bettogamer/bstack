@@ -70,17 +70,31 @@ function specOf(file) {
   try { return specs.state(fs.readFileSync(file, 'utf8')); } catch (_) { return { kind: 'unreadable', why: 'the file can no longer be read' }; }
 }
 
+// A spec says itself that its change landed (`deliver.js landed` writes the line), so any copy
+// of the project knows it.
+function landedSpec(file) {
+  try { return specs.landedOf(fs.readFileSync(file, 'utf8')) !== null; } catch (_) { return false; }
+}
+
+// Commits of this branch that are in no main branch of the product. 0 on a main branch, and
+// when the repository has none to compare with.
+function ownCommits(product, branch) {
+  if (!branch || delivers.NEVER.includes(branch)) return 0;
+  const refs = (git(product, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']) || '').split('\n').filter((r) => r && delivers.NEVER.includes(r.split('/').pop()));
+  if (!refs.length) return 0;
+  return Number(git(product, ['rev-list', '--count', 'HEAD', '--not'].concat(refs))) || 0;
+}
+
 // Specs of the project nobody built: drafts, approved ones without a build, and approved ones
 // edited since. The ones whose change landed, and the one being built, are left out.
 function waiting(place, product, building) {
   if (!place.specsDir) return [];
   let names = [];
   try { names = fs.readdirSync(place.specsDir).filter((f) => f.endsWith('.md')); } catch (_) { return []; }
-  const landed = delivers.landedSpecs(product).map((l) => l.specFile);
   const found = [];
   for (const name of names) {
     const file = path.join(place.specsDir, name);
-    if (file === building || landed.includes(file)) continue;
+    if (file === building || landedSpec(file)) continue;
     const s = specOf(file);
     if (s.kind === 'none' || s.kind === 'unreadable') continue;
     let at = 0;
@@ -106,7 +120,7 @@ function planOf(place, product) {
     try { id = specs.phaseOf(fs.readFileSync(file, 'utf8')); } catch (_) { id = null; }
     if (id && !specOfPhase[id]) specOfPhase[id] = file;
   }
-  const landed = delivers.landedSpecs(product).map((l) => l.specFile);
+  const landed = names.map((n) => path.join(place.specsDir, n)).filter(landedSpec);
   return { name, signed: plan.signed, phases: plan.phases, specOfPhase, landed };
 }
 
@@ -290,22 +304,34 @@ function next(o) {
     return out(['Change: "' + run.branch + '" in ' + product + (isFix ? ', a fix: "' + run.asked + '"' : ', spec ' + run.specFile), row(isFix ? 'fix' : 'build', (run.state === 'closed' ? 'CLOSED' : 'OPEN') + ' on "' + run.branch + '", and this is "' + branch + '"')],
       'Next: ' + (isFix ? 'fix' : 'build') + ' - switch to "' + run.branch + '" and run this again: the records are of that branch.', run.specFile);
   }
-  // Nothing being built. A phase that landed and that the plan does not know about comes first:
-  // until its state is written, the plan answers "what is left?" with a phase that is done.
+  // Nothing being built here, as far as this copy knows. The records of a change stay in the
+  // copy that built it: a branch with work of its own and no record is said, not guessed at.
+  const own = (run && run.branch === branch) || (d && d.branch === branch) ? 0 : ownCommits(product, branch);
+  const stray = own ? '"' + branch + '" carries ' + own + ' commit(s) that are in no main branch, and no record of this copy says what built them' : null;
+  const end = (r) => { if (stray) r.lines.push('Note: ' + stray + '. The records of a change stay in the copy that built it.'); return r; };
+  // A phase that landed and that the plan does not know about comes first: until its state is
+  // written, the plan answers "what is left?" with a phase that is done.
   const fromPlan = plan ? nextForPlan(plan) : null;
-  if (fromPlan && fromPlan.startsWith('Next: phase')) return { code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan]) };
+  if (fromPlan && fromPlan.startsWith('Next: phase')) return end({ code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan]) });
   // A spec may be waiting.
   const specsWaiting = waiting(place, product, null);
   if (specsWaiting.length) {
     const first = specsWaiting[0];
+    // An approved spec next to a branch nobody here built: opening a build would ask for
+    // failing tests of code that may already be written.
+    if (stray && first.kind === 'approved') {
+      return { code: 0, flight: true, lines: ['Change: none is recorded in ' + product + '.', row('spec', 'APPROVED - ' + first.file),
+        'Next: nothing until the owner says what this branch is - ' + stray + '. If it is the change of that spec, built in another copy, it is finished there; if it is something else, switch to the branch the build starts from.']
+        .concat(planLines, specsWaiting.slice(1, 1 + ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').')) };
+    }
     const nextLine = nextForSpec(first);
-    return { code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.', row('spec', first.kind.toUpperCase() + ' - ' + first.file), nextLine]
-      .concat(model(place, nextLine), planLines, specsWaiting.slice(1, 1 + ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').')) };
+    return end({ code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.', row('spec', first.kind.toUpperCase() + ' - ' + first.file), nextLine]
+      .concat(model(place, nextLine), planLines, specsWaiting.slice(1, 1 + ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').')) });
   }
   // No change and no spec: the plan says which phase comes next, or what it waits for.
-  if (fromPlan) return { code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan], model(place, fromPlan)) };
-  if (plan) return { code: 0, flight: false, lines: planLines.concat(['Next: NONE - no change is under way in ' + product + ' and the plan asks for nothing. New work starts at the table of the `next` skill.']) };
-  return { code: 0, flight: false, lines: ['Next: NONE - no change is under way in ' + product + (place.specsDir ? ' and no spec is waiting in ' + place.specsDir : '') + '. New work starts at the table of the `next` skill.'] };
+  if (fromPlan) return end({ code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan], model(place, fromPlan)) });
+  if (plan) return end({ code: 0, flight: false, lines: planLines.concat(['Next: NONE - no change is under way in ' + product + ' and the plan asks for nothing. New work starts at the table of the `next` skill.']) });
+  return end({ code: 0, flight: false, lines: ['Next: NONE - no change is under way in ' + product + (place.specsDir ? ' and no spec is waiting in ' + place.specsDir : '') + '. New work starts at the table of the `next` skill.'] });
 }
 
 if (require.main === module) {

@@ -156,11 +156,12 @@ function glob(g) {
   return new RegExp('^' + re + '$');
 }
 
-// The changes this checkout recorded as landed since a date (deliver.js writes the file).
-function landedSince(root, since) {
-  let list = [];
-  try { list = JSON.parse(fs.readFileSync(path.join(path.dirname(file(root)), 'landed.json'), 'utf8')); } catch (_) { list = []; }
-  return (Array.isArray(list) ? list : []).filter((l) => l && l.url && new Date(l.at) >= since);
+// The changes that landed since a date: the specs of the project that say so (`deliver.js
+// landed` writes the line). `dir` holds the project's configuration, which names the specs folder.
+function landedSince(dir, since) {
+  const c = readJson(path.join(dir, CONFIG));
+  if (!c || typeof c.specs !== 'string' || c.specs.trim() === '') return [];
+  return specs.landedIn(path.resolve(dir, c.specs)).filter((l) => l.url && new Date(l.at) >= since);
 }
 
 // What the project says a fix may be: { maxLines, never }. The numbers are the script's when
@@ -233,7 +234,7 @@ function fix(root, o) {
   lines.push.apply(lines, ledger(read(root)));
   lines.push('It stays a fix up to ' + limits.maxLines + ' lines of product code, tests apart' + (limits.never.length ? ', and away from: ' + limits.never.join(', ') + '.' : '. The project names no path a fix must never touch.'));
   lines.push('Criteria file, for the reader and the walk: ' + note);
-  const recent = landedSince(root, new Date(now.getTime() - RECENT_DAYS * 864e5));
+  const recent = landedSince(o.project ? path.resolve(o.project) : root, new Date(now.getTime() - RECENT_DAYS * 864e5));
   if (recent.length) lines.push('Landed in the last ' + RECENT_DAYS + ' days: ' + recent.map((l) => l.url + ' (' + String(l.at).slice(0, 10) + ')').join(', ') + '. If what is broken came with one of them and users are hitting it now, ask the owner whether to revert first.');
   lines.push(criteria.some(needsTest)
     ? 'Now the reproduction, before any fix: `red --criterion <ID> -- <command that runs only it>`. It has to fail the way the owner saw it fail.'

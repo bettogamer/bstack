@@ -95,6 +95,10 @@ goes through `build` first. If the owner merged it themselves, skip this step.
 node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" landed --repo <product repository>
 ```
 
+It writes a `Landed:` line into the spec. Commit that line where the spec lives, alone, now:
+it is the only thing that tells another copy of the project (another machine, a new clone)
+that this change is in. Never write the line by hand.
+
 Then what the recipe says comes after a merge: look at the deploy until the new code answers,
 tell the owner what is left on their side, clean the branch. Merged is not deployed until you
 saw it. After a one-way door, also look at what it changed where it is deployed, the way the

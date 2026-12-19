@@ -311,7 +311,8 @@ test('it merges only the commit it delivered, with green checks, and lands when 
   const done = go(t, fake, 'landed', '--mirror', 'client');
   assert.strictEqual(done.code, 0, done.lines.join('\n'));
   assert.match(done.lines[0], /LANDED - .*is in "fork\/main"/);
-  assert.match(done.lines[1], /Mirror: "client\/main" is up to date/);
+  assert.match(done.lines[1], /^Spec: .* now carries a `Landed:` line/);
+  assert.match(done.lines[2], /Mirror: "client\/main" is up to date/);
   assert.strictEqual(go(t, fake, '--status').code, 0);
   assert.match(last(go(t, fake, 'merge')), /MERGED - .*was already merged/);
 });

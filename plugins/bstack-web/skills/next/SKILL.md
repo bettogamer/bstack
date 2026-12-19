@@ -20,6 +20,14 @@ not redo the steps the lines above it show as done. When it says nothing is next
 owner asks, say where the change stands in two lines and stop. When what the script says and
 what the owner asks differ, tell them what the records say before doing either.
 
+## A branch nobody here built
+
+The records of a change stay in the copy of the repository that built it; only what landed
+travels, as a `Landed:` line in the spec. When the script says the branch carries commits that
+no record of this copy explains, it may be a change built on another machine. Do not open a
+build on it, and do not rebuild its records by running the steps again: tell the owner what
+the script says and ask what the branch is.
+
 ## New work
 
 `Next: NONE` means nothing is under way. Match what the owner brought:
