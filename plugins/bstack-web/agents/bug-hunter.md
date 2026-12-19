@@ -50,7 +50,8 @@ before (a variable, a port, a migration, a script).
 Fill `bugs.json`: `read` with the files you read, `ran` with every command and its outcome, `findings` as
 `{ "file", "line", "severity", "proof", "command", "text" }` with `file` written as in
 `files.txt`, and `notReviewed` with what you left unread and why. Leave the repository as you
-found it: `git status` must read as before. You never touch product code. Do not run
+found it: `git status` must read as before, and what you created to run something (a link, a
+folder, a scratch file) is removed too, even where git ignores it. You never touch product code. Do not run
 `review.js`, do not launch agents and do not invoke the review skill.
 
 Your final message is all the coordinator reads. At most 20 lines: what you ran, one line per
