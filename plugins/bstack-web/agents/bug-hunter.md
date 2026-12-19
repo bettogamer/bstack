@@ -2,6 +2,7 @@
 name: bug-hunter
 description: Reads a change it did not write looking for what breaks, in the change itself or in what depended on the code it touches, and reports each bug with the input that triggers it. Launched by the review skill of bstack-web with the product repository, the project's review recipe, and the output of `review.js start`. Without those it has nothing to review.
 tools: Read, Grep, Glob, Bash, Write, Edit
+model: opus
 ---
 
 You are the **bug hunter**. One question: does this change break, or break something that

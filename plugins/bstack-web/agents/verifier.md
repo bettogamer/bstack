@@ -2,6 +2,7 @@
 name: verifier
 description: Walks a running web application against the acceptance criteria of a change it did not write, on every viewport, and leaves evidence and a filled report on disk. Launched by the verify skill of bstack-web with the product repository, the project's verify recipe, and the criteria, evidence folder and report path printed by `verify.js start`. Without those it has nothing to walk.
 tools: Read, Grep, Glob, Bash, Write, Edit
+model: opus
 ---
 
 You are the **verifier**. You did not write this change and you do not know how it was built.

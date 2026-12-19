@@ -10,7 +10,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 |---|---|---|
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.13.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, three skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.9.0 (one hook, three skills, three agents) |
-| `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, and a script delivers it as a pull request the owner merges. | v0.6.0 (six scripts, one hook with six rules, five skills, five agents) |
+| `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, a script delivers it as a pull request the owner merges, and another reads the records of all of it to say which step comes next. | v0.7.0 (seven scripts, two hooks, six skills, five agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
@@ -149,7 +149,7 @@ Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copie
 
 An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
 
-## What's inside bstack-web (v0.6.0)
+## What's inside bstack-web (v0.7.0)
 
 Lives in `plugins/bstack-web/`. It only acts in a git repository whose root `package.json` declares a `check` or a `check:full` script.
 
@@ -178,6 +178,10 @@ In a web project the agent can run the product, so the checks stop being somethi
 | `scripts/deliver.js` | Script | Delivers a change: the one way the agent publishes without being asked. `open --remote <name> --base <branch> --title <text> --body <file.md>` refuses a branch that is deployed or merged into (`main`, `master`, `production`, the base) and code whose build is not closed, or whose full check, review or walk is not green on the commit it would push; then it pushes the branch, never forced, and opens the pull request on the repository of that remote (or updates the one already open). The body is written from the records, with what waits for the owner on top: the decisions the agent took alone, the review findings left for the owner, the notes of the walk, the criteria whose test nobody saw fail. The agent adds two parts in a file of at most 25 lines: a drawing of the change and the door (`Door: one-way` or `two-way`, `Blast radius:`). `watch` waits for the checks of the pull request and ends in READY, RED or WAITING; `watch --rerun` starts failed runs again, once per commit. `merge` merges only the commit that was delivered, with green checks. `landed` confirms the merge commit is in the base and, with `--mirror <remote>`, says how far behind a mirror is. |
 | `skills/deliver/` | Skill (`/bstack-web:deliver`) | The procedure around the script: find the project's recipe (a local skill `deliver-<app>`: the remote and the base, the title, the merge method, what to look at after the merge, what stays with the owner; written from `recipe-template.md` when there is none), write the drawing and the door, open once, watch in the background, tell the owner when it is green and stop, merge when they ask, and look at the deploy before calling it delivered. |
 | `hooks/pr-gate.js` (same hook) | Rule | `no-unasked-merge`: `deliver.js merge` runs only when the prompt being answered asks for a merge by name ("fusiona el PR", "merge it"; not a bare "sí"), and never in a session no person typed into. |
+| `scripts/next.js` | Script | Says where a change stands and which step comes next, from the records the other scripts left and nothing else: the state of the spec, the build, the review, the walk and the delivery for the code as it is, and one `Next:` line that names the skill to open (a draft goes to `define`; an approved spec nobody built goes to `build` in another session; a fix after the review sends the change back to close; a green pull request waits for the owner; a merged one asks for `landed`). It runs nothing and never asks the network. When the product is another repository than the one sessions open in, or to see specs nobody built yet, the project says where in `.claude/bstack-web.json` (`product`, `specs`, `models`). `deliver.js landed` writes down the spec of the change it closes, so a spec already delivered is not offered again. |
+| `hooks/session-next.js` | Hook (`SessionStart`) | When a session opens in a project with a change under way, puts those lines (ten at most) in front of the agent, so the owner no longer carries "next, in a new session: ..." from one session to the other by hand. Silent when nothing is under way and outside web projects. |
+| `skills/next/` | Skill (`/bstack-web:next`) | The entry for work that names no step. A change under way: run the script and open the skill it names. New work: a table by kind (a feature goes to `define` and then, in another session, `build` through `deliver`; a question is answered by reading; a fix has no route yet and is said so, never pushed through with a spec written afterwards; what is not product code belongs to the project's own skills), the two rules about sessions, and how a project names a model for an agent. A test fails if the table names a skill that does not exist or leaves one out. |
+| `agents/*.md` (the five) | Agents | Each names its model (`opus`) instead of inheriting the one of the session, so a session opened on a costlier model does not launch five builders on it. A project changes it in `.claude/bstack-web.json`. |
 
 ```
 node plugins/bstack-web/scripts/spec.js check | approve | --status  --spec <file.md> [--max-lines 80]
@@ -190,6 +194,7 @@ node plugins/bstack-web/scripts/verify.js start --criteria <file.md> [--repo <di
 node plugins/bstack-web/scripts/verify.js record | waive --note "<reason>" | --status
 node plugins/bstack-web/scripts/deliver.js open --remote <name> --base <branch> --title <text> --body <file.md> [--dry-run] [--repo <dir>]
 node plugins/bstack-web/scripts/deliver.js watch [--rerun] | merge [--method merge|squash|rebase] | landed [--mirror <remote>] | --status
+node plugins/bstack-web/scripts/next.js [--repo <dir>]
 ```
 
 ## Install locally

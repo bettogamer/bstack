@@ -46,6 +46,10 @@ function spawnGh(args, root) {
 const file = (root) => { const d = checks.stampFile(root); return d === null ? null : path.join(path.dirname(d), 'deliver.json'); };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return null; } };
 const read = (root) => readJson(file(root));
+// The specs whose change landed from this repository, oldest first: `next.js` reads it so that a
+// spec already delivered is not offered to be built again.
+const landedFile = (root) => { const f = file(root); return f === null ? null : path.join(path.dirname(f), 'landed.json'); };
+const landedSpecs = (root) => { const l = readJson(landedFile(root)); return Array.isArray(l) ? l : []; };
 function write(root, value) {
   fs.mkdirSync(path.dirname(file(root)), { recursive: true });
   fs.writeFileSync(file(root), JSON.stringify(value, null, 2) + '\n');
@@ -223,7 +227,7 @@ function open(root, o, gh) {
   const pr = prOf(root, gh, repo, branch) || {};
   const now = o.now || new Date();
   const earlier = read(root);
-  write(root, { state: 'open', branch, remote: o.remote, base: o.base, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, at: now.toISOString(),
+  write(root, { state: 'open', branch, specFile: g.run ? g.run.specFile : null, remote: o.remote, base: o.base, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, at: now.toISOString(),
     reruns: earlier && earlier.branch === branch && earlier.sha === headOf(root) ? earlier.reruns || 0 : 0 });
   const lines = ['Deliver: ' + (again ? 'UPDATED' : 'OPENED') + ' - ' + (pr.url || r.out.split('\n').pop()) + '  ("' + branch + '" into "' + o.base + '" of ' + repo + ').'];
   if (behind > 0) lines.push('Note: "' + o.remote + '/' + o.base + '" is ' + behind + ' commit(s) ahead of where this branch started. It merges without conflicts; the checks of the pull request run on the merged code.');
@@ -320,6 +324,9 @@ function landed(root, o, gh) {
   d.mergeCommit = commit;
   d.landedAt = now.toISOString();
   write(root, d);
+  if (d.specFile && !landedSpecs(root).some((l) => l.specFile === d.specFile)) {
+    fs.writeFileSync(landedFile(root), JSON.stringify(landedSpecs(root).concat([{ specFile: d.specFile, url: d.url, at: d.landedAt }]), null, 2) + '\n');
+  }
   const lines = ['Deliver: LANDED - ' + d.url + ' is in "' + baseRef + '" as ' + commit.slice(0, 8) + '.'];
   if (o.mirror) {
     const ok = git(root, ['fetch', '--quiet', o.mirror, d.base]).status === 0;
@@ -352,4 +359,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { deliver, parseArgs, slug, ownPart, page, read, file, NEVER };
+module.exports = { deliver, parseArgs, slug, ownPart, page, read, file, landedSpecs, NEVER };

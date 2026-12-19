@@ -1,0 +1,302 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const checks = require('../scripts/check.js');
+const builds = require('../scripts/build.js');
+const reviews = require('../scripts/review.js');
+const walks = require('../scripts/verify.js');
+const delivers = require('../scripts/deliver.js');
+const nexts = require('../scripts/next.js');
+const hook = require('../hooks/session-next.js');
+
+const ROOT = path.join(__dirname, '..');
+const SPEC = path.join(ROOT, 'scripts', 'spec.js');
+const sh = (root, args) => {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
+  return r.stdout.trim();
+};
+const tmp = (prefix) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value)); };
+
+const TEXT = [
+  '# Export the sales of a day', '', 'Spec: draft', '', 'The manager downloads the sales of a day.', '',
+  '## Criteria', '', '<!-- bstack:criteria -->',
+  '| ID | Criterion | Proven by |', '|---|---|---|',
+  '| C1 | The manager taps "Export" and a file with the 3 sales of the day downloads | walk |',
+  '| C2 | A day with no sales gives a file with only the header row | unit |',
+  '| C3 | A day with one sale gives two rows | unit |',
+  '', '## Out', '', '<!-- bstack:out -->', '- Export by month: backlog.', '',
+  '## Decisions', '', '<!-- bstack:decisions -->',
+  '| ID | Decision | Answer | By | Criteria |', '|---|---|---|---|---|',
+  '| D1 | Which format | CSV | owner | C1 |',
+  '',
+].join('\n');
+
+function repo(prefix, pkg) {
+  const root = tmp(prefix);
+  sh(root, ['init', '-q', '-b', 'main']);
+  sh(root, ['config', 'user.email', 'test@example.invalid']);
+  sh(root, ['config', 'user.name', 'Test']);
+  sh(root, ['config', 'commit.gpgsign', 'false']);
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg));
+  fs.writeFileSync(path.join(root, 'app.js'), 'process.exit(1);\n');
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'feat: first']);
+  return root;
+}
+
+// Two repositories, as in the pilot: `home` is where sessions open and specs are kept, `product`
+// holds the code. `home` names the product and the specs folder in .claude/bstack-web.json.
+function setup(config) {
+  const product = repo('bstack-web-next-product-', { name: 'app', scripts: { 'check:full': 'x' } });
+  const home = repo('bstack-web-next-home-', { name: 'docs' });
+  fs.mkdirSync(path.join(home, 'docs', 'specs'), { recursive: true });
+  writeJson(path.join(home, '.claude', 'bstack-web.json'), Object.assign({ product, specs: 'docs/specs' }, config));
+  const spec = path.join(home, 'docs', 'specs', '01-export.md');
+  fs.writeFileSync(spec, TEXT);
+  return { product, home, spec };
+}
+const approve = (spec) => assert.strictEqual(spawnSync('node', [SPEC, 'approve', '--spec', spec], { encoding: 'utf8' }).status, 0);
+const build = (root, ...args) => builds.build(builds.parseArgs(['--repo', root].concat(args)), (command, cwd) => {
+  const r = spawnSync(command, { cwd, encoding: 'utf8', shell: true });
+  return { status: r.status, output: (r.stdout || '') + (r.stderr || '') };
+});
+const at = (dir) => nexts.next({ repo: dir });
+const nextLine = (r) => r.lines.find((l) => l.startsWith('Next:'));
+const greenCheck = (root) => checks.writeStamp(root, { script: checks.FULL, tree: checks.headTree(root), at: '2026-12-19T10:00:00.000Z' });
+const closedReview = (root) => writeJson(reviews.stampFile(root), { state: 'answered', branch: 'feat', base: 'main', mergeBase: sh(root, ['merge-base', 'main', 'HEAD']), tree: checks.headTree(root), at: '2026-12-19T10:10:00.000Z', total: 2, open: 0 });
+const walked = (root, verdict) => writeJson(walks.stampFile(root), { verdict, tree: checks.headTree(root), at: '2026-12-19T10:20:00.000Z' });
+const delivered = (t, more) => writeJson(delivers.file(t.product), Object.assign({ state: 'open', branch: 'feat', specFile: t.spec, remote: 'fork', base: 'main', repo: 'acme/shop', number: 7, url: 'https://github.com/acme/shop/pull/7', sha: sh(t.product, ['rev-parse', 'HEAD']) }, more));
+
+// The change of the spec built to the end of `build`: C2 red and green, C3 covered, closed.
+function built(t) {
+  approve(t.spec);
+  sh(t.product, ['checkout', '-q', '-b', 'feat']);
+  assert.strictEqual(build(t.product, 'start', '--spec', t.spec).code, 0);
+  build(t.product, 'red', '--criterion', 'C2', '--', 'node app.js');
+  fs.writeFileSync(path.join(t.product, 'app.js'), 'process.exit(0);\n');
+  build(t.product, 'green', '--criterion', 'C2');
+  build(t.product, 'covered', '--criterion', 'C3', '--by', 'C2', '--', 'node app.js');
+  sh(t.product, ['commit', '-q', '-am', 'feat: export']);
+  greenCheck(t.product);
+  const closed = build(t.product, 'close');
+  assert.strictEqual(closed.code, 0, closed.lines.join('\n'));
+}
+
+test('outside a web project, and with nothing under way, there is no next step', () => {
+  const plain = repo('bstack-web-next-plain-', { name: 'docs' });
+  let r = at(plain);
+  assert.strictEqual(r.flight, false);
+  assert.match(nextLine(r), /NONE.*not a web project/);
+  const product = repo('bstack-web-next-idle-', { name: 'app', scripts: { check: 'x' } });
+  r = at(product);
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(r.flight, false);
+  assert.match(nextLine(r), /NONE - no change is under way/);
+  assert.strictEqual(at(os.tmpdir()).code, 1);
+});
+
+test('a product named in the configuration that is not a repository is an error, not a guess', () => {
+  const home = repo('bstack-web-next-lost-', { name: 'docs' });
+  writeJson(path.join(home, '.claude', 'bstack-web.json'), { product: path.join(os.tmpdir(), 'no-such-product-' + process.pid) });
+  const r = at(home);
+  assert.strictEqual(r.code, 1);
+  assert.match(r.lines[0], /is not a git repository/);
+});
+
+test('a draft goes to define, and an approved spec nobody built goes to build in another session', () => {
+  const t = setup({ models: { build: 'opus' } });
+  let r = at(t.home);
+  assert.strictEqual(r.flight, true);
+  assert.match(nextLine(r), /^Next: define - .*01-export\.md is a draft/);
+  assert.ok(!r.lines.some((l) => l.startsWith('Model:')), 'no model is named for define');
+  approve(t.spec);
+  r = at(t.home);
+  assert.match(nextLine(r), /^Next: build - .*approved and nothing was built.*session other than the one that defined it/);
+  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"build" on opus/);
+  // Edited after the approval: back to the owner.
+  fs.writeFileSync(t.spec, fs.readFileSync(t.spec, 'utf8').replace('3 sales', '4 sales'));
+  assert.match(nextLine(at(t.home)), /^Next: define - .*edited after the owner approved/);
+});
+
+test('what can be built is named before a newer draft, and the draft is not lost', () => {
+  const t = setup();
+  approve(t.spec);
+  fs.writeFileSync(path.join(t.home, 'docs', 'specs', '02-labels.md'), TEXT);
+  fs.writeFileSync(path.join(t.home, 'docs', 'specs', 'README.md'), '# Specs\n');
+  const r = at(t.home);
+  assert.match(nextLine(r), /^Next: build - .*01-export\.md/);
+  assert.deepStrictEqual(r.lines.filter((l) => l.startsWith('Also:')).map((l) => path.basename(l.split(' ')[1])), ['02-labels.md']);
+});
+
+test('an open build names the criteria that still have no test, then asks to close', () => {
+  const t = setup();
+  approve(t.spec);
+  sh(t.product, ['checkout', '-q', '-b', 'feat']);
+  build(t.product, 'start', '--spec', t.spec);
+  let r = at(t.home);
+  assert.match(r.lines[0], /^Change: "feat" in .*01-export\.md \(3 criteria\)/);
+  assert.match(nextLine(r), /^Next: build \(step 4\) - a slice for C2, C3/);
+  build(t.product, 'red', '--criterion', 'C2', '--', 'node app.js');
+  fs.writeFileSync(path.join(t.product, 'app.js'), 'process.exit(0);\n');
+  build(t.product, 'green', '--criterion', 'C2');
+  assert.match(nextLine(at(t.home)), /a slice for C3\./);
+  build(t.product, 'covered', '--criterion', 'C3', '--by', 'C2', '--', 'node app.js');
+  sh(t.product, ['commit', '-q', '-am', 'feat: export']);
+  r = at(t.home);
+  assert.match(nextLine(r), /^Next: build \(step 6\) - every slice is in/);
+  // The same answer from inside the product, where the build record names the spec.
+  assert.strictEqual(nextLine(at(t.product)), nextLine(r));
+});
+
+test('after the build the chain is review, walk and delivery, each read from its record', () => {
+  const t = setup();
+  built(t);
+  assert.match(nextLine(at(t.home)), /^Next: review - no review has been recorded/);
+  closedReview(t.product);
+  assert.match(nextLine(at(t.home)), /^Next: verify - no walk has been recorded/);
+  walked(t.product, 'fail');
+  assert.match(nextLine(at(t.home)), /^Next: build - the walk of this code ended in FAIL/);
+  walked(t.product, 'notes');
+  const r = at(t.home);
+  assert.match(nextLine(r), /^Next: deliver - built, reviewed and walked.*nothing was delivered yet/);
+  assert.ok(r.lines.length <= hook.MAX, 'the whole answer fits what the hook prints');
+});
+
+test('a fix after the review or the walk sends the change back to close before anything else', () => {
+  const t = setup();
+  built(t);
+  closedReview(t.product);
+  walked(t.product, 'notes');
+  fs.writeFileSync(path.join(t.product, 'app.js'), 'process.exit(0); // fixed\n');
+  sh(t.product, ['commit', '-q', '-am', 'fix: the export of an empty day']);
+  const r = at(t.home);
+  assert.match(r.lines.find((l) => /^\s+build/.test(l)), /CLOSED EARLIER/);
+  assert.match(nextLine(r), /^Next: build \(step 6\) - the code changed since the build was closed/);
+});
+
+test('a spec edited after its approval stops the chain at define, wherever the build stands', () => {
+  const t = setup();
+  built(t);
+  fs.writeFileSync(t.spec, fs.readFileSync(t.spec, 'utf8').replace('3 sales', '4 sales'));
+  assert.match(nextLine(at(t.home)), /^Next: define - the spec of this change cannot be built from/);
+});
+
+test('a delivered change waits for the owner when green, and asks for landed when merged', () => {
+  const t = setup();
+  built(t);
+  closedReview(t.product);
+  walked(t.product, 'pass');
+  delivered(t);
+  assert.match(nextLine(at(t.home)), /^Next: deliver \(step 4\) - `deliver\.js watch`/);
+  delivered(t, { ci: 'red' });
+  assert.match(nextLine(at(t.home)), /^Next: deliver \(step 4\) - read the failed check/);
+  delivered(t, { ci: 'green' });
+  let r = at(t.home);
+  assert.match(nextLine(r), /^Next: nothing until the owner asks/);
+  assert.strictEqual(r.flight, true);
+  delivered(t, { ci: 'green', state: 'merged' });
+  assert.match(nextLine(at(t.home)), /^Next: deliver \(step 6\) - it is merged/);
+  // A commit on top of an open delivery is new code: the chain is read again.
+  delivered(t, { ci: 'green' });
+  fs.writeFileSync(path.join(t.product, 'app.js'), 'process.exit(0); // more\n');
+  sh(t.product, ['commit', '-q', '-am', 'fix: one more']);
+  r = at(t.home);
+  assert.match(r.lines.find((l) => /^\s+delivery/.test(l)), /OPEN EARLIER/);
+  assert.match(nextLine(r), /^Next: build \(step 6\)/);
+});
+
+test('a change that landed is over, and its spec is not offered again', () => {
+  const t = setup();
+  built(t);
+  delivered(t, { state: 'landed' });
+  writeJson(path.join(path.dirname(delivers.file(t.product)), 'landed.json'), [{ specFile: t.spec, url: 'u', at: 'now' }]);
+  const r = at(t.home);
+  assert.strictEqual(r.flight, false);
+  assert.match(nextLine(r), /NONE - no change is under way/);
+});
+
+test('`landed` writes down the spec of the change it closes', () => {
+  const t = setup();
+  built(t);
+  delivered(t, { state: 'merged' });
+  const sha = sh(t.product, ['rev-parse', 'HEAD']);
+  sh(t.product, ['update-ref', 'refs/remotes/fork/main', sha]);
+  const bare = tmp('bstack-web-next-remote-');
+  sh(bare, ['init', '-q', '--bare', '-b', 'main']);
+  sh(t.product, ['remote', 'add', 'fork', bare]);
+  sh(t.product, ['push', '-q', 'fork', 'feat:main']);
+  const gh = (args) => (args[0] === 'pr' && args[1] === 'view' ? { status: 0, out: JSON.stringify({ number: 7, state: 'MERGED', url: 'u', headRefOid: sha, mergeCommit: { oid: sha } }), err: '' } : { status: 1, out: '', err: 'unexpected' });
+  const r = delivers.deliver(delivers.parseArgs(['--repo', t.product, 'landed']), gh);
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.deepStrictEqual(delivers.landedSpecs(t.product).map((l) => l.specFile), [t.spec]);
+  assert.strictEqual(at(t.home).flight, false);
+});
+
+test('a build left on another branch is named, and forgotten once that branch is gone', () => {
+  const t = setup();
+  built(t);
+  sh(t.product, ['checkout', '-q', 'main']);
+  const r = at(t.home);
+  assert.match(nextLine(r), /^Next: build - switch to "feat"/);
+  sh(t.product, ['branch', '-q', '-D', 'feat']);
+  // The spec is still approved and unbuilt as far as the records go.
+  assert.match(nextLine(at(t.home)), /^Next: build - .*approved and nothing was built/);
+});
+
+test('the hook speaks only when a change is under way, and in few lines', () => {
+  const t = setup();
+  const idle = repo('bstack-web-next-quiet-', { name: 'app', scripts: { check: 'x' } });
+  assert.strictEqual(hook.notice(idle), null);
+  assert.strictEqual(hook.notice(os.tmpdir()), null);
+  const text = hook.notice(t.home);
+  assert.match(text, /^bstack-web: a change is under way/);
+  assert.match(text, /\nNext: define - /);
+  assert.ok(text.split('\n').length <= hook.MAX + 1);
+
+  const run = (cwd) => spawnSync('node', [path.join(ROOT, 'hooks', 'session-next.js')], { input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', cwd }), encoding: 'utf8' });
+  let r = run(idle);
+  assert.strictEqual(r.status, 0);
+  assert.strictEqual(r.stdout, '');
+  r = run(t.home);
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /Next: define - /);
+  r = spawnSync('node', [path.join(ROOT, 'hooks', 'session-next.js')], { input: 'not json', encoding: 'utf8', cwd: idle });
+  assert.strictEqual(r.status, 0);
+  assert.strictEqual(r.stdout, '');
+});
+
+test('the command line prints the same lines and exits 0 whatever the records say', () => {
+  const t = setup();
+  const r = spawnSync('node', [path.join(ROOT, 'scripts', 'next.js'), '--repo', t.home], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /Next: define - /);
+});
+
+// The map cannot lie: what the `next` skill and the script send work to exists, and every
+// skill of the layer can be reached from the map.
+test('every skill the router names exists, and every skill of the layer is named by it', () => {
+  const skills = fs.readdirSync(path.join(ROOT, 'skills')).filter((d) => fs.existsSync(path.join(ROOT, 'skills', d, 'SKILL.md')));
+  const map = fs.readFileSync(path.join(ROOT, 'skills', 'next', 'SKILL.md'), 'utf8');
+  const table = map.slice(map.indexOf('## New work'), map.indexOf('## Sessions'));
+  const named = new Set((table.match(/`([a-z-]+)`/g) || []).map((s) => s.slice(1, -1)));
+  for (const s of skills.filter((x) => x !== 'next')) assert.ok(named.has(s), 'the table of `next` does not name the skill `' + s + '`');
+  for (const n of named) assert.ok(skills.includes(n), 'the table of `next` names `' + n + '`, which is not a skill of this layer');
+  const script = fs.readFileSync(path.join(ROOT, 'scripts', 'next.js'), 'utf8');
+  const sent = new Set(Array.from(script.matchAll(/(?:Next: |say\(')([a-z]+)\b/g), (m) => m[1]).filter((w) => w !== 'nothing'));
+  for (const n of sent) assert.ok(skills.includes(n), 'next.js sends work to `' + n + '`, which is not a skill of this layer');
+  assert.ok(sent.size >= 5, 'next.js names the five steps');
+});
+
+test('every agent of the layer names its model, so none inherits the model of the session', () => {
+  const dir = path.join(ROOT, 'agents');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.md'))) {
+    const front = fs.readFileSync(path.join(dir, f), 'utf8').split('---')[1] || '';
+    assert.match(front, /^model: (opus|sonnet|haiku|fable)$/m, f + ' names no model');
+  }
+});

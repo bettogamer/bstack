@@ -56,6 +56,8 @@ repository, the path of the recipe, the path of the spec, the ID of its criterio
 path of `build.js` (`${CLAUDE_PLUGIN_ROOT}/scripts/build.js`, resolved), and the output of
 `git log --oneline <base>..HEAD`. Nothing else: no code pasted, no summary of the
 design. What the earlier slices decided is in their commits.
+When `.claude/bstack-web.json` of the project names a model for `builder` under `models`, pass that
+model in the launch; otherwise the agent runs on the one it names itself.
 
 When it comes back, read its report and `git show --stat HEAD`, and run `--status`:
 

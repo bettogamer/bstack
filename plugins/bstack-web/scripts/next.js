@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+'use strict';
+// bstack-web · says where a change stands and which step comes next, from the records the
+// other scripts left: the spec, the build, the check, the review, the walk and the delivery.
+// In the pilot project the owner opened 148 of 217 sessions to say which step was next, 50 of
+// them by pasting the line the agent had written at the end of the session before. The records
+// already hold that answer; this script reads it. It runs nothing, asks nothing of the network
+// and decides nothing a record does not say: what `Next:` names is the skill to open.
+//
+//   node next.js [--repo <dir>]
+//
+// <dir> is the repository the session is in. When the product is another repository, or to find
+// specs nobody built yet, the project says where in `.claude/bstack-web.json`:
+//   { "product": "../shop", "specs": "docs/specs", "models": { "define": "fable", "build": "opus" } }
+// Exit code: 0 when the records could be read, whatever they say; 1 when they could not.
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const checks = require('./check.js');
+const specs = require('./spec.js');
+const builds = require('./build.js');
+const reviews = require('./review.js');
+const walks = require('./verify.js');
+const delivers = require('./deliver.js');
+
+const CONFIG = path.join('.claude', 'bstack-web.json');
+const ALSO = 2;
+
+function git(root, args) {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.replace(/\s+$/, '') : null;
+}
+const branchOf = (root) => git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+const hasBranch = (root, name) => git(root, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + name]) !== null;
+const expand = (p, base) => path.resolve(base, p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
+
+function parseArgs(argv) {
+  const o = { repo: process.cwd() };
+  for (let i = 0; i < argv.length; i++) if (argv[i] === '--repo') o.repo = argv[++i];
+  return o;
+}
+
+// Where the session is, where the product is and where specs are kept. null outside a repository.
+function locate(dir) {
+  const here = checks.repoRoot(path.resolve(dir));
+  if (!here) return null;
+  let config = null;
+  try { config = JSON.parse(fs.readFileSync(path.join(here, CONFIG), 'utf8')); } catch (_) { config = null; }
+  const c = config && typeof config === 'object' ? config : {};
+  const named = typeof c.product === 'string' && c.product.trim() !== '';
+  return {
+    here,
+    product: named ? checks.repoRoot(expand(c.product, here)) : here,
+    productNamed: named ? expand(c.product, here) : null,
+    specsDir: typeof c.specs === 'string' && c.specs.trim() !== '' ? expand(c.specs, here) : null,
+    models: c.models && typeof c.models === 'object' ? c.models : {},
+  };
+}
+
+const pad = (s) => (s + '          ').slice(0, 10);
+const row = (step, text) => '  ' + pad(step) + text;
+function specOf(file) {
+  try { return specs.state(fs.readFileSync(file, 'utf8')); } catch (_) { return { kind: 'unreadable', why: 'the file can no longer be read' }; }
+}
+
+// Specs of the project nobody built: drafts, approved ones without a build, and approved ones
+// edited since. The ones whose change landed, and the one being built, are left out.
+function waiting(place, product, building) {
+  if (!place.specsDir) return [];
+  let names = [];
+  try { names = fs.readdirSync(place.specsDir).filter((f) => f.endsWith('.md')); } catch (_) { return []; }
+  const landed = delivers.landedSpecs(product).map((l) => l.specFile);
+  const found = [];
+  for (const name of names) {
+    const file = path.join(place.specsDir, name);
+    if (file === building || landed.includes(file)) continue;
+    const s = specOf(file);
+    if (s.kind === 'none' || s.kind === 'unreadable') continue;
+    let at = 0;
+    try { at = fs.statSync(file).mtimeMs; } catch (_) { at = 0; }
+    found.push({ file, kind: s.kind, why: s.why, at });
+  }
+  // What can be built comes first, then the newest.
+  return found.sort((a, b) => (a.kind === 'approved' ? 0 : 1) - (b.kind === 'approved' ? 0 : 1) || b.at - a.at);
+}
+
+const nextForSpec = (w) => (w.kind === 'approved'
+  ? 'Next: build - ' + w.file + ' is approved and nothing was built from it. In a session other than the one that defined it.'
+  : w.kind === 'draft'
+    ? 'Next: define - ' + w.file + ' is a draft. Finish the interview, or show the criteria and wait for the owner to approve; nothing is built from a draft.'
+    : 'Next: define - ' + w.file + ': ' + w.why + '. Show the owner what changed; it needs a new approval.');
+
+// The steps of the change being built on this branch, and the one that comes next.
+function chain(product, run, delivery) {
+  const head = checks.headTree(product);
+  const lines = [];
+  let next = null;
+  const say = (text) => { if (next === null) next = 'Next: ' + text; };
+
+  const spec = specOf(run.specFile);
+  lines.push(row('spec', spec.kind.toUpperCase() + ' - ' + spec.why));
+  if (spec.kind !== 'approved') say('define - the spec of this change cannot be built from: ' + spec.why + '. That is the owner\'s to approve.');
+
+  const need = run.criteria.filter(builds.needsTest);
+  const missing = need.filter((c) => { const s = run.slices[c.id]; return !(s && ((s.red && s.green) || s.covered)); }).map((c) => c.id);
+  const closed = run.state === 'closed' && run.tree === head;
+  const check = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(product, head);
+  const dirty = checks.workingTree(product) !== head;
+  if (closed) lines.push(row('build', 'CLOSED on this code, full check green' + (dirty ? '; there are changes that are not committed' : '')));
+  else if (run.state === 'closed') lines.push(row('build', 'CLOSED EARLIER - the code changed since. Full check: ' + check.why));
+  else lines.push(row('build', 'OPEN - ' + (need.length - missing.length) + ' of ' + need.length + ' criteria with a test seen red and then green' + (missing.length ? '; missing ' + missing.join(', ') : '')));
+  if (!closed) {
+    if (run.state === 'open' && missing.length) say('build (step 4) - a slice for ' + missing.join(', ') + '. Each one by a new builder.');
+    else say('build (step 6) - ' + (run.state === 'closed' ? 'the code changed since the build was closed' : 'every slice is in') + ': the full check, then `build.js close`. Then on to the review, the walk and the delivery without waiting for the owner.');
+  } else if (dirty) say('build - there are changes that are not committed. Commit them as a slice or put them away: nothing unrecorded is delivered.');
+
+  const review = reviews.stampCovers(product);
+  lines.push(row('review', (review.ok ? 'CLOSED - ' : 'NOT CLOSED - ') + review.why));
+  if (!review.ok) say('review - ' + review.why + '.');
+
+  const walk = walks.stampCovers(product, head);
+  const stamp = walks.readStamp(product);
+  lines.push(row('walk', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
+  if (!walk.ok) {
+    if (stamp && stamp.tree === head && stamp.verdict === 'fail') say('build - the walk of this code ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a walk by a new verifier.');
+    else say('verify - ' + walk.why + '.');
+  }
+
+  if (delivery) lines.push(row('delivery', 'OPEN EARLIER - ' + delivery.url + ' was delivered at ' + String(delivery.sha).slice(0, 8) + ' and the branch has moved since'));
+  else lines.push(row('delivery', 'not opened'));
+  say('deliver - built, reviewed and walked on this code' + (delivery ? '; `open` updates ' + delivery.url : '; nothing was delivered yet') + '.');
+  return { lines, next };
+}
+
+// A change that was delivered and has not landed: what the last look at its checks said.
+function delivered(d, branch) {
+  const where = d.url + ', "' + d.branch + '" at ' + String(d.sha).slice(0, 8) + (d.branch === branch ? '' : ' (this is "' + branch + '")');
+  if (d.state === 'merged') return { line: row('delivery', 'MERGED - ' + where), next: 'Next: deliver (step 6) - it is merged: `deliver.js landed`, then look at the deploy as the recipe says.' };
+  if (d.ci === 'green') return { line: row('delivery', 'READY - ' + where + ', checks green'), next: 'Next: nothing until the owner asks - the pull request is green and the merge is theirs. When they ask for it, or say they merged it: deliver (step 5 or 6).' };
+  if (d.ci === 'red') return { line: row('delivery', 'RED - ' + where + ', checks failed at the last look'), next: 'Next: deliver (step 4) - read the failed check. A failure the change caused goes back to build as a slice.' };
+  return { line: row('delivery', 'OPEN - ' + where + ', checks not seen green yet'), next: 'Next: deliver (step 4) - `deliver.js watch`, in the background.' };
+}
+
+function model(place, next) {
+  const step = (next.match(/^Next: (define|build)\b/) || [])[1];
+  const m = step && place.models[step];
+  return typeof m === 'string' && m ? ['Model: the project runs the session of "' + step + '" on ' + m + '. If this session is on another, say so before starting.'] : [];
+}
+
+// { code, lines, flight }: `flight` is true when a change is under way and a step is waiting.
+function next(o) {
+  const place = locate(o.repo);
+  if (!place) return { code: 1, flight: false, lines: ['Next: UNKNOWN - ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
+  if (!place.product) return { code: 1, flight: false, lines: ['Next: UNKNOWN - the product named in ' + path.join(place.here, CONFIG) + ' (' + place.productNamed + ') is not a git repository.'] };
+  const product = place.product;
+  if (!checks.isWebProject(product)) return { code: 0, flight: false, lines: ['Next: NONE - ' + product + ' is not a web project (its package.json declares no check).' + (place.productNamed ? '' : ' If the product is another repository, name it in ' + CONFIG + '.')] };
+
+  const branch = branchOf(product);
+  const sha = git(product, ['rev-parse', 'HEAD']);
+  const run = builds.read(product);
+  const d = delivers.read(product);
+  const out = (lines, nextLine, building) => {
+    const rest = waiting(place, product, building).slice(0, ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').');
+    return { code: 0, flight: true, lines: lines.concat([nextLine], model(place, nextLine), rest) };
+  };
+
+  // Delivered, not landed, and nothing was committed on top of it. A delivery left on another
+  // branch does not hide the change being built on this one.
+  const buildHere = Boolean(run && run.branch === branch);
+  const pending = Boolean(d && d.state !== 'landed');
+  if (pending && (d.branch === branch ? !(d.sha !== sha && d.state === 'open') : !buildHere)) {
+    const s = delivered(d, branch);
+    return out(['Change: "' + d.branch + '" in ' + product + (d.specFile ? ', spec ' + d.specFile : ''), s.line], s.next, d.specFile);
+  }
+  const landedHere = d && d.state === 'landed' && d.branch === branch && d.sha === sha;
+  // A build on this branch.
+  if (buildHere && !landedHere) {
+    const c = chain(product, run, pending && d.branch === branch ? d : null);
+    const r = out(['Change: "' + branch + '" in ' + product + ', spec ' + run.specFile + ' (' + run.criteria.length + ' criteria)'].concat(c.lines), c.next, run.specFile);
+    if (pending && d.branch !== branch) r.lines.push('Also: ' + d.url + ' was delivered from "' + d.branch + '" and was never recorded as landed.');
+    return r;
+  }
+  // A build left on another branch that still exists.
+  const landedElsewhere = run && d && d.state === 'landed' && d.branch === run.branch;
+  if (run && run.branch !== branch && !landedElsewhere && hasBranch(product, run.branch)) {
+    return out(['Change: "' + run.branch + '" in ' + product + ', spec ' + run.specFile, row('build', (run.state === 'closed' ? 'CLOSED' : 'OPEN') + ' on "' + run.branch + '", and this is "' + branch + '"')],
+      'Next: build - switch to "' + run.branch + '" and run this again: the records are of that branch.', run.specFile);
+  }
+  // Nothing being built: a spec may be waiting.
+  const specsWaiting = waiting(place, product, null);
+  if (specsWaiting.length) {
+    const first = specsWaiting[0];
+    const nextLine = nextForSpec(first);
+    return { code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.', row('spec', first.kind.toUpperCase() + ' - ' + first.file), nextLine]
+      .concat(model(place, nextLine), specsWaiting.slice(1, 1 + ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').')) };
+  }
+  return { code: 0, flight: false, lines: ['Next: NONE - no change is under way in ' + product + (place.specsDir ? ' and no spec is waiting in ' + place.specsDir : '') + '. New work starts at the table of the `next` skill.'] };
+}
+
+if (require.main === module) {
+  const result = next(parseArgs(process.argv.slice(2)));
+  process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
+  process.exit(result.code);
+}
+
+module.exports = { next, parseArgs, locate, waiting, CONFIG };

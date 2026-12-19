@@ -51,6 +51,8 @@ other viewports than phone and desktop.
 Launch the `bstack-web:verifier` agent. Give it the path of the product repository, the path of
 the recipe, and the output of `start` as it is (criteria, evidence folder, report). Give it
 nothing else: no summary of the change, no diff, no "this should work".
+When `.claude/bstack-web.json` of the project names a model for `verifier` under `models`, pass that
+model in the launch; otherwise the agent runs on the one it names itself.
 
 ## 5. Record
 
