@@ -361,3 +361,20 @@ test('check: a decision without an answer that no contract names is called out b
   assert.doesNotMatch(p[0], /No phase names/);
   assert.match(planProblems(parsePlan(blank.replace('nothing.', 'see D12.')))[0], /No phase names D1/, 'D12 is not D1');
 });
+
+test('a plan kept in docs/plan is found too, and the web layer finds the same one', () => {
+  const repo = tmp();
+  fs.mkdirSync(path.join(repo, 'docs', 'plan'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs', 'plan', 'iteration-03.md'), PLAN);
+  fs.writeFileSync(path.join(repo, 'docs', 'plan', 'iteration-02.md'), '# an older plan, with no phases table\n');
+  assert.strictEqual(path.basename(findPlan(repo)), 'iteration-03.md');
+  // The layer reads the plan with its own copy of these rules: they must agree.
+  const layer = require('../plugins/bstack-web/scripts/lib/plan.js');
+  const seen = layer.find(repo);
+  assert.strictEqual(seen.file, findPlan(repo));
+  const core = parsePlan(PLAN);
+  assert.deepStrictEqual(seen.phases.map((p) => [p.id, p.state]), core.phases.map((p) => [p.id, p.state]));
+  assert.strictEqual(seen.signed, core.signed);
+  assert.strictEqual(layer.UNTESTED_CAP, UNTESTED_CAP);
+  assert.strictEqual(layer.PHASES_MARK, require('../scripts/phase.js').PHASES_MARK);
+});

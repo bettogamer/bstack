@@ -27,8 +27,9 @@ what the owner asks differ, tell them what the records say before doing either.
 | It is | Route |
 |---|---|
 | A feature, or a change a user will notice | `define`. When the owner has approved the spec, in a new session: `build`, then `review`, `verify` and `deliver` in that same session |
+| An idea that needs more than one change: several specs, weeks of work, an iteration | `plan`, of the core. It cuts the idea into phases the owner signs; each phase is then one change, opened with `define` (next section) |
 | The owner says a pull request was merged, or asks to merge | `deliver` |
-| A question, or something to find out | Answer it by reading. No branch, no records, no pull request |
+| A question, or something to find out | `investigate`, of the core. No branch, no records, no pull request |
 | Something broken in code that already landed, or a change so small that the owner's sentence is its whole contract (a text, an order, a size) | `fix`, in this session. Its script refuses what outgrows it; never write a spec after the code to get a change through |
 | Something a review or a walk found in a change still being built | `build`, as one more slice of that change. Not `fix` |
 | Anything that is not code of the product (material from a client, a tracker, a message to send) | The project's own skills. This ritual does not apply |
@@ -37,11 +38,29 @@ When it fits two rows, or none, ask the owner which; do not pick the lighter one
 new data, changes a contract others call, or needs the owner to choose between designs is a
 feature, however few lines it takes.
 
+## When the project has a plan
+
+A line starting with `Plan:` says how far the plan is, which phases wait for the owner's verdict
+and which one is the next to define. It is the answer to "what is left?" and "what can we work
+on meanwhile?": read it out, do not rebuild it from the plan or from memory.
+
+- `Next: define - P3 ...`: open the phase with the `phase` skill of the core (its step 2,
+  `phase.js open P3`), then `define` from the contract it prints.
+- `Next: phase - P3 landed ...`: the change is in and the plan does not know. The `phase` skill
+  of the core from its step 4, before anything else.
+- `Next: nothing until the owner says how it went`: phases wait for the owner to look at them
+  deployed. Say which, and what each one should show. Do not open another to keep busy.
+- `Next: plan - ... is not signed`: the signature is the owner's.
+
+Only `phase.js` writes the state of a phase. A cell of the plan is never edited to match what
+the records say.
+
 ## Sessions
 
 - Defining and building happen in different sessions: the one that interviewed the owner is
   full of what was discarded.
 - A fix is one session, from the report to the pull request.
+- A phase of a plan is defined in the session that opened it, and built in another.
 - From `build` to `deliver` the session stays the same. If it grows past the size the core
   warns about, open a new one: this script tells it where to go on.
 

@@ -256,7 +256,7 @@ test('the hook speaks only when a change is under way, and in few lines', () => 
   assert.strictEqual(hook.notice(idle), null);
   assert.strictEqual(hook.notice(os.tmpdir()), null);
   const text = hook.notice(t.home);
-  assert.match(text, /^bstack-web: a change is under way/);
+  assert.match(text, /^bstack-web: there is work under way/);
   assert.match(text, /\nNext: define - /);
   assert.ok(text.split('\n').length <= hook.MAX + 1);
 
@@ -287,10 +287,14 @@ test('every skill the router names exists, and every skill of the layer is named
   const table = map.slice(map.indexOf('## New work'), map.indexOf('## Sessions'));
   const named = new Set((table.match(/`([a-z-]+)`/g) || []).map((s) => s.slice(1, -1)));
   for (const s of skills.filter((x) => x !== 'next')) assert.ok(named.has(s), 'the table of `next` does not name the skill `' + s + '`');
-  for (const n of named) assert.ok(skills.includes(n), 'the table of `next` names `' + n + '`, which is not a skill of this layer');
+  // The core is installed with every layer: the table and the script may send work to its skills.
+  const CORE = path.join(ROOT, '..', '..', 'skills');
+  const core = fs.readdirSync(CORE).filter((d) => fs.existsSync(path.join(CORE, d, 'SKILL.md')));
+  for (const n of named) assert.ok(skills.includes(n) || core.includes(n), 'the table of `next` names `' + n + '`, which is not a skill of this layer or of the core');
+  for (const n of ['plan', 'investigate']) assert.ok(named.has(n), 'the table of `next` does not send anything to `' + n + '` of the core');
   const script = fs.readFileSync(path.join(ROOT, 'scripts', 'next.js'), 'utf8');
   const sent = new Set(Array.from(script.matchAll(/(?:Next: |say\(')([a-z]+)\b/g), (m) => m[1]).filter((w) => w !== 'nothing'));
-  for (const n of sent) assert.ok(skills.includes(n), 'next.js sends work to `' + n + '`, which is not a skill of this layer');
+  for (const n of sent) assert.ok(skills.includes(n) || core.includes(n), 'next.js sends work to `' + n + '`, which is not a skill of this layer or of the core');
   assert.ok(sent.size >= 5, 'next.js names the five steps');
 });
 
@@ -300,4 +304,105 @@ test('every agent of the layer names its model, so none inherits the model of th
     const front = fs.readFileSync(path.join(dir, f), 'utf8').split('---')[1] || '';
     assert.match(front, /^model: (opus|sonnet|haiku|fable)$/m, f + ' names no model');
   }
+});
+
+// ---------------------------------------------------------------- the plan of the core
+
+const PLAN = (signed, states) => [
+  '# Plan - Prices', '', 'Goal: the manager changes prices without a spreadsheet.', '',
+].concat(signed ? ['Signed: 2026-12-19', ''] : [], [
+  '## Phases', '', '<!-- bstack:phases -->',
+  '| ID | Phase | State | Shows |', '|----|-------|-------|-------|',
+  '| P1 | Export the sales of a day | ' + states[0] + ' | A file with the sales downloads |',
+  '| P2 | Change a price | ' + states[1] + ' | The new price shows in the list |',
+  '| P3 | Undo a change | ' + states[2] + ' | The old price is back |',
+  '',
+]).join('\n');
+const planned = (t, signed, states, dir) => {
+  const folder = path.join(t.home, dir || 'docs');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'plan-prices.md'), PLAN(signed, states));
+};
+const planLineOf = (r) => r.lines.find((l) => l.startsWith('Plan:'));
+const withPhase = (t, id) => fs.writeFileSync(t.spec, fs.readFileSync(t.spec, 'utf8').replace('Spec: draft', 'Spec: draft\nPhase: ' + id));
+
+test('with a signed plan and nothing under way, the next phase without a spec goes to define', () => {
+  const t = setup({ models: { define: 'fable' } });
+  fs.rmSync(t.spec);
+  planned(t, true, ['planned', 'planned', 'planned'], path.join('docs', 'plan'));
+  const r = at(t.home);
+  assert.strictEqual(r.flight, true);
+  assert.match(nextLine(r), /^Next: define - P1 "Export the sales of a day" is the next phase of docs\/plan\/plan-prices\.md.*phase\.js open P1.*`Phase: P1`/);
+  assert.match(planLineOf(r), /0 of 3 phases verified; planned: P1, P2, P3; the next to define is P1/);
+  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"define" on fable/);
+  assert.match(hook.notice(t.home), /Next: define - P1/);
+});
+
+test('a plan nobody signed opens no phase', () => {
+  const t = setup();
+  fs.rmSync(t.spec);
+  planned(t, false, ['planned', 'planned', 'planned']);
+  const r = at(t.home);
+  assert.match(nextLine(r), /^Next: plan - docs\/plan-prices\.md is not signed/);
+  assert.match(planLineOf(r), /It is not signed\.$/);
+});
+
+test('a phase whose spec exists is not offered again: the spec is what waits', () => {
+  const t = setup();
+  withPhase(t, 'P1');
+  planned(t, true, ['planned', 'planned', 'planned']);
+  const r = at(t.home);
+  assert.match(nextLine(r), /^Next: define - .*01-export\.md is a draft/);
+  assert.match(planLineOf(r), /the next to define is P2 "Change a price"/);
+});
+
+test('a phase that landed and still reads planned is recorded before anything else', () => {
+  const t = setup();
+  withPhase(t, 'P1');
+  planned(t, true, ['planned', 'planned', 'planned']);
+  writeJson(path.join(path.dirname(delivers.file(t.product)), 'landed.json'), [{ specFile: t.spec, url: 'https://github.com/acme/shop/pull/7', at: '2026-12-19T12:00:00.000Z' }]);
+  assert.deepStrictEqual(delivers.landedSpecs(t.product).map((l) => l.specFile), [t.spec]);
+  const r = at(t.home);
+  assert.strictEqual(r.flight, true);
+  assert.match(nextLine(r), /^Next: phase - P1 "Export the sales of a day" landed and the plan still reads planned.*phase\.js set P1 built/);
+});
+
+test('with two phases waiting for the owner no other is offered, and with one the next is', () => {
+  const t = setup();
+  fs.rmSync(t.spec);
+  planned(t, true, ['built', 'built', 'planned']);
+  let r = at(t.home);
+  assert.match(nextLine(r), /^Next: nothing until the owner says how it went - P1, P2 landed and wait for the owner's verdict, and with 2 waiting no other phase opens/);
+  assert.match(planLineOf(r), /waiting for the owner's verdict: P1, P2; planned: P3/);
+  planned(t, true, ['verified', 'built', 'planned']);
+  r = at(t.home);
+  assert.match(nextLine(r), /^Next: define - P3 "Undo a change"/);
+  assert.match(planLineOf(r), /1 of 3 phases verified; waiting for the owner's verdict: P2/);
+  planned(t, true, ['verified', 'built', 'waived']);
+  assert.match(nextLine(at(t.home)), /^Next: nothing until the owner says how it went - P2 landed and waits/);
+});
+
+test('a finished plan asks for nothing, and two open plans are named instead of guessed', () => {
+  const t = setup();
+  fs.rmSync(t.spec);
+  planned(t, true, ['verified', 'verified', 'waived']);
+  let r = at(t.home);
+  assert.strictEqual(r.flight, false);
+  assert.ok(!planLineOf(r), 'a plan with nothing open is not the plan of the project any more');
+  assert.match(nextLine(r), /NONE/);
+  planned(t, true, ['verified', 'planned', 'planned']);
+  planned(t, true, ['planned', 'planned', 'planned'], path.join('docs', 'plan'));
+  r = at(t.home);
+  assert.match(planLineOf(r), /^Plan: UNKNOWN - more than one plan is open \(docs\/plan-prices\.md, docs\/plan\/plan-prices\.md\)/);
+  assert.match(nextLine(r), /NONE/);
+});
+
+test('while a change is being built the plan is one line, and the step of the change is what comes next', () => {
+  const t = setup();
+  withPhase(t, 'P1');
+  planned(t, true, ['planned', 'planned', 'planned']);
+  built(t);
+  const r = at(t.home);
+  assert.match(nextLine(r), /^Next: review/);
+  assert.match(planLineOf(r), /0 of 3 phases verified/);
 });

@@ -14,6 +14,7 @@
 //
 // What a spec holds:
 //   a line `Spec: draft`                      this script turns it into `Spec: approved ...`
+//   a line `Phase: P3`  (optional)            the phase of the milestone plan this change builds
 //   <!-- bstack:criteria -->                  a table: ID | criterion | proven by
 //   <!-- bstack:out -->                       a list of what stays out, each with where it goes
 //   <!-- bstack:decisions -->  (optional)     a table: ID | decision | answer | by | criteria
@@ -37,6 +38,8 @@ const ID = '([A-Z]{1,5}-?\\d+[a-z]?)';
 const LIST_ROW = new RegExp('^\\s*(?:[-*+]|\\d+[.)])\\s+(?:\\[[ xX]\\]\\s+)?[*_`]*' + ID + '[*_`]*\\s*[:.)\\-–—]*\\s*(.*)$');
 const TABLE_ROW = new RegExp('^\\s*\\|\\s*[*_`]*' + ID + '[*_`]*\\s*\\|(.*)\\|\\s*$');
 const SPEC_LINE = /^[ \t]*\**Spec:\**[ \t]*(.*)$/m;
+// The phase of a milestone plan this change builds, when it is one: a line `Phase: P3`.
+const PHASE_LINE = /^[ \t]*\**Phase:\**[ \t]*(.*)$/m;
 const APPROVED = /^approved\s+(\S+(?:\s+\d\d:\d\d)?)\s*·\s*criteria\s+([0-9a-f]{12})\b/i;
 // A path to a source file: `apps/web/src/x.tsx`, `0024_price_source.sql`.
 const FILE_NAME = /(?:[\w.@-]+\/)+[\w.@-]+\.[a-z]{1,5}\b|\b[\w-]+\.(?:tsx?|jsx|mjs|cjs|sql|py|kt|scss|vue|svelte|ya?ml)\b/;
@@ -120,6 +123,13 @@ function state(text) {
 }
 
 // Why the criteria of this text cannot be used by a later step, or null when they can.
+// The ID of the phase the spec names, or null. A `Phase:` line that names none is a problem.
+function phaseOf(text) {
+  const m = String(text || '').match(PHASE_LINE);
+  const id = m ? bare(m[1]).split(/\s/)[0] : '';
+  return /^P\d+$/.test(id) ? id : null;
+}
+
 function refusal(text) {
   const s = state(text);
   if (s.kind === 'draft') return s.why + '. Show the owner the criteria and the decisions; when they approve, `spec.js approve` records it.';
@@ -131,6 +141,7 @@ function refusal(text) {
 function problems(text, maxLines) {
   const bad = [];
   if (!SPEC_LINE.test(text)) bad.push('there is no `Spec: draft` line under the title');
+  if (PHASE_LINE.test(text) && !phaseOf(text)) bad.push('the `Phase:` line names no phase: write the ID the plan gives it (`Phase: P3`), or remove the line');
   const criteria = parseCriteria(text);
   const ids = new Set();
   if (criteria.error) bad.push('criteria: ' + criteria.error);
@@ -221,4 +232,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { MARK, WALK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, refusal, problems };
+module.exports = { MARK, WALK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, phaseOf, refusal, problems };

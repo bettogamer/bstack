@@ -19,6 +19,10 @@ skill. Writing a plan is the **plan** skill.
 
 One phase per session. Follow the steps in order and copy them to your task list.
 
+When the platform has its own procedure for building a change (in a web project, `define` and
+then `build` to `deliver` of bstack-web), step 3 is that procedure and takes the sessions it
+says. The phase is built when its change landed, not when the code was written.
+
 ## 1. See where the milestone stands
 
 `phase.js status`. Do not rebuild the state from the plan, the commits or memory. If the owner
@@ -45,14 +49,15 @@ plan only when the contract points to it by name.
 ## 4. Mark it built
 
 1. Run the repository's own verification, whole, until it is green (in a WoW addon, the
-   **ready-check** skill).
+   **ready-check** skill; in a web project the delivery already asked for it).
 2. `phase.js set P3 built`.
 3. Commit the code and the plan together.
 
 ## 5. Get it tested
 
 Ask for the real test now, in this session, with the procedure of the platform (in a WoW
-addon, the **pull** skill). End the turn after asking.
+addon, the **pull** skill; in a web project, the owner looks at it deployed, as the last step
+of **deliver** says). End the turn after asking.
 
 ## 6. Record the verdict
 
@@ -65,7 +70,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" verdict P3 fail --client "<client 
 
 - `pass` only when every step showed what was expected.
 - After a `fail`, fix it in this session with the repository's bug procedure (in a WoW addon,
-  **post-wipe**), commit, ask for the test again, and record the new verdict as a new row.
+  **post-wipe**; in a web project, **fix**), commit, ask for the test again, and record the new verdict as a new row.
 - `waived` is the owner's word, never yours: `verdict P3 waived --note "<their reason>"`.
 
 Then commit the plan with the new row, and tell the owner what `phase.js status` says is

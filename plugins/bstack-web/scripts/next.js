@@ -12,6 +12,9 @@
 // <dir> is the repository the session is in. When the product is another repository, or to find
 // specs nobody built yet, the project says where in `.claude/bstack-web.json`:
 //   { "product": "../shop", "specs": "docs/specs", "models": { "define": "fable", "build": "opus" } }
+// When the project has a milestone plan (the core's `plan` skill writes it and `phase.js` keeps
+// its states), a phase is a change: its spec carries `Phase: P3`. This script reads the plan to
+// say how far it is and which phase comes next. It never writes in it.
 // Exit code: 0 when the records could be read, whatever they say; 1 when they could not.
 
 const fs = require('fs');
@@ -25,6 +28,7 @@ const builds = require('./build.js');
 const reviews = require('./review.js');
 const walks = require('./verify.js');
 const delivers = require('./deliver.js');
+const plans = require('./lib/plan.js');
 
 const CONFIG = path.join('.claude', 'bstack-web.json');
 const ALSO = 2;
@@ -85,6 +89,59 @@ function waiting(place, product, building) {
   }
   // What can be built comes first, then the newest.
   return found.sort((a, b) => (a.kind === 'approved' ? 0 : 1) - (b.kind === 'approved' ? 0 : 1) || b.at - a.at);
+}
+
+// The plan of the project, with the spec that builds each phase. null when there is none.
+function planOf(place, product) {
+  const plan = plans.find(place.here) || (product !== place.here ? plans.find(product) : null);
+  if (!plan) return null;
+  const name = plan.file ? path.relative(place.here, plan.file).replace(/\\/g, '/') : null;
+  if (plan.problem) return { problem: plan.problem };
+  const specOfPhase = {};
+  let names = [];
+  try { names = place.specsDir ? fs.readdirSync(place.specsDir).filter((f) => f.endsWith('.md')).sort() : []; } catch (_) { names = []; }
+  for (const n of names) {
+    const file = path.join(place.specsDir, n);
+    let id = null;
+    try { id = specs.phaseOf(fs.readFileSync(file, 'utf8')); } catch (_) { id = null; }
+    if (id && !specOfPhase[id]) specOfPhase[id] = file;
+  }
+  const landed = delivers.landedSpecs(product).map((l) => l.specFile);
+  return { name, signed: plan.signed, phases: plan.phases, specOfPhase, landed };
+}
+
+const ids = (list) => list.map((p) => p.id).join(', ');
+const waitingVerdict = (plan) => plan.phases.filter((p) => p.state === 'built');
+// The planned phase no spec was written for yet: the one to define next.
+const nextPhase = (plan) => plan.phases.find((p) => p.state === 'planned' && !plan.specOfPhase[p.id]) || null;
+
+// One line that answers "what is left?": how far the plan is and what it waits for.
+function planLine(plan) {
+  if (plan.problem) return 'Plan: UNKNOWN - ' + plan.problem + '. `phase.js` cannot choose either: close one, or say which.';
+  const done = plan.phases.filter((p) => p.state === 'verified' || p.state === 'waived').length;
+  const built = waitingVerdict(plan);
+  const planned = plan.phases.filter((p) => p.state === 'planned');
+  const coming = nextPhase(plan);
+  return 'Plan: ' + plan.name + ' - ' + done + ' of ' + plan.phases.length + ' phases verified'
+    + (built.length ? '; waiting for the owner\'s verdict: ' + ids(built) : '')
+    + (planned.length ? '; planned: ' + ids(planned) : '')
+    + (coming ? '; the next to define is ' + coming.id + ' "' + coming.name + '"' : '')
+    + (plan.signed ? '.' : '. It is not signed.');
+}
+
+// What the plan asks for when no change is under way, or null.
+function nextForPlan(plan) {
+  if (plan.problem) return null;
+  const stale = plan.phases.find((p) => p.state === 'planned' && plan.landed.includes(plan.specOfPhase[p.id]));
+  if (stale) return 'Next: phase - ' + stale.id + ' "' + stale.name + '" landed and the plan still reads planned. The `phase` skill of the core from its step 4: `phase.js set ' + stale.id + ' built`, commit the plan, and ask the owner to look at it deployed.';
+  if (!plan.signed) return 'Next: plan - ' + plan.name + ' is not signed, and no phase opens before the owner signs it: the `plan` skill of the core (step 7).';
+  const built = waitingVerdict(plan);
+  const wait = 'Next: nothing until the owner says how it went - ' + ids(built) + ' landed and wait' + (built.length === 1 ? 's' : '') + ' for the owner\'s verdict';
+  if (built.length >= plans.UNTESTED_CAP) return wait + ', and with ' + plans.UNTESTED_CAP + ' waiting no other phase opens. When they answer: the `phase` skill of the core (step 6).';
+  const coming = nextPhase(plan);
+  if (coming) return 'Next: define - ' + coming.id + ' "' + coming.name + '" is the next phase of ' + plan.name + '. `phase.js open ' + coming.id + '` (the `phase` skill of the core, step 2) prints its contract: define from it, and write `Phase: ' + coming.id + '` in the spec.';
+  if (built.length) return wait + '. When they answer: the `phase` skill of the core (step 6).';
+  return null;
 }
 
 const nextForSpec = (w) => (w.kind === 'approved'
@@ -202,9 +259,11 @@ function next(o) {
   const sha = git(product, ['rev-parse', 'HEAD']);
   const run = builds.read(product);
   const d = delivers.read(product);
+  const plan = planOf(place, product);
+  const planLines = plan ? [planLine(plan)] : [];
   const out = (lines, nextLine, building) => {
     const rest = waiting(place, product, building).slice(0, ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').');
-    return { code: 0, flight: true, lines: lines.concat([nextLine], model(place, nextLine), rest) };
+    return { code: 0, flight: true, lines: lines.concat([nextLine], model(place, nextLine), planLines, rest) };
   };
 
   // Delivered, not landed, and nothing was committed on top of it. A delivery left on another
@@ -231,14 +290,21 @@ function next(o) {
     return out(['Change: "' + run.branch + '" in ' + product + (isFix ? ', a fix: "' + run.asked + '"' : ', spec ' + run.specFile), row(isFix ? 'fix' : 'build', (run.state === 'closed' ? 'CLOSED' : 'OPEN') + ' on "' + run.branch + '", and this is "' + branch + '"')],
       'Next: ' + (isFix ? 'fix' : 'build') + ' - switch to "' + run.branch + '" and run this again: the records are of that branch.', run.specFile);
   }
-  // Nothing being built: a spec may be waiting.
+  // Nothing being built. A phase that landed and that the plan does not know about comes first:
+  // until its state is written, the plan answers "what is left?" with a phase that is done.
+  const fromPlan = plan ? nextForPlan(plan) : null;
+  if (fromPlan && fromPlan.startsWith('Next: phase')) return { code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan]) };
+  // A spec may be waiting.
   const specsWaiting = waiting(place, product, null);
   if (specsWaiting.length) {
     const first = specsWaiting[0];
     const nextLine = nextForSpec(first);
     return { code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.', row('spec', first.kind.toUpperCase() + ' - ' + first.file), nextLine]
-      .concat(model(place, nextLine), specsWaiting.slice(1, 1 + ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').')) };
+      .concat(model(place, nextLine), planLines, specsWaiting.slice(1, 1 + ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').')) };
   }
+  // No change and no spec: the plan says which phase comes next, or what it waits for.
+  if (fromPlan) return { code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan], model(place, fromPlan)) };
+  if (plan) return { code: 0, flight: false, lines: planLines.concat(['Next: NONE - no change is under way in ' + product + ' and the plan asks for nothing. New work starts at the table of the `next` skill.']) };
   return { code: 0, flight: false, lines: ['Next: NONE - no change is under way in ' + product + (place.specsDir ? ' and no spec is waiting in ' + place.specsDir : '') + '. New work starts at the table of the `next` skill.'] };
 }
 
@@ -248,4 +314,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { next, parseArgs, locate, waiting, CONFIG };
+module.exports = { next, parseArgs, locate, waiting, planOf, planLine, nextForPlan, CONFIG };

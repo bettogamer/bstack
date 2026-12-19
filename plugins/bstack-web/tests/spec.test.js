@@ -319,3 +319,14 @@ test('the script runs from the command line and its exit code says whether the s
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /name the spec with --spec/);
 });
+
+test('a spec may name the phase of the plan it builds, and a Phase line that names none is refused', () => {
+  const specs = require('../scripts/spec.js');
+  const base = '# Export\n\nSpec: draft\n';
+  assert.strictEqual(specs.phaseOf(base), null);
+  assert.strictEqual(specs.phaseOf(base + 'Phase: P3\n'), 'P3');
+  assert.strictEqual(specs.phaseOf(base + '**Phase:** `P12` of the prices plan\n'), 'P12');
+  assert.strictEqual(specs.phaseOf(base + 'Phase: the third\n'), null);
+  assert.ok(specs.problems(base + 'Phase: the third\n').some((b) => /`Phase:` line names no phase/.test(b)));
+  assert.ok(!specs.problems(base + 'Phase: P3\n').some((b) => /Phase/.test(b)));
+});

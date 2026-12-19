@@ -95,6 +95,14 @@ Then what the recipe says comes after a merge: look at the deploy until the new 
 tell the owner what is left on their side, clean the branch. Merged is not deployed until you
 saw it.
 
+When the spec carries a `Phase:` line, the phase is built now and not before. The `phase` skill
+of the core from its step 4: `phase.js set <ID> built`, and commit the plan. Then ask the owner
+for the one thing no agent did: to look at it where it is deployed. One message with the
+address, the role to enter as, the steps, and what they should see (the "Shows" of the phase,
+with the values of the spec). End the turn. Their answer is a verdict, and that skill records it
+(its step 6, with the deployed address as `--client`). A `fail` is something broken in code
+that landed: `fix`.
+
 ## When there is no recipe
 
 Answer from the repository and ask the owner only what it cannot answer: the remote feature

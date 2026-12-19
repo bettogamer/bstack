@@ -22,6 +22,23 @@ read and how, who decides what, the words of the domain. Look for it in `.claude
 the repository you are in and of the product repository. If there is none, write it first
 (last section).
 
+## 1b. When the change is a phase of a plan
+
+`next.js` names it (`Next: define - P3 ...`), or the owner does. Open it with the `phase` skill
+of the core, its steps 1 and 2: `phase.js open P3` prints the contract of the phase, or the
+list of what blocks it. A blocked phase is not defined; report the list as it is.
+
+The contract is the request, and it was already signed:
+
+- **Shows** is the main criterion. Write it with the role and the values; do not ask it again.
+- **Out** goes to the "Out" of the spec as it is, with the plan as the place it goes.
+- **Uncertain** is the first thing to settle, by the table of step 3.
+- Under the `Spec:` line, write `Phase: P3`. It is how the plan finds its spec.
+
+Ask only what the contract leaves open. If the interview shows the phase is two changes, or
+that it needs something the plan left out, that is a change to the plan (the `plan` skill of
+the core, its step 8) and a new signature. Not a larger spec.
+
 ## 2. Read before asking
 
 Read what the recipe names for this change, and the code the change will touch, by search and

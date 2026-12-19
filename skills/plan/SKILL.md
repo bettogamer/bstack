@@ -60,7 +60,8 @@ decision reaches the plan.
 - **The first phase is the thinnest path end to end**: ugly, incomplete, and real.
 - **Then the most uncertain.**
 - **One session each.** Split a phase whose name needs an "and", that touches more than
-  about five files, or whose "shows" lists two unrelated things.
+  about five files, or whose "shows" lists two unrelated things. In a web project a phase is
+  one change, with one spec: split the one that would need two.
 
 Show the owner the cut before writing the document: a table of ID, name and what shows, then
 which phase is the largest and why it is not split, and every doubt that stays open with the
@@ -68,8 +69,8 @@ phase it waits in. Iterate until they agree.
 
 ## 6. Write the plan
 
-Copy the shape of `${CLAUDE_SKILL_DIR}/template.md` into a file under `docs/`, in the
-language the repository writes its docs in.
+Copy the shape of `${CLAUDE_SKILL_DIR}/template.md` into a file under `docs/` or `docs/plan/`,
+in the language the repository writes its docs in.
 
 Re-cutting an existing plan: write a new file from the decisions and the scope the old one
 holds. Leave its logs and test scripts behind.

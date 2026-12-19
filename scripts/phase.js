@@ -27,7 +27,8 @@
 //   node scripts/phase.js set P3 built                planned | built
 //   node scripts/phase.js verdict P3 pass --client "Forever 1.60.1" [--note "..."]
 //                                                     pass | fail | waived (waived needs --note)
-//   Options: --repo <path> (default: here), --plan <file> (default: the one open plan under docs/)
+//   Options: --repo <path> (default: here), --plan <file> (default: the one open plan under docs/,
+//   docs/plan/ or the root)
 //
 // Exit code: 0 done, 1 a check failed or the plan is malformed, 2 bad usage.
 
@@ -127,7 +128,7 @@ function findPlan(repo, explicit) {
     return file;
   }
   const found = [];
-  for (const dir of [path.join(repo, 'docs'), repo]) {
+  for (const dir of [path.join(repo, 'docs'), path.join(repo, 'docs', 'plan'), repo]) {
     if (!fs.existsSync(dir)) continue;
     for (const name of fs.readdirSync(dir).sort()) {
       if (!name.endsWith('.md')) continue;
@@ -138,7 +139,7 @@ function findPlan(repo, explicit) {
     }
   }
   const rel = (f) => path.relative(repo, f.file).replace(/\\/g, '/');
-  if (found.length === 0) throw new Error(`no plan with a "${PHASES_MARK}" table under docs/`);
+  if (found.length === 0) throw new Error(`no plan with a "${PHASES_MARK}" table under docs/ or docs/plan/`);
   const open = found.filter((f) => f.open);
   const pick = open.length > 0 ? open : found;
   if (pick.length > 1) throw new Error(`more than one plan is open (${pick.map(rel).join(', ')}); pass --plan <file>`);
