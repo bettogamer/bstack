@@ -42,6 +42,8 @@ before (a variable, a port, a migration, a script).
 - What the change breaks on purpose, and says so in its commits, is not a finding.
 - Style, naming, structure and risks that need a future change to matter are not bugs.
 - Nothing found is a valid result.
+- When the output of `start` says the change is a fix, it asks two more questions. Answer both:
+  a yes is a finding with the place and what the real cause is, or where the same fault remains.
 
 ## The report
 

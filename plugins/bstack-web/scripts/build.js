@@ -16,6 +16,16 @@
 //   node build.js close [--repo <dir>]
 //   node build.js --status [--repo <dir>]
 //
+// A fix has no spec: what the owner reported is the request, and the reproduction is the
+// contract. `fix` opens a build of that kind from the owner's words and one to three criteria
+// written before the code, with no approval:
+//   node build.js fix --asked "<the owner's words>" --expect "<what must happen>" --proof <level|walk>
+//                     [--expect ... --proof ...] [--project <dir>] [--repo <dir>]
+// Then red, green and close as above. It closes on the quick check, and only while it is still
+// a fix: up to 60 lines of product code, tests apart, and no path the project says a fix never
+// touches (`fix` in .claude/bstack-web.json of --project: { "maxLines": 60, "never": ["**/migrations/**"] }).
+// 26 fixes of the pilot project: 13 lines of product code at the median, 7 minutes each.
+//
 // A criterion proven only by a walk needs no test here: the verifier proves it in the running
 // application. Exit code: 0 when the command did what it was asked, 1 otherwise. `--status`
 // answers 0 only for a build that is closed on the code as it stands, so a build still open is 1.
@@ -29,6 +39,12 @@ const specs = require('./spec.js');
 
 const TAIL = 20;
 const DEFAULT_BRANCHES = ['main', 'master', 'HEAD'];
+const FIX = 'fix';
+const MAX_FIX_CRITERIA = 3;
+const MAX_FIX_LINES = 60;
+const CONFIG = path.join('.claude', 'bstack-web.json');
+// A file that is a test or belongs to one: it does not count towards the size of a fix.
+const TEST_FILE = /(?:^|\/)(?:e2e|tests?|__tests__|__mocks__|__snapshots__|fixtures)\/|\.(?:test|spec)\.[a-z]+$|\.snap$/i;
 
 function git(root, args) {
   const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -44,6 +60,11 @@ function write(root, value) {
   fs.writeFileSync(file(root), JSON.stringify(value, null, 2) + '\n');
 }
 const branchOf = (root) => git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+const hasBranch = (root, name) => git(root, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + name]) !== null;
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return null; } };
+const one = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+// The fix being made on this branch, or null.
+const fixOn = (root) => { const run = read(root); return run && run.kind === FIX && run.branch === branchOf(root) ? run : null; };
 
 // Does the spec say a test proves this criterion? `walk` alone, or no proof at all, does not.
 const levels = (c) => (c.proof ? c.proof.split(/[\s,+]+/).filter((t) => t && t !== specs.WALK) : []);
@@ -52,7 +73,7 @@ const needsTest = (c) => levels(c).length > 0;
 const mark = (c) => crypto.createHash('sha256').update(specs.fingerprint([c])).digest('hex').slice(0, 12);
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), spec: null, criterion: null, by: null, status: false, run: null, now: null };
+  const o = { command: null, repo: process.cwd(), spec: null, criterion: null, by: null, status: false, run: null, now: null, asked: null, expects: [], project: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { o.run = argv.slice(i + 1); break; }
@@ -60,6 +81,10 @@ function parseArgs(argv) {
     else if (a === '--spec') o.spec = argv[++i];
     else if (a === '--criterion') o.criterion = argv[++i];
     else if (a === '--by') o.by = argv[++i];
+    else if (a === '--asked') o.asked = argv[++i];
+    else if (a === '--expect') o.expects.push({ text: argv[++i], proof: '' });
+    else if (a === '--proof') { const p = argv[++i]; if (o.expects.length) o.expects[o.expects.length - 1].proof = p; }
+    else if (a === '--project') o.project = argv[++i];
     else if (a === '--status') o.status = true;
     else if (!a.startsWith('--') && o.command === null) o.command = a;
   }
@@ -117,6 +142,94 @@ function start(root, o) {
   return { code: 0, lines };
 }
 
+// `**` crosses folders, `*` stays inside one.
+function glob(g) {
+  let re = '';
+  for (let i = 0; i < g.length; i++) {
+    if (g[i] !== '*') { re += g[i].replace(/[.+?^${}()|[\]\\]/g, '\\$&'); continue; }
+    if (g[i + 1] !== '*') { re += '[^/]*'; continue; }
+    i++;
+    if (g[i + 1] === '/') { re += '(?:.*/)?'; i++; } else re += '.*';
+  }
+  return new RegExp('^' + re + '$');
+}
+
+// What the project says a fix may be: { maxLines, never }. The numbers are the script's when
+// the project names none.
+function fixLimits(dir) {
+  const c = readJson(path.join(dir, CONFIG));
+  const f = c && c.fix && typeof c.fix === 'object' ? c.fix : {};
+  return { maxLines: Number.isInteger(f.maxLines) && f.maxLines > 0 ? f.maxLines : MAX_FIX_LINES, never: Array.isArray(f.never) ? f.never.filter((g) => typeof g === 'string' && g.trim()).map((g) => g.trim()) : [] };
+}
+
+// How far the fix has grown since it was opened: lines of product code, and files it must not touch.
+function grown(root, run) {
+  const rows = (git(root, ['diff', '--numstat', '--no-renames', run.base, 'HEAD']) || '').split('\n').map((l) => l.match(/^(\d+|-)\t(\d+|-)\t(.+)$/)).filter(Boolean)
+    .map((m) => ({ file: m[3], lines: (Number(m[1]) || 0) + (Number(m[2]) || 0) }));
+  const never = ((run.limits && run.limits.never) || []).map(glob);
+  return { lines: rows.filter((r) => !TEST_FILE.test(r.file)).reduce((n, r) => n + r.lines, 0), hits: rows.filter((r) => never.some((re) => re.test(r.file))).map((r) => r.file) };
+}
+
+function fix(root, o) {
+  const what = 'NOT OPENED';
+  const branch = branchOf(root);
+  if (branch === null || DEFAULT_BRANCHES.includes(branch)) {
+    return refused(what, 'this is "' + String(branch) + '". A fix is made on a branch of its own: create it, then run `fix` again.');
+  }
+  const asked = one(o.asked);
+  if (!asked) return refused(what, '`fix` needs --asked "<what the owner said, in their words>": it is the first thing they read on the page before they merge.');
+  if (o.expects.length === 0) return refused(what, '`fix` needs --expect "<what must happen instead>" followed by --proof <the level of the test that reproduces it, or walk>.');
+  if (o.expects.length > MAX_FIX_CRITERIA) return refused(what, 'a fix holds up to ' + MAX_FIX_CRITERIA + ' criteria and this names ' + o.expects.length + '. That is a change: tell the owner, it goes through `define`.');
+  for (const [i, e] of o.expects.entries()) {
+    if (!one(e.text)) return refused(what, 'the --expect number ' + (i + 1) + ' is empty.');
+    if (!one(e.proof)) return refused(what, '"' + one(e.text) + '" does not say how it is proven: put --proof after it, with the level of the test that reproduces it (unit, integration, e2e...), or `walk` when only the running application shows it.');
+  }
+
+  const before = read(root);
+  const same = Boolean(before && before.kind === FIX && before.branch === branch);
+  if (!same) {
+    if (before && before.branch === branch) {
+      return refused(what, 'this branch is building ' + before.specFile + '. What is found in a change that is still being built goes back to it as a slice, through `build`; a fix is of code that already landed.');
+    }
+    const d = readJson(path.join(path.dirname(file(root)), 'deliver.json'));
+    const live = [];
+    if (before && hasBranch(root, before.branch) && !(d && d.state === 'landed' && d.branch === before.branch)) live.push('the build of "' + before.branch + '"');
+    if (d && d.state !== 'landed' && d.branch !== branch) live.push('the pull request ' + d.url);
+    if (live.length) {
+      return refused(what, 'another change is under way in this checkout (' + live.join(' and ') + '), and its records live here: a fix opened here would write over them. ' +
+        'Make the fix in a worktree of its own (`git worktree add <dir> -b <branch> <base>`), which keeps its own records. If that change already landed, `deliver.js landed` records it.');
+    }
+    if (checks.workingTree(root) !== checks.headTree(root)) {
+      return refused(what, 'there are changes that are not committed. A fix is opened before its code: what must happen is written down first, then the reproduction is seen failing. Put the changes away and run `fix` again.');
+    }
+  }
+
+  const cell = (t) => one(t).replace(/\|/g, '/');
+  const note = path.join(path.dirname(file(root)), 'fix.md');
+  const text = ['# Fix', '', 'Asked: ' + asked, '', specs.MARK, '| ID | Criterion | Proven by |', '|---|---|---|']
+    .concat(o.expects.map((e, i) => '| F' + (i + 1) + ' | ' + cell(e.text) + ' | ' + cell(e.proof) + ' |'), ['']).join('\n');
+  const criteria = specs.parseCriteria(text);
+  if (criteria.error) return refused(what, 'the criteria cannot be read back: ' + criteria.error);
+  fs.mkdirSync(path.dirname(note), { recursive: true });
+  fs.writeFileSync(note, text);
+
+  const kept = {};
+  if (same) for (const c of criteria) { const s = before.slices && before.slices[c.id]; if (s && s.mark === mark(c)) kept[c.id] = s; }
+  const now = o.now || new Date();
+  const limits = fixLimits(o.project ? path.resolve(o.project) : root);
+  write(root, { kind: FIX, state: 'open', branch, specFile: note, asked, base: same ? before.base : git(root, ['rev-parse', 'HEAD']), limits,
+    startedAt: same ? before.startedAt : now.toISOString(), criteria: criteria.map((c) => ({ id: c.id, text: c.text, proof: c.proof || '', mark: mark(c) })), slices: kept });
+
+  const lines = ['Fix opened on "' + branch + '" (' + criteria.length + ' criteria). The owner asked: "' + asked + '"'];
+  lines.push.apply(lines, ledger(read(root)));
+  lines.push('It stays a fix up to ' + limits.maxLines + ' lines of product code, tests apart' + (limits.never.length ? ', and away from: ' + limits.never.join(', ') + '.' : '. The project names no path a fix must never touch.'));
+  lines.push('Criteria file, for the reader and the walk: ' + note);
+  lines.push(criteria.some(needsTest)
+    ? 'Now the reproduction, before any fix: `red --criterion <ID> -- <command that runs only it>`. It has to fail the way the owner saw it fail.'
+    : 'No criterion names a test, so nothing here will be seen failing: the walk is the only proof. Say so if a test could reproduce it.');
+  return { code: 0, lines };
+}
+
 function stateOf(run, c) {
   const s = run.slices[c.id];
   if (s && s.covered) return 'covered by ' + s.covered.by + ', never seen failing';
@@ -163,6 +276,10 @@ function red(root, o, run_) {
   const command = commandLine(o.run);
   const r = run_(command, root);
   const shown = tail(r.output).map((l) => '  | ' + l);
+  if (r.status === 0 && run.kind === FIX) {
+    return { code: 1, lines: shown.concat(['Build: RED NOT RECORDED - `' + command + '` passes, so it does not reproduce what the owner reported. Make it fail the way they saw it fail, with their data and their steps. ' +
+      'If it cannot be made to fail, stop: tell the owner what you tried and what you need from them (the file, the address, the account). A fix written without a reproduction is a guess.']) };
+  }
   if (r.status === 0) {
     return { code: 1, lines: shown.concat(['Build: RED NOT RECORDED - `' + command + '` passes before the code of ' + c.id + ' exists. Either it does not test this criterion ' +
       '(it ran no test, or asserts nothing the criterion says), or the behaviour was already there. A test that cannot fail proves nothing: make it say what ' + c.id + ' says, with the values of the spec. ' +
@@ -241,8 +358,16 @@ function close(root, o) {
   }
   const head = checks.headTree(root);
   if (checks.workingTree(root) !== head) bad.push('there are changes that are not committed: every slice ends in a commit');
-  const cover = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(root, head);
-  if (!cover.ok) bad.push('the full check is not green for this commit: ' + cover.why);
+  const isFix = run.kind === FIX;
+  const cover = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(root, head, isFix);
+  if (!cover.ok) bad.push((isFix ? 'the check is not green for this commit (`check.js --quick` is enough for a fix): ' : 'the full check is not green for this commit: ') + cover.why);
+  const size = isFix ? grown(root, run) : null;
+  if (isFix && size.lines > run.limits.maxLines) {
+    bad.push('it changes ' + size.lines + ' lines of product code, tests apart, and a fix is up to ' + run.limits.maxLines + '. It outgrew the short route: stop and tell the owner how big it is and why. Whether it is split or defined as a change is theirs to say');
+  }
+  if (isFix && size.hits.length) {
+    bad.push('it touches ' + size.hits.join(', ') + ', which the project says a fix never touches. Stop and tell the owner: that goes through `define`');
+  }
   const lines = ledger(run);
   if (bad.length) return { code: 1, lines: lines.concat(bad.map((b) => '  - ' + b), ['Build: NOT CLOSED - ' + bad.length + ' thing(s) missing.']) };
   const now = o.now || new Date();
@@ -252,6 +377,15 @@ function close(root, o) {
   write(root, run);
   const walked = run.criteria.filter((c) => specs.isWalked({ proof: c.proof || undefined })).map((c) => c.id);
   const leaning = run.criteria.filter((c) => run.slices[c.id] && run.slices[c.id].covered).map((c) => c.id);
+  if (isFix) {
+    run.lines = size.lines;
+    write(root, run);
+    lines.push('Build: CLOSED - the fix: ' + run.criteria.filter((c) => needsTest(c) && proven(run.slices[c.id])).length + ' reproduction(s) seen failing and then passing, ' + size.lines + ' lines of product code, ' + cover.why + '.' +
+      (leaning.length ? ' Test never seen failing: ' + leaning.join(', ') + '.' : ''));
+    lines.push('Next: one reader (`review.js start --axes bugs --criteria ' + run.specFile + '`), ' +
+      (walked.length ? 'then the walk of ' + walked.join(', ') + ' with those same criteria, ' : 'no walk, because no criterion is seen in the application, ') + 'then the delivery.');
+    return { code: 0, lines };
+  }
   lines.push('Build: CLOSED - ' + run.criteria.filter((c) => needsTest(c) && proven(run.slices[c.id])).length + ' criteria with a test seen red and then green; the full check is green.' +
     (leaning.length ? ' Covered by another slice, test never seen failing: ' + leaning.join(', ') + '.' : '') +
     (walked.length ? ' For the walk: ' + walked.join(', ') + '.' : ''));
@@ -263,7 +397,7 @@ function close(root, o) {
 function recordFor(root) {
   const run = read(root);
   if (!run || run.branch !== branchOf(root)) return null;
-  return { state: run.state, lines: ledger(run) };
+  return { state: run.state, lines: ledger(run), fix: run.kind === FIX ? { asked: run.asked } : null };
 }
 
 function build(o, run_) {
@@ -274,14 +408,15 @@ function build(o, run_) {
     if (!run) return { code: 1, lines: ['Build: NONE - no build has been opened in ' + root + '.'] };
     const closed = run.state === 'closed' && run.branch === branchOf(root) && run.tree === checks.headTree(root);
     return { code: closed ? 0 : 1, lines: ledger(run).concat(['Build: ' + (closed ? 'CLOSED' : run.state === 'closed' ? 'CLOSED EARLIER - the code or the branch changed since' : 'OPEN') +
-      ' - branch "' + run.branch + '", spec ' + run.specFile + '.']) };
+      ' - branch "' + run.branch + '", ' + (run.kind === FIX ? 'a fix: "' + run.asked + '"' : 'spec ' + run.specFile) + '.']) };
   }
   if (o.command === 'start') return start(root, o);
+  if (o.command === FIX) return fix(root, o);
   if (o.command === 'red') return red(root, o, run_);
   if (o.command === 'green') return green(root, o, run_);
   if (o.command === 'covered') return covered(root, o, run_);
   if (o.command === 'close') return close(root, o);
-  return { code: 1, lines: ['Build: unknown command "' + o.command + '". Use start, red, green, covered, close or --status.'] };
+  return { code: 1, lines: ['Build: unknown command "' + o.command + '". Use start, fix, red, green, covered, close or --status.'] };
 }
 
 if (require.main === module) {
@@ -290,4 +425,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { build, parseArgs, needsTest, recordFor, read, file, commandLine };
+module.exports = { build, parseArgs, needsTest, recordFor, read, file, commandLine, fixOn, fixLimits, glob, FIX, TEST_FILE };

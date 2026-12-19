@@ -29,15 +29,19 @@ what the owner asks differ, tell them what the records say before doing either.
 | A feature, or a change a user will notice | `define`. When the owner has approved the spec, in a new session: `build`, then `review`, `verify` and `deliver` in that same session |
 | The owner says a pull request was merged, or asks to merge | `deliver` |
 | A question, or something to find out | Answer it by reading. No branch, no records, no pull request |
-| A fix, or a change too small for a spec | No route here yet: `deliver` takes nothing without an approved spec. Say so, do it the way the project already does (a test that fails first, the fix, the project's check) and leave publishing to the owner. Never write a spec after the code to get it through |
+| Something broken in code that already landed, or a change so small that the owner's sentence is its whole contract (a text, an order, a size) | `fix`, in this session. Its script refuses what outgrows it; never write a spec after the code to get a change through |
+| Something a review or a walk found in a change still being built | `build`, as one more slice of that change. Not `fix` |
 | Anything that is not code of the product (material from a client, a tracker, a message to send) | The project's own skills. This ritual does not apply |
 
-When it fits two rows, or none, ask the owner which; do not pick the lighter one.
+When it fits two rows, or none, ask the owner which; do not pick the lighter one. What stores
+new data, changes a contract others call, or needs the owner to choose between designs is a
+feature, however few lines it takes.
 
 ## Sessions
 
 - Defining and building happen in different sessions: the one that interviewed the owner is
   full of what was discarded.
+- A fix is one session, from the report to the pull request.
 - From `build` to `deliver` the session stays the same. If it grows past the size the core
   warns about, open a new one: this script tells it where to go on.
 

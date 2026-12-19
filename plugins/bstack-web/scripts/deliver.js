@@ -15,6 +15,9 @@
 //   node deliver.js merge [--method merge|squash|rebase]
 //   node deliver.js landed [--mirror <remote>]
 //   node deliver.js --status
+// A fix (scripts/build.js fix) is delivered the same way with less behind it: the quick check,
+// one reader, and a walk only when something of it is seen in the application. Its page opens
+// with what the owner asked and how it was understood, since nobody approved a spec.
 // Every command takes --repo <dir>. Exit code: 0 when the command did what it was asked.
 
 const fs = require('fs');
@@ -113,10 +116,11 @@ function gather(root) {
   const run = builds.read(root);
   let criteria = [];
   let decisions = [];
-  if (!run || run.branch !== branch) bad.push('no build was opened on this branch: a change is delivered from its approved spec, through `build`');
+  const fix = Boolean(run && run.branch === branch && run.kind === builds.FIX);
+  if (!run || run.branch !== branch) bad.push('no build was opened on this branch: a change is delivered from its approved spec, through `build`, and a fix from its reproduction, through `fix`');
   else {
     criteria = run.criteria;
-    if (run.state !== 'closed' || run.tree !== head) bad.push('the build: it is not closed on this code. `build.js close` closes it once every criterion has its test and the full check is green');
+    if (run.state !== 'closed' || run.tree !== head) bad.push('the build: it is not closed on this code. `build.js close` closes it once every criterion has its test and the ' + (fix ? '' : 'full ') + 'check is green');
     let text = null;
     try { text = fs.readFileSync(run.specFile, 'utf8'); } catch (_) { text = null; }
     if (text === null) bad.push('the spec ' + run.specFile + ' can no longer be read');
@@ -128,15 +132,20 @@ function gather(root) {
       decisions = specs.parseDecisions(text);
     }
   }
-  const check = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(root, head);
-  if (!check.ok) bad.push('the full check: ' + check.why);
+  const check = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(root, head, fix);
+  if (!check.ok) bad.push((fix ? 'the check: ' : 'the full check: ') + check.why);
   const review = reviews.stampCovers(root);
-  if (!review.ok) bad.push('the review: ' + review.why);
-  const walk = walks.stampCovers(root, head);
-  if (!walk.ok) bad.push('the walk: ' + walk.why);
   const reviewStamp = reviews.readStamp(root) || {};
+  const axes = Array.isArray(reviewStamp.axes) ? reviewStamp.axes : reviews.AXES;
+  if (!review.ok) bad.push('the review: ' + review.why);
+  else if (!axes.includes('bugs')) bad.push('the review: nobody read this change for what it breaks (it read only on ' + axes.join(', ') + ')');
+  else if (!fix && !axes.includes('standards')) bad.push('the review: it read only on ' + axes.join(', ') + '. One reader is for a fix; a change built from a spec is read on every axis');
+  // A fix nobody can see in the application has nothing to walk; the page says so.
+  const noWalk = fix && !criteria.some((c) => specs.isWalked({ proof: c.proof || undefined }));
+  const walk = walks.stampCovers(root, head);
+  if (!noWalk && !walk.ok) bad.push('the walk: ' + walk.why);
   const findings = reviewStamp.folder ? readJson(path.join(reviewStamp.folder, 'findings.json')) : null;
-  return { bad, head, branch, run, criteria, decisions, check, review: reviewStamp, findings: Array.isArray(findings) ? findings : [], walk: walks.readStamp(root) || {} };
+  return { bad, head, branch, run, fix, noWalk, axes, criteria, decisions, check, review: reviewStamp, findings: Array.isArray(findings) ? findings : [], walk: noWalk ? {} : walks.readStamp(root) || {} };
 }
 
 // The page: what waits for the owner, the agent's drawing, the evidence, the door.
@@ -154,14 +163,22 @@ function page(g, own) {
   const declined = g.findings.filter((x) => x.answer === 'declined').length;
 
   const lines = ['## For you', ''];
+  if (g.fix) {
+    lines.push('You asked: "' + one(g.run.asked) + '"', '', 'It was understood as:');
+    for (const c of g.criteria) lines.push('- ' + c.id + ': ' + one(c.text));
+    lines.push('', 'This is a fix and took the short route: nobody approved a spec, one reader read it for what it breaks instead of three, and the full check runs only in this pull request' +
+      (g.noWalk ? '. Nobody walked the application: the fix was written down as something no user sees.' : '.'), '');
+  }
   lines.push.apply(lines, yours.length ? yours : ['Nothing waits for you: no decision taken alone, no finding left open, no note from the walk.']);
   lines.push('', WHAT, '', own.what, '', '## Evidence', '');
   const met = new Set(g.walk.met || []);
   const proven = g.criteria.filter((c) => slices[c.id] && slices[c.id].red && slices[c.id].green).length;
-  lines.push('- Build: ' + g.criteria.length + ' criteria; ' + proven + ' with a test seen failing and then passing' + (covered.length ? ', ' + covered.length + ' covered by another slice' : '') + '.');
+  lines.push('- ' + (g.fix ? 'Fix' : 'Build') + ': ' + g.criteria.length + ' criteria; ' + proven + ' with a ' + (g.fix ? 'reproduction' : 'test') + ' seen failing and then passing' + (covered.length ? ', ' + covered.length + ' covered by another slice' : '') +
+    (g.fix && Number.isInteger(g.run.lines) ? '; ' + g.run.lines + ' lines of product code' : '') + '.');
   lines.push('- Check: ' + g.check.why + '.');
-  lines.push('- Review: ' + (g.review.total || 0) + ' finding(s): ' + (g.review.fixed || 0) + ' fixed, ' + declined + ' declined, ' + (g.review.owner || 0) + ' for the owner.');
-  lines.push('- Walk: ' + String(g.walk.verdict || 'none').toUpperCase() + (g.walk.verdict === 'waived' ? '' : ', ' + met.size + ' of ' + g.criteria.length + ' criteria met') + (g.walk.evidence ? '. Evidence on the machine that walked it: `' + g.walk.evidence + '`' : '') + '.');
+  lines.push('- Review' + (g.axes.length < reviews.AXES.length ? ' (read only on ' + g.axes.join(', ') + ')' : '') + ': ' + (g.review.total || 0) + ' finding(s): ' + (g.review.fixed || 0) + ' fixed, ' + declined + ' declined, ' + (g.review.owner || 0) + ' for the owner.');
+  if (g.noWalk) lines.push('- Walk: none. No criterion of this fix is seen in the application.');
+  else lines.push('- Walk: ' + String(g.walk.verdict || 'none').toUpperCase() + (g.walk.verdict === 'waived' ? '' : ', ' + met.size + ' of ' + g.criteria.length + ' criteria met') + (g.walk.evidence ? '. Evidence on the machine that walked it: `' + g.walk.evidence + '`' : '') + '.');
   lines.push('', '<details><summary>Criterion by criterion</summary>', '', '| ID | Criterion | Proven by | Test | Walk |', '|---|---|---|---|---|');
   for (const c of g.criteria) {
     const s = slices[c.id];
@@ -227,7 +244,7 @@ function open(root, o, gh) {
   const pr = prOf(root, gh, repo, branch) || {};
   const now = o.now || new Date();
   const earlier = read(root);
-  write(root, { state: 'open', branch, specFile: g.run ? g.run.specFile : null, remote: o.remote, base: o.base, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, at: now.toISOString(),
+  write(root, { state: 'open', branch, kind: g.fix ? builds.FIX : 'change', specFile: g.run && !g.fix ? g.run.specFile : null, remote: o.remote, base: o.base, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, at: now.toISOString(),
     reruns: earlier && earlier.branch === branch && earlier.sha === headOf(root) ? earlier.reruns || 0 : 0 });
   const lines = ['Deliver: ' + (again ? 'UPDATED' : 'OPENED') + ' - ' + (pr.url || r.out.split('\n').pop()) + '  ("' + branch + '" into "' + o.base + '" of ' + repo + ').'];
   if (behind > 0) lines.push('Note: "' + o.remote + '/' + o.base + '" is ' + behind + ' commit(s) ahead of where this branch started. It merges without conflicts; the checks of the pull request run on the merged code.');

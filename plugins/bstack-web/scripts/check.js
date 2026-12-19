@@ -6,11 +6,13 @@
 // that chain. It runs it, shows only the tail of a failure, and when the run is green it records
 // WHICH CODE was checked, so that the pull request gate can tell a checked tree from an unchecked one.
 //
-//   node check.js [--repo <dir>] [--script <name>] [--max-lines 40] [--status]
+//   node check.js [--repo <dir>] [--script <name>] [--quick] [--max-lines 40] [--status]
 //
 // Without --script it runs `check:full`. A project that only has `check` gets that one run and
-// a PARTIAL verdict: green, but not a stamp the gate accepts. --status runs nothing and says
-// whether the code as it is now carries a stamp. Exit code: 0 for PASS, 1 for anything else.
+// a PARTIAL verdict: green, but not a stamp the gate accepts. --quick runs `check` on purpose:
+// its stamp is enough to close a fix (scripts/build.js), whose pull request runs the full check
+// before anything is merged, and for nothing else. --status runs nothing and says whether the
+// code as it is now carries a stamp. Exit code: 0 for PASS, 1 for anything else.
 
 const fs = require('fs');
 const os = require('os');
@@ -89,23 +91,25 @@ function writeStamp(root, stamp) {
   fs.writeFileSync(file, JSON.stringify(stamp, null, 2) + '\n');
 }
 
-// Does `tree` carry a green stamp of the full check? Returns { ok, why }.
-function stampCovers(root, tree) {
+// Does `tree` carry a green stamp of the full check? Returns { ok, why }. With `quick`, a stamp
+// of the quick check counts too: that is what a fix is closed, read and walked on.
+function stampCovers(root, tree, quick) {
   const stamp = readStamp(root);
   if (!stamp) return { ok: false, why: 'no check has been recorded for this repository' };
-  if (stamp.script !== FULL) return { ok: false, why: 'the last recorded check ran "' + stamp.script + '", not "' + FULL + '"' };
+  if (stamp.script !== FULL && !(quick && stamp.script === QUICK)) return { ok: false, why: 'the last recorded check ran "' + stamp.script + '", not "' + FULL + '"' };
   if (stamp.tree !== tree) return { ok: false, why: 'the code changed after the last green check (' + String(stamp.at).slice(0, 16) + ')' };
-  return { ok: true, why: 'green ' + FULL + ' recorded ' + String(stamp.at).slice(0, 16) };
+  return { ok: true, why: 'green ' + stamp.script + ' recorded ' + String(stamp.at).slice(0, 16) };
 }
 
 const tail = (text, n) => { const lines = text.replace(/\s+$/, '').split('\n'); return lines.slice(-n).join('\n'); };
 
 function parseArgs(argv) {
-  const o = { repo: process.cwd(), script: null, maxLines: 40, status: false };
+  const o = { repo: process.cwd(), script: null, quick: false, maxLines: 40, status: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--repo') o.repo = argv[++i];
     else if (argv[i] === '--script') o.script = argv[++i];
     else if (argv[i] === '--max-lines') o.maxLines = Math.max(1, parseInt(argv[++i], 10) || 40);
+    else if (argv[i] === '--quick') o.quick = true;
     else if (argv[i] === '--status') o.status = true;
   }
   return o;
@@ -124,7 +128,10 @@ function check(opts, run) {
     return { code: cover.ok ? 0 : 1, lines: ['Verdict: ' + (cover.ok ? 'PASS - ' : 'NOT CHECKED - ') + cover.why + '.'] };
   }
 
-  const script = opts.script || (typeof declared[FULL] === 'string' ? FULL : QUICK);
+  const script = opts.quick ? QUICK : opts.script || (typeof declared[FULL] === 'string' ? FULL : QUICK);
+  if (opts.quick && typeof declared[QUICK] !== 'string') {
+    return { code: 1, lines: ['Verdict: BLOCKED - package.json declares no "' + QUICK + '" script, so this project has no quick check. Run the full one.'] };
+  }
   if (typeof declared[script] !== 'string') {
     return { code: 1, lines: ['Verdict: BLOCKED - package.json declares no "' + script + '" script. A full check is the "' + FULL + '" script: everything the project can run without a person.'] };
   }
@@ -144,6 +151,10 @@ function check(opts, run) {
     return { code: 1, lines: out };
   }
   writeStamp(root, { script, tree, at: new Date().toISOString(), seconds });
+  if (opts.quick) {
+    out.push('Verdict: PASS - "' + script + '" is green (' + seconds + ' s) for the code as it is now. It is the quick check: enough to close a fix, whose pull request runs the full one. A change built from a spec needs "' + FULL + '".');
+    return { code: 0, lines: out };
+  }
   if (script !== FULL) {
     out.push('Verdict: PARTIAL - "' + script + '" is green (' + seconds + ' s), but it is not the full check' +
       (typeof declared[FULL] === 'string' ? ': run "' + FULL + '" before a pull request.' : ': this project declares no "' + FULL + '" script, so nothing says what a full check is here. Tell the owner.'));

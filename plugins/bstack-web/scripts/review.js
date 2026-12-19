@@ -12,13 +12,15 @@
 // and closes the review only when each finding has an answer. There is no pass or fail here: a
 // finding is a lead, and what the record says is whether every lead was answered.
 //
-//   node review.js start --base <ref> [--criteria <file.md>] [--repo <dir>]
+//   node review.js start --base <ref> [--criteria <file.md>] [--axes bugs] [--repo <dir>]
 //   node review.js record [--repo <dir>]
 //   node review.js close [--repo <dir>]
 //   node review.js --status [--repo <dir>]
 //
 // The criteria are read as verify.js reads them. Without --criteria the spec axis does not run,
-// and the record says so. Exit code: 0 when the command did what it was asked, 1 otherwise.
+// and the record says so. --axes names the axes that read, for a fix, which gets one reader:
+// the record keeps which ones did, and the delivery of a change built from a spec refuses a
+// review that left one out. Exit code: 0 when the command did what it was asked, 1 otherwise.
 
 const fs = require('fs');
 const path = require('path');
@@ -41,6 +43,10 @@ function git(root, args) {
 }
 const list = (text) => (text ? text.split('\n').filter(Boolean) : []);
 const filled = (v) => typeof v === 'string' && v.trim() !== '';
+// Did this axis read in this review? A review opened without --axes reads on all of them.
+const on = (run, axis) => !Array.isArray(run.axes) || run.axes.includes(axis);
+// What the closing line owes the reader about what nobody read.
+const notRun = (run) => (Array.isArray(run.axes) && run.axes.length < AXES.length ? ' Read only on: ' + run.axes.join(', ') + '.' : run.criteria ? '' : ' The spec axis did not run.');
 
 function dir(root) {
   const d = checks.stampFile(root);
@@ -93,12 +99,13 @@ function stampCovers(root) {
 }
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), base: null, criteria: null, status: false, now: null };
+  const o = { command: null, repo: process.cwd(), base: null, criteria: null, axes: null, status: false, now: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
     else if (a === '--base') o.base = argv[++i];
     else if (a === '--criteria') o.criteria = argv[++i];
+    else if (a === '--axes') o.axes = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
     else if (a === '--status') o.status = true;
     else if (!a.startsWith('--') && o.command === null) o.command = a;
   }
@@ -110,6 +117,8 @@ const stampName = (d) => d.toISOString().replace(/[-:]/g, '').replace('T', '-').
 
 function start(root, o) {
   if (!o.base) return refused('`start` needs --base <ref>: the commit, branch or tag the change departs from. It is not guessed.');
+  if (o.axes && (o.axes.length === 0 || o.axes.some((a) => !AXES.includes(a)))) return refused('--axes names "' + o.axes.join(',') + '". The axes are ' + AXES.join(', ') + ', separated by commas.');
+  const axes = o.axes ? AXES.filter((a) => o.axes.includes(a)) : AXES;
   if (git(root, ['rev-parse', '--verify', '--quiet', o.base + '^{commit}']) === null) return refused('"' + o.base + '" is not a commit of ' + root + '.');
   const mergeBase = git(root, ['merge-base', o.base, 'HEAD']);
   if (mergeBase === null) return refused('"' + o.base + '" and HEAD share no history.');
@@ -143,14 +152,18 @@ function start(root, o) {
   fs.writeFileSync(path.join(folder, 'files.txt'), files.map((f) => (untracked.includes(f) ? f + '  (new, not yet in git: read the file)' : f)).join('\n') + '\n');
   fs.writeFileSync(path.join(folder, 'commits.txt'), (git(root, ['log', '--oneline', mergeBase + '..HEAD']) || '') + '\n');
 
-  const reports = { standards: path.join(folder, 'standards.json'), bugs: path.join(folder, 'bugs.json') };
-  writeJson(reports.standards, { read: [], findings: [], notReviewed: [] });
-  writeJson(reports.bugs, { read: [], ran: [], findings: [], notReviewed: [] });
+  // The criteria are shown to whoever reads; the spec axis fills a report only when it runs.
+  const shown = criteria;
+  if (!axes.includes('spec')) criteria = null;
+  const skipped = '  NOT RUN: this review was opened with --axes ' + axes.join(',') + '.';
+  const reports = {};
+  if (axes.includes('standards')) { reports.standards = path.join(folder, 'standards.json'); writeJson(reports.standards, { read: [], findings: [], notReviewed: [] }); }
+  if (axes.includes('bugs')) { reports.bugs = path.join(folder, 'bugs.json'); writeJson(reports.bugs, { read: [], ran: [], findings: [], notReviewed: [] }); }
   if (criteria) {
     reports.spec = path.join(folder, 'spec.json');
     writeJson(reports.spec, { criteria: criteria.map((c) => ({ id: c.id, text: c.text, state: '', code: '', test: '', note: '' })), unasked: [], notReviewed: [] });
   }
-  writeJson(runFile(root), { base: o.base, mergeBase, branch: branchOf(root), tree, startedAt: now.toISOString(), criteriaFile, criteria, files, name, folder, reports, findings: path.join(folder, 'findings.json') });
+  writeJson(runFile(root), { base: o.base, mergeBase, branch: branchOf(root), tree, startedAt: now.toISOString(), criteriaFile, criteria, axes, files, name, folder, reports, findings: path.join(folder, 'findings.json') });
   try { fs.unlinkSync(stampFile(root)); } catch (_) { /* no earlier review */ }
 
   const lines = ['Review opened: ' + files.length + ' file(s) changed since "' + o.base + '" (' + mergeBase.slice(0, 8) + ').',
@@ -159,24 +172,28 @@ function start(root, o) {
     '  files.txt    every file under review',
     '  commits.txt  the commits since the base',
     'Reports to fill, one per axis:',
-    '  standards  ' + reports.standards,
-    '             "read": the standards files read. "findings": { "file", "line", "kind": violation | judgement, "rule": the file and the rule it breaks, "text", "fix" }.',
+    '  standards  ' + (reports.standards || skipped.trim()),
+    reports.standards ? '             "read": the standards files read. "findings": { "file", "line", "kind": violation | judgement, "rule": the file and the rule it breaks, "text", "fix" }.' : null,
     criteria
       ? '  spec       ' + reports.spec
-      : '  spec       NOT RUN: no --criteria was given. Nobody checks this change against what was asked.',
-  ];
+      : axes.includes('spec') ? '  spec       NOT RUN: no --criteria was given. Nobody checks this change against what was asked.' : '  spec       ' + skipped.trim(),
+  ].filter(Boolean);
   if (criteria) {
     lines.push('             For each criterion: "state" is implemented, partial, wrong or missing; "code" is file:line of where it is done; "test" is file:line of the test that proves it, or empty when there is none; "note" says what is partial, wrong or missing.');
     lines.push('             "unasked": behaviour in the change that no criterion asks for: { "file", "line", "text" }.');
   }
-  lines.push('  bugs       ' + reports.bugs);
-  lines.push('             "read": the files read. "ran": { "command", "outcome" }. "findings": { "file", "line", "severity": high | medium | low, "proof": run | read, "command" when run, "text": the input and what goes wrong }.');
+  lines.push('  bugs       ' + (reports.bugs || skipped.trim()));
+  if (reports.bugs) lines.push('             "read": the files read. "ran": { "command", "outcome" }. "findings": { "file", "line", "severity": high | medium | low, "proof": run | read, "command" when run, "text": the input and what goes wrong }.');
   lines.push('Every "file" is one of files.txt, as written there. "notReviewed" lists what an axis left unread, in any report.');
-  if (criteria) { lines.push('Criteria (' + criteria.length + '):'); for (const c of criteria) lines.push('  ' + c.id + '  ' + c.text + (c.proof ? '  [proven by: ' + c.proof + ']' : '')); }
+  if (shown) { lines.push('Criteria (' + shown.length + '):'); for (const c of shown) lines.push('  ' + c.id + '  ' + c.text + (c.proof ? '  [proven by: ' + c.proof + ']' : '')); }
   const built = builds.recordFor(root);
   if (built) {
     lines.push('What the build recorded, criterion by criterion (the test it saw fail and then pass; ' + (built.state === 'closed' ? 'the build is closed' : 'the build was NOT closed') + '):');
     lines.push.apply(lines, built.lines);
+    if (built.fix) {
+      lines.push('This change is a fix. The owner asked: "' + built.fix.asked + '"');
+      lines.push('Besides what breaks, the bug hunter answers two questions, each as a finding when the answer is yes: is the change a guard, a retry, a default or a swallowed error that hides the cause where the symptom showed, instead of removing it where the system first went wrong? Does the same fault remain anywhere else in the code?');
+    }
   }
   if (specKind && specKind.kind === 'none') lines.push('Note: ' + specKind.why + '.');
   return { code: 0, lines };
@@ -199,7 +216,7 @@ function holes(root, run, reports) {
   };
 
   const st = reports.standards;
-  if (!st || typeof st !== 'object') bad.push('standards: the report is not valid JSON');
+  if (!on(run, 'standards')) { /* this axis did not read */ } else if (!st || typeof st !== 'object') bad.push('standards: the report is not valid JSON');
   else {
     if (!Array.isArray(st.read) || st.read.filter(filled).length === 0) bad.push('standards: "read" is empty. Name the standards files that were read, or say in it that the project documents none');
     for (const [i, f] of (Array.isArray(st.findings) ? st.findings : []).entries()) {
@@ -232,7 +249,7 @@ function holes(root, run, reports) {
   }
 
   const bg = reports.bugs;
-  if (!bg || typeof bg !== 'object') bad.push('bugs: the report is not valid JSON');
+  if (!on(run, 'bugs')) { /* this axis did not read */ } else if (!bg || typeof bg !== 'object') bad.push('bugs: the report is not valid JSON');
   else {
     if (!Array.isArray(bg.read) || bg.read.filter(filled).length === 0) bad.push('bugs: "read" is empty. Name the files that were read: a report nobody filled is not a report without findings');
     for (const [i, f] of (Array.isArray(bg.findings) ? bg.findings : []).entries()) {
@@ -252,7 +269,7 @@ const at = (f) => f.file.trim() + ':' + f.line;
 // The findings of the three reports, each with an ID and an empty answer. The axes stay apart.
 function collect(run, reports) {
   const out = [];
-  for (const [i, f] of (reports.standards.findings || []).entries()) {
+  for (const [i, f] of ((on(run, 'standards') && reports.standards.findings) || []).entries()) {
     out.push({ id: 'S' + (i + 1), axis: 'standards', weight: f.kind, where: at(f), text: String(f.text).trim(), cites: String(f.rule).trim(), fix: filled(f.fix) ? f.fix.trim() : '' });
   }
   if (run.criteria) {
@@ -265,7 +282,7 @@ function collect(run, reports) {
     }
     for (const f of reports.spec.unasked || []) out.push({ id: 'P' + (++n), axis: 'spec', weight: 'unasked', where: at(f), text: String(f.text).trim(), cites: 'no criterion asks for it' });
   }
-  for (const [i, f] of (reports.bugs.findings || []).entries()) {
+  for (const [i, f] of ((on(run, 'bugs') && reports.bugs.findings) || []).entries()) {
     out.push({ id: 'B' + (i + 1), axis: 'bugs', weight: f.severity + ', ' + (f.proof === 'run' ? 'proven by a run' : 'read, not run'), where: at(f), text: String(f.text).trim(), cites: f.proof === 'run' ? f.command.trim() : '' });
   }
   return out.map((f) => Object.assign(f, { answer: '', note: '' }));
@@ -275,6 +292,7 @@ function print(findings, run, withAnswers) {
   const lines = [];
   for (const axis of AXES) {
     const own = findings.filter((f) => f.axis === axis);
+    if (!on(run, axis)) { lines.push('## ' + axis, '  NOT RUN: this review read only on ' + run.axes.join(', ') + '.'); continue; }
     if (axis === 'spec' && !run.criteria) { lines.push('## spec', '  NOT RUN: no criteria were given. Nobody checked this change against what was asked.'); continue; }
     lines.push('## ' + axis + ' (' + own.length + ')');
     for (const f of own) {
@@ -288,18 +306,18 @@ function print(findings, run, withAnswers) {
 function record(root, o) {
   const run = readJson(runFile(root));
   if (!run) return { code: 1, lines: ['Review: NOT RECORDED - no review is open in ' + root + '. Open one with `start --base <ref>`.'] };
-  const reports = { standards: readJson(run.reports.standards), bugs: readJson(run.reports.bugs), spec: run.reports.spec ? readJson(run.reports.spec) : null };
+  const reports = { standards: run.reports.standards ? readJson(run.reports.standards) : null, bugs: run.reports.bugs ? readJson(run.reports.bugs) : null, spec: run.reports.spec ? readJson(run.reports.spec) : null };
   const bad = holes(root, run, reports);
   if (bad.length) return { code: 1, lines: ['The reports cannot be recorded:'].concat(bad.map((b) => '  - ' + b), ['Review: NOT RECORDED - ' + bad.length + ' hole(s). Send each one back to the reviewer of its axis; do not fill them yourself.']) };
 
   const findings = collect(run, reports);
   writeJson(run.findings, findings);
   const now = o.now || new Date();
-  const stamp = { state: findings.length ? 'open' : 'answered', branch: run.branch, base: run.base, mergeBase: run.mergeBase, tree: run.tree, at: now.toISOString(), name: run.name, folder: findings.length ? run.folder : archive(root, run), spec: run.criteria ? run.criteria.length : 'none', total: findings.length, open: findings.length };
+  const stamp = { state: findings.length ? 'open' : 'answered', branch: run.branch, base: run.base, mergeBase: run.mergeBase, tree: run.tree, at: now.toISOString(), name: run.name, folder: findings.length ? run.folder : archive(root, run), spec: run.criteria ? run.criteria.length : 'none', axes: run.axes || AXES, total: findings.length, open: findings.length };
   writeJson(stampFile(root), stamp);
   const lines = print(findings, run, false);
   if (findings.length === 0) {
-    lines.push('Review: CLOSED - the three reports hold no finding.' + (run.criteria ? '' : ' The spec axis did not run.'));
+    lines.push('Review: CLOSED - ' + (Array.isArray(run.axes) && run.axes.length < AXES.length ? 'no finding.' : 'the three reports hold no finding.') + notRun(run));
     return { code: 0, lines };
   }
   lines.push('Review: OPEN - ' + findings.length + ' finding(s) to answer in ' + run.findings);
@@ -327,7 +345,7 @@ function close(root, o) {
   const lines = print(findings, run, true);
   writeJson(stampFile(root), Object.assign(stamp, { state: 'answered', open: 0, at: now.toISOString(), fixed: count('fixed'), declined: count('declined'), owner: count('owner'), folder: archive(root, run) }));
   lines.push('Review: CLOSED - ' + findings.length + ' finding(s): ' + count('fixed') + ' fixed, ' + count('declined') + ' declined, ' + count('owner') + ' for the owner.' +
-    (run.criteria ? '' : ' The spec axis did not run.') + ' What was fixed has not been reviewed again: the check and the walk cover it.');
+    notRun(run) + ' What was fixed has not been reviewed again: the check and the walk cover it.');
   return { code: 0, lines };
 }
 
@@ -353,4 +371,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { review, parseArgs, holes, collect, stampCovers, readStamp, stampFile, runFile };
+module.exports = { review, parseArgs, holes, collect, stampCovers, readStamp, stampFile, runFile, AXES };

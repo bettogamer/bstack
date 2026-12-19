@@ -23,6 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const checks = require('./check.js');
 const specs = require('./spec.js');
+const builds = require('./build.js');
 
 const { MARK, parseCriteria } = specs;
 const RESULTS = ['met', 'not-met', 'n/a'];
@@ -82,8 +83,10 @@ function start(root, o) {
   const viewports = o.viewports && o.viewports.length ? o.viewports : DEFAULT_VIEWPORTS;
   const tree = checks.workingTree(root);
   if (tree === null) return blocked('git could not describe the code of ' + root + '.');
-  const cover = checks.stampCovers(root, tree);
-  if (!cover.ok) return blocked('the code to walk has not passed the full check: ' + cover.why + '. Run check.js first; a walk over code that does not pass its own tests proves nothing.');
+  // A fix is walked on its quick check: the full one runs in its pull request.
+  const fix = Boolean(builds.fixOn(root));
+  const cover = checks.stampCovers(root, tree, fix);
+  if (!cover.ok) return blocked('the code to walk has not passed ' + (fix ? 'its check' : 'the full check') + ': ' + cover.why + '. Run check.js first; a walk over code that does not pass its own tests proves nothing.');
 
   const now = o.now || new Date();
   const evidence = path.join(dir(root), 'verify', stampName(now) + '-' + tree.slice(0, 8));

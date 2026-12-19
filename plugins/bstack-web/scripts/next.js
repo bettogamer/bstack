@@ -98,6 +98,8 @@ function chain(product, run, delivery) {
   const lines = [];
   let next = null;
   const say = (text) => { if (next === null) next = 'Next: ' + text; };
+  // A fix has no spec to approve: the owner's words are the request.
+  if (run.kind === builds.FIX) return fixChain(product, run, delivery, head, lines, say, () => next);
 
   const spec = specOf(run.specFile);
   lines.push(row('spec', spec.kind.toUpperCase() + ' - ' + spec.why));
@@ -132,6 +134,44 @@ function chain(product, run, delivery) {
   else lines.push(row('delivery', 'not opened'));
   say('deliver - built, reviewed and walked on this code' + (delivery ? '; `open` updates ' + delivery.url : '; nothing was delivered yet') + '.');
   return { lines, next };
+}
+
+// The steps of a fix: its reproduction, the quick check, one reader, the walk of what is seen.
+function fixChain(product, run, delivery, head, lines, say, next) {
+  const need = run.criteria.filter(builds.needsTest);
+  const missing = need.filter((c) => { const s = run.slices[c.id]; return !(s && ((s.red && s.green) || s.covered)); });
+  const noRed = missing.filter((c) => !(run.slices[c.id] && run.slices[c.id].red)).map((c) => c.id);
+  const closed = run.state === 'closed' && run.tree === head;
+  const check = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(product, head, true);
+  const dirty = checks.workingTree(product) !== head;
+  if (closed) lines.push(row('fix', 'CLOSED on this code, ' + check.why + (dirty ? '; there are changes that are not committed' : '')));
+  else if (run.state === 'closed') lines.push(row('fix', 'CLOSED EARLIER - the code changed since. Check: ' + check.why));
+  else lines.push(row('fix', 'OPEN - ' + (need.length - missing.length) + ' of ' + need.length + ' reproductions seen failing and then passing' + (missing.length ? '; missing ' + missing.map((c) => c.id).join(', ') : '')));
+  if (!closed) {
+    if (run.state === 'open' && noRed.length) say('fix (step 2) - the reproduction of ' + noRed.join(', ') + ' was never seen failing. Nothing is fixed before that.');
+    else if (run.state === 'open' && missing.length) say('fix (step 3) - ' + missing.map((c) => c.id).join(', ') + ' was seen failing and is not green yet: the cause, then the least code.');
+    else say('fix (step 4) - ' + (run.state === 'closed' ? 'the code changed since the fix was closed' : 'the reproduction is green') + ': the quick check, then `build.js close`.');
+  } else if (dirty) say('fix - there are changes that are not committed. Commit them or put them away: nothing unrecorded is delivered.');
+
+  const review = reviews.stampCovers(product);
+  lines.push(row('review', (review.ok ? 'CLOSED - ' : 'NOT CLOSED - ') + review.why));
+  if (!review.ok) say('fix (step 5) - one reader, the bug hunter: ' + review.why + '.');
+
+  if (!run.criteria.some((c) => specs.isWalked({ proof: c.proof || undefined }))) lines.push(row('walk', 'NOT NEEDED - no criterion of this fix is seen in the application'));
+  else {
+    const walk = walks.stampCovers(product, head);
+    const stamp = walks.readStamp(product);
+    lines.push(row('walk', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
+    if (!walk.ok) {
+      if (stamp && stamp.tree === head && stamp.verdict === 'fail') say('fix (step 3) - the walk of this code ended in FAIL: what the owner saw is still there. Back to the cause, not to another guard; then `close` and a walk by a new verifier.');
+      else say('fix (step 6) - the walk of the reported case: ' + walk.why + '.');
+    }
+  }
+
+  if (delivery) lines.push(row('delivery', 'OPEN EARLIER - ' + delivery.url + ' was delivered at ' + String(delivery.sha).slice(0, 8) + ' and the branch has moved since'));
+  else lines.push(row('delivery', 'not opened'));
+  say('fix (step 7) - reproduced, fixed, read' + (delivery ? '; `deliver.js open` updates ' + delivery.url : '; nothing was delivered yet') + '.');
+  return { lines, next: next() };
 }
 
 // A change that was delivered and has not landed: what the last look at its checks said.
@@ -178,15 +218,17 @@ function next(o) {
   // A build on this branch.
   if (buildHere && !landedHere) {
     const c = chain(product, run, pending && d.branch === branch ? d : null);
-    const r = out(['Change: "' + branch + '" in ' + product + ', spec ' + run.specFile + ' (' + run.criteria.length + ' criteria)'].concat(c.lines), c.next, run.specFile);
+    const what = run.kind === builds.FIX ? ', a fix: "' + run.asked + '"' : ', spec ' + run.specFile;
+    const r = out(['Change: "' + branch + '" in ' + product + what + ' (' + run.criteria.length + ' criteria)'].concat(c.lines), c.next, run.specFile);
     if (pending && d.branch !== branch) r.lines.push('Also: ' + d.url + ' was delivered from "' + d.branch + '" and was never recorded as landed.');
     return r;
   }
   // A build left on another branch that still exists.
   const landedElsewhere = run && d && d.state === 'landed' && d.branch === run.branch;
   if (run && run.branch !== branch && !landedElsewhere && hasBranch(product, run.branch)) {
-    return out(['Change: "' + run.branch + '" in ' + product + ', spec ' + run.specFile, row('build', (run.state === 'closed' ? 'CLOSED' : 'OPEN') + ' on "' + run.branch + '", and this is "' + branch + '"')],
-      'Next: build - switch to "' + run.branch + '" and run this again: the records are of that branch.', run.specFile);
+    const isFix = run.kind === builds.FIX;
+    return out(['Change: "' + run.branch + '" in ' + product + (isFix ? ', a fix: "' + run.asked + '"' : ', spec ' + run.specFile), row(isFix ? 'fix' : 'build', (run.state === 'closed' ? 'CLOSED' : 'OPEN') + ' on "' + run.branch + '", and this is "' + branch + '"')],
+      'Next: ' + (isFix ? 'fix' : 'build') + ' - switch to "' + run.branch + '" and run this again: the records are of that branch.', run.specFile);
   }
   // Nothing being built: a spec may be waiting.
   const specsWaiting = waiting(place, product, null);
