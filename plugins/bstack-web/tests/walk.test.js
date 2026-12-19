@@ -193,7 +193,7 @@ test('a blocked walk records nothing, whatever else the report says', () => {
   fill(root, (report) => { report.blocked = 'port 3100 is taken by another instance.'; });
   const out = go(root, { command: 'record' });
   assert.strictEqual(out.code, 1);
-  assert.match(verdict(out), /^Verdict: BLOCKED - the walker could not walk the application: port 3100 is taken.*neither a pass nor a fail/);
+  assert.match(verdict(out), /^Verdict: BLOCKED - the walker could not walk the application: port 3100 is taken.*neither a pass nor a fail\. Tell the owner what blocks and stop\.$/);
   assert.strictEqual(walks.readStamp(root), null);
 });
 

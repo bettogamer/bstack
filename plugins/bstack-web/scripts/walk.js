@@ -153,7 +153,7 @@ function record(root, o) {
   if (!run) return blocked('no walk is open in ' + root + '. Open one with `start --criteria <file.md>`.');
   const report = readJson(run.report);
   if (report && typeof report.blocked === 'string' && report.blocked.trim()) {
-    return blocked('the walker could not walk the application: ' + report.blocked.trim() + ' Nothing was recorded: this is neither a pass nor a fail. Fix the environment and open a new walk.');
+    return blocked('the walker could not walk the application: ' + report.blocked.trim() + ' Nothing was recorded: this is neither a pass nor a fail. Tell the owner what blocks and stop.');
   }
   const tree = checks.workingTree(root);
   if (tree !== run.tree) {
