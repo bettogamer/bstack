@@ -26,6 +26,7 @@ const { spawnSync } = require('child_process');
 const checks = require('./check.js');
 const walks = require('./verify.js');
 const specs = require('./spec.js');
+const builds = require('./build.js');
 
 const KINDS = ['violation', 'judgement'];
 const STATES = ['implemented', 'partial', 'wrong', 'missing'];
@@ -172,6 +173,11 @@ function start(root, o) {
   lines.push('             "read": the files read. "ran": { "command", "outcome" }. "findings": { "file", "line", "severity": high | medium | low, "proof": run | read, "command" when run, "text": the input and what goes wrong }.');
   lines.push('Every "file" is one of files.txt, as written there. "notReviewed" lists what an axis left unread, in any report.');
   if (criteria) { lines.push('Criteria (' + criteria.length + '):'); for (const c of criteria) lines.push('  ' + c.id + '  ' + c.text + (c.proof ? '  [proven by: ' + c.proof + ']' : '')); }
+  const built = builds.recordFor(root);
+  if (built) {
+    lines.push('What the build recorded, criterion by criterion (the test it saw fail and then pass; ' + (built.state === 'closed' ? 'the build is closed' : 'the build was NOT closed') + '):');
+    lines.push.apply(lines, built.lines);
+  }
   if (specKind && specKind.kind === 'none') lines.push('Note: ' + specKind.why + '.');
   return { code: 0, lines };
 }

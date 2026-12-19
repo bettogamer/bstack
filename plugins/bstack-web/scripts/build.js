@@ -1,0 +1,250 @@
+#!/usr/bin/env node
+'use strict';
+// bstack-web · keeps the record of building a change from its approved spec, one criterion at a
+// time. For every criterion the spec says a test proves, the record holds two runs of that
+// test: one that failed before the code existed (red) and one that passed after it (green).
+// "Write the test first" as a sentence in a skill was followed in 4 of 22 slices of the pilot
+// project; a run this script made and saw fail is harder to forget. It does not build and it
+// does not judge the test: it runs the command, reads the exit code and writes down what it saw.
+//
+//   node build.js start --spec <file.md> [--repo <dir>]
+//   node build.js red   --criterion <ID> [--repo <dir>] -- <command that runs the test>
+//   node build.js green --criterion <ID> [--repo <dir>] [-- <command>]
+//   node build.js close [--repo <dir>]
+//   node build.js --status [--repo <dir>]
+//
+// A criterion proven only by a walk needs no test here: the verifier proves it in the running
+// application. Exit code: 0 when the command did what it was asked, 1 otherwise.
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawnSync } = require('child_process');
+const checks = require('./check.js');
+const specs = require('./spec.js');
+
+const TAIL = 20;
+const DEFAULT_BRANCHES = ['main', 'master', 'HEAD'];
+
+function git(root, args) {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout.replace(/\s+$/, '') : null;
+}
+function file(root) {
+  const d = checks.stampFile(root);
+  return d === null ? null : path.join(path.dirname(d), 'build.json');
+}
+const read = (root) => { try { return JSON.parse(fs.readFileSync(file(root), 'utf8')); } catch (_) { return null; } };
+function write(root, value) {
+  fs.mkdirSync(path.dirname(file(root)), { recursive: true });
+  fs.writeFileSync(file(root), JSON.stringify(value, null, 2) + '\n');
+}
+const branchOf = (root) => git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+
+// Does the spec say a test proves this criterion? `walk` alone, or no proof at all, does not.
+const levels = (c) => (c.proof ? c.proof.split(/[\s,+]+/).filter((t) => t && t !== specs.WALK) : []);
+const needsTest = (c) => levels(c).length > 0;
+// What a record of red and green is about: the words of the criterion and how it is proven.
+const mark = (c) => crypto.createHash('sha256').update(specs.fingerprint([c])).digest('hex').slice(0, 12);
+
+function parseArgs(argv) {
+  const o = { command: null, repo: process.cwd(), spec: null, criterion: null, status: false, run: null, now: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--') { o.run = argv.slice(i + 1); break; }
+    if (a === '--repo') o.repo = argv[++i];
+    else if (a === '--spec') o.spec = argv[++i];
+    else if (a === '--criterion') o.criterion = argv[++i];
+    else if (a === '--status') o.status = true;
+    else if (!a.startsWith('--') && o.command === null) o.command = a;
+  }
+  return o;
+}
+
+// The words after `--` as one command line, each word kept whole.
+const quote = (a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : "'" + a.replace(/'/g, "'\\''") + "'");
+const commandLine = (words) => (words.length === 1 ? words[0] : words.map(quote).join(' '));
+
+function spawnRun(command, root) {
+  const r = spawnSync(command, { cwd: root, encoding: 'utf8', shell: true, maxBuffer: 256 * 1024 * 1024 });
+  if (r.error) return { status: 127, output: String(r.error.message) };
+  return { status: r.status === null ? 1 : r.status, output: (r.stdout || '') + (r.stderr || '') };
+}
+const tail = (text) => text.replace(/\s+$/, '').split('\n').slice(-TAIL);
+
+const refused = (what, why) => ({ code: 1, lines: ['Build: ' + what + ' - ' + why] });
+
+function start(root, o) {
+  if (!o.spec) return refused('NOT OPENED', '`start` needs --spec <file.md>: the spec the owner approved.');
+  const specFile = path.resolve(o.spec);
+  let text;
+  try { text = fs.readFileSync(specFile, 'utf8'); } catch (_) { return refused('NOT OPENED', 'the spec ' + specFile + ' cannot be read.'); }
+  const criteria = specs.parseCriteria(text);
+  if (criteria.error) return refused('NOT OPENED', 'the spec ' + specFile + ' cannot be used: ' + criteria.error);
+  const refusal = specs.refusal(text);
+  if (refusal) return refused('NOT OPENED', 'nothing is built from ' + specFile + ': ' + refusal);
+  const branch = branchOf(root);
+  if (branch === null || DEFAULT_BRANCHES.includes(branch)) {
+    return refused('NOT OPENED', 'this is "' + String(branch) + '". A change is built on a branch of its own: create it, then run `start` again.');
+  }
+
+  // Coming back to the same work keeps what was already seen, for the criteria that did not change.
+  const before = read(root);
+  const kept = {};
+  if (before && before.branch === branch && before.specFile === specFile) {
+    for (const c of criteria) {
+      const s = before.slices && before.slices[c.id];
+      if (s && s.mark === mark(c)) kept[c.id] = s;
+    }
+  }
+  const now = o.now || new Date();
+  const kind = specs.state(text);
+  write(root, { state: 'open', branch, specFile, spec: kind.kind, startedAt: before && Object.keys(kept).length ? before.startedAt : now.toISOString(),
+    criteria: criteria.map((c) => ({ id: c.id, text: c.text, proof: c.proof || '', mark: mark(c) })), slices: kept });
+
+  const lines = ['Build opened on "' + branch + '" from ' + specFile + ' (' + criteria.length + ' criteria).'];
+  lines.push.apply(lines, ledger(read(root)));
+  lines.push('For each criterion a test proves: `red --criterion <ID> -- <command that runs only its test>` before the code, `green --criterion <ID>` after it.');
+  if (kind.kind === 'none') lines.push('Note: ' + kind.why + '.');
+  if (!criteria.some(needsTest)) lines.push('Note: no criterion of this spec names a test level, so nothing here asks for a test. The walk is the only proof.');
+  return { code: 0, lines };
+}
+
+function stateOf(run, c) {
+  const s = run.slices[c.id];
+  if (!needsTest(c)) return s && s.green ? 'green (not asked for)' : 'walk';
+  if (!s || !s.red) return 'no test seen failing';
+  if (!s.green) return 'red, not yet green';
+  return 'green';
+}
+
+function ledger(run) {
+  return run.criteria.map((c) => {
+    const s = run.slices[c.id];
+    const how = s && s.red ? '  `' + (s.green ? s.green.command : s.red.command) + '`' : '';
+    const other = s && s.green && s.green.command !== s.red.command ? '  (red ran another command: `' + s.red.command + '`)' : '';
+    return '  ' + c.id + '  [' + (c.proof || 'no proof named') + ']  ' + stateOf(run, c) + how + other;
+  });
+}
+
+function open(root, o, what) {
+  const run = read(root);
+  if (!run) return { error: refused(what, 'no build is open in ' + root + '. Open one with `start --spec <file.md>`.') };
+  const branch = branchOf(root);
+  if (run.branch !== branch) return { error: refused(what, 'the build that is open is of the branch "' + run.branch + '", and this is "' + branch + '".') };
+  let text = null;
+  try { text = fs.readFileSync(run.specFile, 'utf8'); } catch (_) { text = null; }
+  if (text === null) return { error: refused(what, 'the spec ' + run.specFile + ' can no longer be read.') };
+  const refusal = specs.refusal(text);
+  if (refusal) return { error: refused(what, 'the spec changed under the build: ' + refusal) };
+  const now = specs.parseCriteria(text);
+  if (now.error || now.length !== run.criteria.length || now.some((c, i) => mark(c) !== run.criteria[i].mark)) {
+    return { error: refused(what, 'the criteria of ' + run.specFile + ' are not the ones this build was opened with. Run `start` again: what was seen for the criteria that did not change is kept.') };
+  }
+  if (o.criterion === undefined) return { run };
+  const c = run.criteria.find((x) => x.id === o.criterion);
+  if (!c) return { error: refused(what, (o.criterion ? '"' + o.criterion + '" is not a criterion of the spec' : 'name the criterion with --criterion <ID>') + '. They are: ' + run.criteria.map((x) => x.id).join(', ') + '.') };
+  return { run, c };
+}
+
+function red(root, o, run_) {
+  const got = open(root, o, 'RED NOT RECORDED');
+  if (got.error) return got.error;
+  const { run, c } = got;
+  if (!o.run || o.run.length === 0) return refused('RED NOT RECORDED', 'give the command that runs the test of ' + c.id + ' after `--`. Only that test, not the whole suite.');
+  const command = commandLine(o.run);
+  const r = run_(command, root);
+  const shown = tail(r.output).map((l) => '  | ' + l);
+  if (r.status === 0) {
+    return { code: 1, lines: shown.concat(['Build: RED NOT RECORDED - `' + command + '` passes before the code of ' + c.id + ' exists. Either it does not test this criterion ' +
+      '(it ran no test, or asserts nothing the criterion says), or the behaviour was already there. A test that cannot fail proves nothing: make it say what ' + c.id + ' says, with the values of the spec.']) };
+  }
+  const now = o.now || new Date();
+  run.slices[c.id] = { mark: c.mark, red: { command, at: now.toISOString(), exit: r.status, tree: checks.workingTree(root), tail: tail(r.output) } };
+  run.state = 'open';
+  write(root, run);
+  return { code: 0, lines: shown.concat(['Build: RED recorded for ' + c.id + ' (exit ' + r.status + ').',
+    'Read the failure above. It has to be ' + c.id + ' failing: the assertion, with the value the spec gives. A missing import, a typo or a timeout is not red; fix the test and run `red` again.',
+    'Then the least code that makes it pass, and `green --criterion ' + c.id + '`.']) };
+}
+
+function green(root, o, run_) {
+  const got = open(root, o, 'GREEN NOT RECORDED');
+  if (got.error) return got.error;
+  const { run, c } = got;
+  const s = run.slices[c.id];
+  if (!s || !s.red) return refused('GREEN NOT RECORDED', 'nobody saw the test of ' + c.id + ' fail. `red --criterion ' + c.id + ' -- <command>` comes first, before the code.');
+  const command = o.run && o.run.length ? commandLine(o.run) : s.red.command;
+  const r = run_(command, root);
+  if (r.status !== 0) {
+    return { code: 1, lines: tail(r.output).map((l) => '  | ' + l).concat(['Build: GREEN NOT RECORDED - `' + command + '` still fails (exit ' + r.status + '). ' +
+      'Fix the code, not the test: the test says what the spec says.']) };
+  }
+  const now = o.now || new Date();
+  s.green = { command, at: now.toISOString(), tree: checks.workingTree(root) };
+  write(root, run);
+  const left = run.criteria.filter((x) => needsTest(x) && !(run.slices[x.id] && run.slices[x.id].green)).map((x) => x.id);
+  return { code: 0, lines: ['Build: GREEN recorded for ' + c.id + '.' + (command !== s.red.command ? ' It ran another command than red did; the record says so.' : ''),
+    'Commit the slice. ' + (left.length ? 'Still without red and green: ' + left.join(', ') + '.' : 'Every criterion a test proves has its red and its green.')] };
+}
+
+function close(root, o) {
+  const got = open(root, Object.assign({}, o, { criterion: undefined }), 'NOT CLOSED');
+  if (got.error) return got.error;
+  const { run } = got;
+  const bad = [];
+  for (const c of run.criteria) {
+    if (!needsTest(c)) continue;
+    const s = run.slices[c.id];
+    if (!s || !s.red) bad.push(c.id + ' [' + c.proof + ']: no test was seen failing');
+    else if (!s.green) bad.push(c.id + ' [' + c.proof + ']: red, and never green');
+  }
+  const head = checks.headTree(root);
+  if (checks.workingTree(root) !== head) bad.push('there are changes that are not committed: every slice ends in a commit');
+  const cover = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(root, head);
+  if (!cover.ok) bad.push('the full check is not green for this commit: ' + cover.why);
+  const lines = ledger(run);
+  if (bad.length) return { code: 1, lines: lines.concat(bad.map((b) => '  - ' + b), ['Build: NOT CLOSED - ' + bad.length + ' thing(s) missing.']) };
+  const now = o.now || new Date();
+  run.state = 'closed';
+  run.closedAt = now.toISOString();
+  run.tree = head;
+  write(root, run);
+  const walked = run.criteria.filter((c) => specs.isWalked({ proof: c.proof || undefined })).map((c) => c.id);
+  lines.push('Build: CLOSED - ' + run.criteria.filter(needsTest).length + ' criteria with a test seen red and then green; the full check is green.' +
+    (walked.length ? ' For the walk: ' + walked.join(', ') + '.' : ''));
+  lines.push('Next: the review, then the walk. Nobody has read this code or used the application yet.');
+  return { code: 0, lines };
+}
+
+// For the review: what the build recorded for this branch, or null.
+function recordFor(root) {
+  const run = read(root);
+  if (!run || run.branch !== branchOf(root)) return null;
+  return { state: run.state, lines: ledger(run) };
+}
+
+function build(o, run_) {
+  const root = checks.repoRoot(path.resolve(o.repo));
+  if (!root) return { code: 1, lines: ['Build: ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
+  if (o.status) {
+    const run = read(root);
+    if (!run) return { code: 1, lines: ['Build: NONE - no build has been opened in ' + root + '.'] };
+    const closed = run.state === 'closed' && run.branch === branchOf(root) && run.tree === checks.headTree(root);
+    return { code: closed ? 0 : 1, lines: ledger(run).concat(['Build: ' + (closed ? 'CLOSED' : run.state === 'closed' ? 'CLOSED EARLIER - the code or the branch changed since' : 'OPEN') +
+      ' - branch "' + run.branch + '", spec ' + run.specFile + '.']) };
+  }
+  if (o.command === 'start') return start(root, o);
+  if (o.command === 'red') return red(root, o, run_);
+  if (o.command === 'green') return green(root, o, run_);
+  if (o.command === 'close') return close(root, o);
+  return { code: 1, lines: ['Build: unknown command "' + o.command + '". Use start, red, green, close or --status.'] };
+}
+
+if (require.main === module) {
+  const result = build(parseArgs(process.argv.slice(2)), spawnRun);
+  process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
+  process.exit(result.code);
+}
+
+module.exports = { build, parseArgs, needsTest, recordFor, read, file, commandLine };

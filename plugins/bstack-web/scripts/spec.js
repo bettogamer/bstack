@@ -206,4 +206,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { MARK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, isWalked, fingerprint, state, refusal, problems };
+module.exports = { MARK, WALK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, isWalked, fingerprint, state, refusal, problems };

@@ -24,6 +24,12 @@ A criterion that comes with `[proven by: ...]` says where its proof was agreed: 
 verifier will see it in the running application, and a test of it is still worth naming; any
 other word is the level of test that must exist. A test at another level is `partial`.
 
+When the output of `start` carries what the build recorded, it names for each criterion the
+command of the test that was seen failing and then passing. That tells you where to look, not
+what to conclude: open that test and say whether it asserts what the criterion says, with the
+values of the spec. A test that went red for another reason, or that recomputes its expected
+value the way the code does, proves nothing: the criterion is `partial`, and say why.
+
 ## What counts
 
 - **The criterion is the measure, not the code.** Read what it says a user gets, then look for

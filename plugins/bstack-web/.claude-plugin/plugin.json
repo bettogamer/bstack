@@ -1,5 +1,5 @@
 {
   "name": "bstack-web",
-  "description": "The bstack layer for web projects: the owner approves a short spec, the checks are a gate, and the agents that review and verify are not the one that wrote the code.",
-  "version": "0.4.1"
+  "description": "The bstack layer for web projects: the owner approves a short spec, each criterion is built test first by an agent with a clean context, the checks are a gate, and the agents that review and verify are not the ones that wrote the code.",
+  "version": "0.5.0"
 }
