@@ -35,8 +35,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" fix --asked "<the owner's words>" 
 - If what must happen is a choice (an error or a fallback, which of two texts), ask the owner
   that one question before opening. If their answer changes what users were promised and not
   only what was broken, it is a change: say so, and it goes through `define`.
-- When the script says another change is under way in this checkout, make the fix in a worktree
-  as it tells you. Never move or remove the other change's work to make room.
+- When the script says another change is under way in this checkout, never move or remove that
+  change's work to make room.
 - When the script lists changes that landed in the last days and users are hitting the fault
   now, ask the owner one question before the reproduction: revert first, or fix forward? Say
   which change you think brought it and why, what the page of that pull request said about its
@@ -98,9 +98,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" close --repo <product repository>
 ```
 
 The quick check is enough here: the full one runs in the pull request, and nothing is merged
-before it is green. `close` refuses a fix that outgrew the route (its size, or a path the
-project says a fix never touches). Then stop and tell the owner how big it is and why. Do not
-trim the change to fit, and do not split it yourself.
+before it is green. When `close` says the fix outgrew the route, do not trim the change to fit.
 
 ## 5. One reader
 

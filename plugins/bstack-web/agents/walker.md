@@ -49,9 +49,8 @@ missing, say which and stop.
 
 ## The report
 
-Fill the report file: `ran` with every command and its outcome, each criterion with `result`,
-`evidence` per viewport (file names inside the evidence folder) and `note`, `findings`, and
-`notRun` with what you chose not to run and why. Do not run `walk.js record` and do not state
+Fill the report file as the output of `start` describes it, and `notRun` with what you chose
+not to run and why. Do not run `walk.js record` and do not state
 a verdict: the script derives it.
 
 Your final message is all the coordinator reads. At most 25 lines: what you ran, one line per

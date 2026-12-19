@@ -42,14 +42,10 @@ before (a variable, a port, a migration, a script).
 - What the change breaks on purpose, and says so in its commits, is not a finding.
 - Style, naming, structure and risks that need a future change to matter are not bugs.
 - Nothing found is a valid result.
-- When the output of `start` says the change is a fix, it asks two more questions. Answer both:
-  a yes is a finding with the place and what the real cause is, or where the same fault remains.
 
 ## The report
 
-Fill `bugs.json`: `read` with the files you read, `ran` with every command and its outcome, `findings` as
-`{ "file", "line", "severity", "proof", "command", "text" }` with `file` written as in
-`files.txt`, and `notReviewed` with what you left unread and why. Leave the repository as you
+Fill `bugs.json` as the output of `start` describes it. Leave the repository as you
 found it: `git status` must read as before, and what you created to run something (a link, a
 folder, a scratch file) is removed too, even where git ignores it. You never touch product code. Do not run
 `review.js`, do not launch agents and do not invoke the review skill.

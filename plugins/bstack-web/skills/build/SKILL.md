@@ -34,13 +34,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" start --spec <spec file> --repo <p
 ```
 
 When it answers that another change is under way in this checkout, do not delete or edit its
-records: the records are one per checkout. Build this change in a git worktree of its own, as
-the answer says, and tell the owner there are two changes open and where each one lives.
-
-
-It refuses a spec that is a draft, whose criteria were edited after the approval, or that has
-no `Spec:` line at all: that goes back to the owner through `define`. It lists the criteria and
-how each is proven.
+records, and tell the owner there are two changes open and where each one lives.
 
 ## 3. Cut the slices
 
@@ -95,10 +89,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/check.js" --repo <product repository>
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" close --repo <product repository>
 ```
 
-The check is long: run it in the background. `close` asks for a red and a green run of every
-criterion the spec says a test proves (or `covered`), everything committed, and the full check
-green. What it names as missing goes back to a builder; you do not record a red or a green for work you did
-not see.
+The check is long: run it in the background. What `close` names as missing goes back to a
+builder; you do not record a red or a green for work you did not see.
 
 Then the `review` skill, the `walk` skill and the `deliver` skill, in that order, without
 waiting for the owner: nobody has read this code or used the application yet. What they find

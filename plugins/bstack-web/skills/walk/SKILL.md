@@ -26,9 +26,7 @@ If there is none, write it first (last section).
 ## 2. Find the criteria
 
 The acceptance criteria are in the spec the owner approved (the `define` skill writes it).
-`start` refuses a spec that is a draft or whose criteria were edited after the approval: that
-goes back to the owner through `define`, it is not worked around. Only the criteria the spec
-says are proven by a walk are walked.
+What `start` refuses about the spec is not worked around.
 
 A change from before there were specs may have a written list instead: add the
 `<!-- bstack:criteria -->` marker above it and an ID to each line. If there is no list, stop
@@ -42,8 +40,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/check.js" --repo <product repository>
 node "${CLAUDE_PLUGIN_ROOT}/scripts/walk.js" start --criteria <file.md> --repo <product repository>
 ```
 
-`start` refuses code without a green full check, so run the check when `check.js --status` is
-not green; it is long, run it in the background. Add `--viewports` only when the recipe names
+Skip the check when `check.js --status` is already green; it is long, run it in the
+background. Add `--viewports` only when the recipe names
 other viewports than phone and desktop.
 
 ## 4. Send the walker
@@ -64,9 +62,8 @@ Do not edit the report. What the script answers decides what you do:
 
 - **NOT RECORDED**: send the list of holes to the same walker and record again.
 - **BLOCKED**: the environment, not the change. Tell the owner what blocks and stop.
-- **FAIL**: for each criterion not met and each defect, write a test that fails, fix, see it
-  green, commit. Then back to step 3 with a **new** walker: the one that saw the failure does
-  not judge the fix. After two rounds of fixes, a third FAIL stops the work: report it.
+- **FAIL**: do what it says, from step 3. After two rounds of fixes, a third FAIL stops the
+  work: report it.
 - **PASS** or **NOTES**: go on.
 
 ## 6. Report

@@ -120,7 +120,7 @@ Start from `${CLAUDE_SKILL_DIR}/spec-template.md`, in the place the recipe names
 node "${CLAUDE_PLUGIN_ROOT}/scripts/spec.js" check --spec <spec file>
 ```
 
-Fix what it names. It refuses a file name in the spec; say what the user gets instead.
+Fix what it names.
 
 ## 6. Show it and stop
 
@@ -137,11 +137,7 @@ When the owner approves:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/spec.js" approve --spec <spec file>
 ```
 
-Now commit the spec, and with it whatever the interview made you correct in the sources. In a
-session run without a person at the keyboard (`claude -p`) the approval cannot be recorded: the
-gate only takes it from a prompt a person typed. Leave the spec in draft and tell the owner the
-command to run. From here the criteria are frozen: the review and the walk refuse them if they
-change without a new approval.
+Now commit the spec, and with it whatever the interview made you correct in the sources.
 
 ## When the spec has to change after approval
 

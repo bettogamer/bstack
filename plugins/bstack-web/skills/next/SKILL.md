@@ -54,13 +54,9 @@ A line starting with `Plan:` says how far the plan is, which phases wait for the
 and which one is the next to define. It is the answer to "what is left?" and "what can we work
 on meanwhile?": read it out, do not rebuild it from the plan or from memory.
 
-- `Next: define - P3 ...`: open the phase with the `phase` skill of the core (its step 2,
-  `phase.js open P3`), then `define` from the contract it prints.
-- `Next: phase - P3 landed ...`: the change is in and the plan does not know. The `phase` skill
-  of the core from its step 4, before anything else.
-- `Next: nothing until the owner says how it went`: phases wait for the owner to look at them
-  deployed. Say which, and what each one should show. Do not open another to keep busy.
-- `Next: plan - ... is not signed`: the signature is the owner's.
+The `Next:` line of a plan says what to open and from which step. One needs more than it says:
+on `Next: nothing until the owner says how it went`, say which phases wait and what each one
+should show, and do not open another to keep busy.
 
 Only `phase.js` writes the state of a phase. A cell of the plan is never edited to match what
 the records say.
@@ -78,9 +74,7 @@ the records say.
 
 The five agents of this layer name their own model. When `.claude/bstack-web.json` of the
 project names another under `models` for an agent (`builder`, `walker`, `standards-reviewer`,
-`spec-reviewer`, `bug-hunter`), pass that one when you launch it. The model of the session is
-the owner's: when the script prints a `Model:` line and the session runs on another, say so
-once, before starting.
+`spec-reviewer`, `bug-hunter`), pass that one when you launch it.
 
 ## When the project has no `.claude/bstack-web.json`
 

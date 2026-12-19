@@ -38,8 +38,7 @@ folder with `diff.patch`, `files.txt` and `commits.txt`, and the path of your re
 
 ## The report
 
-Fill `standards.json`: `read`, `findings` as `{ "file", "line", "kind", "rule", "text", "fix" }`
-with `file` written as in `files.txt`, and `notReviewed` with what you left unread and why.
+Fill `standards.json` as the output of `start` describes it.
 Edit nothing else: you never touch product code. Do not run `review.js`, do not launch agents
 and do not invoke the review skill.
 

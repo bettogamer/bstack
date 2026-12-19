@@ -58,8 +58,7 @@ the test of the other criterion under a new name. If either fails, the criterion
 
 ## The report
 
-Fill `spec.json`: every criterion with `state`, `code`, `test` and `note`; `unasked`; and
-`notReviewed` with what you left unread and why. Edit nothing else: you never touch product
+Fill `spec.json` as the output of `start` describes it. Edit nothing else: you never touch product
 code. Do not run `review.js`, do not launch agents and do not invoke the review skill.
 
 Your final message is all the coordinator reads. At most 20 lines: one line per criterion

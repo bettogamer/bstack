@@ -56,9 +56,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" open --remote <remote> --base <b
 ```
 
 Run it with `--dry-run` first and read the page it prints. The script pushes the branch and
-opens the pull request; you never run `git push` or `gh pr create` for this. It refuses a
-branch that is deployed, and code whose build, check, review or walk is not green on the
-commit it would push: what it names goes back to that step, not around it. Once per change:
+opens the pull request; you never run `git push` or `gh pr create` for this. What it refuses
+goes back to the step it names, not around it. Once per change:
 every push starts the checks of the pull request again.
 
 ## 4. Watch
@@ -85,7 +84,7 @@ The merge is the owner's second gate. When their message asks for it by name:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" merge --method <as the recipe says> --repo <product repository>
 ```
 
-It merges the commit that was delivered and no other, and only with green checks. An answer to
+An answer to
 something the page asked ("take the shop's time zone") is not a merge: that is a change, and it
 goes through `build` first. If the owner merged it themselves, skip this step.
 
@@ -100,8 +99,7 @@ it is the only thing that tells another copy of the project (another machine, a 
 that this change is in. Never write the line by hand.
 
 Then what the recipe says comes after a merge: look at the deploy until the new code answers,
-tell the owner what is left on their side, clean the branch. Merged is not deployed until you
-saw it. After a one-way door, also look at what it changed where it is deployed, the way the
+tell the owner what is left on their side, clean the branch. After a one-way door, also look at what it changed where it is deployed, the way the
 recipe says to read it (the rows a migration rewrote: how many, and two of them by eye), and
 tell the owner what you saw.
 
