@@ -33,6 +33,11 @@ On a branch of its own, named as the recipe says:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" start --spec <spec file> --repo <product repository>
 ```
 
+When it answers that another change is under way in this checkout, do not delete or edit its
+records: the records are one per checkout. Build this change in a git worktree of its own, as
+the answer says, and tell the owner there are two changes open and where each one lives.
+
+
 It refuses a spec that is a draft, whose criteria were edited after the approval, or that has
 no `Spec:` line at all: that goes back to the owner through `define`. It lists the criteria and
 how each is proven.

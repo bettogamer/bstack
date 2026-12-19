@@ -126,6 +126,15 @@ function start(root, o) {
 
   // Coming back to the same work keeps what was already seen, for the criteria that did not change.
   const before = read(root);
+  // The records are one per checkout: opening a build next to another change would write over
+  // what was seen for it.
+  if (!(before && before.branch === branch)) {
+    const live = liveElsewhere(root, branch, before);
+    if (live.length) {
+      return refused('NOT OPENED', 'another change is under way in this checkout (' + live.join(' and ') + '), and its records live here: a build opened here would write over them. ' +
+        'Build this one in a worktree of its own (`git worktree add <dir> -b <branch> <base>`), which keeps its own records. If that change already landed, `deliver.js landed` records it; if it was abandoned, delete its branch.');
+    }
+  }
   const kept = {};
   if (before && before.branch === branch && before.specFile === specFile) {
     for (const c of criteria) {
@@ -154,6 +163,16 @@ function glob(g) {
     if (g[i + 1] === '/') { re += '(?:.*/)?'; i++; } else re += '.*';
   }
   return new RegExp('^' + re + '$');
+}
+
+// The other changes whose records live in this checkout: a build on another branch that still
+// exists and did not land, and a pull request from another branch that did not land.
+function liveElsewhere(root, branch, before) {
+  const d = readJson(path.join(path.dirname(file(root)), 'deliver.json'));
+  const live = [];
+  if (before && before.branch !== branch && hasBranch(root, before.branch) && !(d && d.state === 'landed' && d.branch === before.branch)) live.push('the build of "' + before.branch + '"');
+  if (d && d.state !== 'landed' && d.branch !== branch) live.push('the pull request ' + d.url);
+  return live;
 }
 
 // The changes that landed since a date: the specs of the project that say so (`deliver.js
@@ -201,10 +220,7 @@ function fix(root, o) {
     if (before && before.branch === branch) {
       return refused(what, 'this branch is building ' + before.specFile + '. What is found in a change that is still being built goes back to it as a slice, through `build`; a fix is of code that already landed.');
     }
-    const d = readJson(path.join(path.dirname(file(root)), 'deliver.json'));
-    const live = [];
-    if (before && hasBranch(root, before.branch) && !(d && d.state === 'landed' && d.branch === before.branch)) live.push('the build of "' + before.branch + '"');
-    if (d && d.state !== 'landed' && d.branch !== branch) live.push('the pull request ' + d.url);
+    const live = liveElsewhere(root, branch, before);
     if (live.length) {
       return refused(what, 'another change is under way in this checkout (' + live.join(' and ') + '), and its records live here: a fix opened here would write over them. ' +
         'Make the fix in a worktree of its own (`git worktree add <dir> -b <branch> <base>`), which keeps its own records. If that change already landed, `deliver.js landed` records it.');

@@ -163,6 +163,30 @@ test('opening again keeps what was seen for the criteria that did not change', (
   assert.strictEqual(run.slices.C3, undefined);
 });
 
+test('a second change does not write over the records of one still open in the same checkout', () => {
+  const { root, spec } = setup();
+  assert.strictEqual(go(root, 'start', '--spec', spec).code, 0);
+  go(root, 'red', '--criterion', 'C2', '--', 'node app.js');
+  const seen = JSON.stringify(builds.read(root));
+  const other = path.join(path.dirname(spec), 'other.md');
+  fs.copyFileSync(spec, other);
+  sh(root, ['checkout', '-q', '-b', 'feat-2', 'main']);
+  const r = go(root, 'start', '--spec', other);
+  assert.strictEqual(r.code, 1);
+  assert.match(last(r), /NOT OPENED.*another change is under way in this checkout \(the build of "feat"\).*worktree of its own/);
+  assert.strictEqual(JSON.stringify(builds.read(root)), seen);
+  // Back on its branch the first build opens again; once its branch is gone the second one may open.
+  sh(root, ['checkout', '-q', 'feat']);
+  assert.strictEqual(go(root, 'start', '--spec', spec).code, 0);
+  sh(root, ['checkout', '-q', 'feat-2']);
+  sh(root, ['branch', '-q', '-D', 'feat']);
+  assert.strictEqual(go(root, 'start', '--spec', other).code, 0);
+  // A pull request of another branch that has not landed holds the checkout too.
+  fs.writeFileSync(path.join(path.dirname(builds.file ? builds.file(root) : ''), 'deliver.json'), JSON.stringify({ state: 'open', branch: 'feat', url: 'https://github.com/acme/shop/pull/7' }));
+  sh(root, ['checkout', '-q', '-b', 'feat-3', 'main']);
+  assert.match(last(go(root, 'start', '--spec', spec)), /NOT OPENED.*the build of "feat-2" and the pull request https:\/\/github\.com\/acme\/shop\/pull\/7/);
+});
+
 test('a list of criteria nobody approved opens no build, and the review is shown what the build recorded', () => {
   const { root, spec } = setup();
   const list = path.join(tmp('bstack-web-build-list-'), 'criteria.md');
