@@ -14,40 +14,21 @@
 //   node verify.js --status [--repo <dir>]
 //
 // The criteria are the list or table under the `<!-- bstack:criteria -->` marker of a Markdown
-// file, each with an ID (C1, C2, AC-3...). The file may live in another repository.
+// file, each with an ID (C1, C2, AC-3...). The file may live in another repository. When it is
+// a spec (scripts/spec.js), it must be approved and unchanged since, and only the criteria it
+// says are proven by a walk are walked.
 // Exit code: 0 for PASS and NOTES (and for a start or a waiver that worked), 1 for anything else.
 
 const fs = require('fs');
 const path = require('path');
 const checks = require('./check.js');
+const specs = require('./spec.js');
 
-const MARK = '<!-- bstack:criteria -->';
+const { MARK, parseCriteria } = specs;
 const RESULTS = ['met', 'not-met', 'n/a'];
 const CLASSES = ['defect', 'design', 'decision'];
 const GOOD = ['pass', 'notes', 'waived'];
 const DEFAULT_VIEWPORTS = ['phone', 'desktop'];
-
-const ID = '([A-Z]{1,5}-?\\d+[a-z]?)';
-const LIST_ROW = new RegExp('^\\s*(?:[-*+]|\\d+[.)])\\s+(?:\\[[ xX]\\]\\s+)?[*_`]*' + ID + '[*_`]*\\s*[:.)\\-–—]*\\s*(.*)$');
-const TABLE_ROW = new RegExp('^\\s*\\|\\s*[*_`]*' + ID + '[*_`]*\\s*\\|\\s*(.*?)\\s*\\|');
-
-// The criteria of a Markdown text: [{ id, text }], or { error }.
-function parseCriteria(text) {
-  const at = text.indexOf(MARK);
-  if (at < 0) return { error: 'it has no `' + MARK + '` marker. Put the marker above the list of acceptance criteria, one per line with its ID: `- C1: what the user sees`.' };
-  const out = [];
-  const seen = new Set();
-  for (const line of text.slice(at + MARK.length).split(/\r?\n/)) {
-    if (/^\s*#/.test(line) || line.includes('<!-- bstack:')) break;
-    const m = line.match(LIST_ROW) || line.match(TABLE_ROW);
-    if (!m) continue;
-    if (seen.has(m[1])) return { error: 'the criterion ' + m[1] + ' appears twice.' };
-    seen.add(m[1]);
-    out.push({ id: m[1], text: m[2].trim() });
-  }
-  if (out.length === 0) return { error: 'no criterion follows the marker. Each one is a line with its ID: `- C1: what the user sees`.' };
-  return out;
-}
 
 function dir(root) {
   const d = checks.stampFile(root);
@@ -90,8 +71,14 @@ function start(root, o) {
   const file = path.resolve(o.criteria);
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch (_) { return blocked('the criteria file ' + file + ' cannot be read.'); }
-  const criteria = parseCriteria(text);
-  if (criteria.error) return blocked('the criteria file ' + file + ' cannot be used: ' + criteria.error);
+  const all = parseCriteria(text);
+  if (all.error) return blocked('the criteria file ' + file + ' cannot be used: ' + all.error);
+  const refusal = specs.refusal(text);
+  if (refusal) return blocked('the criteria of ' + file + ' cannot be walked: ' + refusal);
+  const spec = specs.state(text);
+  const criteria = all.filter(specs.isWalked);
+  const tested = all.filter((c) => !specs.isWalked(c));
+  if (criteria.length === 0) return blocked('no criterion of ' + file + ' is proven by a walk: every one names a test. There is nothing to see in the running application; if that is right, the owner waives the walk.');
   const viewports = o.viewports && o.viewports.length ? o.viewports : DEFAULT_VIEWPORTS;
   const tree = checks.workingTree(root);
   if (tree === null) return blocked('git could not describe the code of ' + root + '.');
@@ -109,10 +96,12 @@ function start(root, o) {
     findings: [],
     notRun: [],
   });
-  writeJson(runFile(root), { tree, startedAt: now.toISOString(), criteriaFile: file, criteria, viewports, evidence, report });
+  writeJson(runFile(root), { tree, startedAt: now.toISOString(), criteriaFile: file, spec: spec.kind, criteria, viewports, evidence, report });
 
   const lines = ['Walk opened for the code as it is now (' + tree.slice(0, 8) + ').', 'Criteria (' + criteria.length + '), each on ' + viewports.join(' and ') + ':'];
   for (const c of criteria) lines.push('  ' + c.id + '  ' + c.text);
+  if (tested.length) lines.push('Not walked, because the spec says a test proves them (the spec reviewer checks that the test exists): ' + tested.map((c) => c.id + ' (' + c.proof + ')').join(', '));
+  if (spec.kind === 'none') lines.push('Note: ' + spec.why + '. Say so wherever the verdict is reported.');
   lines.push('Evidence folder: ' + evidence);
   lines.push('Report to fill:  ' + report);
   lines.push('For each criterion: "result" is met, not-met or n/a (n/a needs a "note" saying why), and "evidence" names one file per viewport, saved in the evidence folder during this walk.');
@@ -178,7 +167,7 @@ function record(root, o) {
   const verdict = notMet.length || defects.length ? 'fail' : (findings.length || na.length ? 'notes' : 'pass');
   const now = o.now || new Date();
   writeJson(stampFile(root), {
-    verdict, tree, at: now.toISOString(), criteriaFile: run.criteriaFile, evidence: run.evidence,
+    verdict, tree, at: now.toISOString(), criteriaFile: run.criteriaFile, spec: run.spec || 'none', evidence: run.evidence,
     met: report.criteria.filter((c) => c.result === 'met').map((c) => c.id), notMet: notMet.map((c) => c.id), na: na.map((c) => c.id),
     findings: findings.map((f) => ({ class: f.class, text: String(f.text).trim() })),
   });

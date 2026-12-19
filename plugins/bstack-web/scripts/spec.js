@@ -1,0 +1,209 @@
+#!/usr/bin/env node
+'use strict';
+// bstack-web · checks and approves the spec of a change.
+// A spec is one short Markdown file the owner can read before anything is built: what the user
+// gets, the acceptance criteria, what stays out, and the decisions taken. It says nothing about
+// files or modules: whoever builds decides those. This script does not write the spec. It
+// refuses one that the later steps could not use, and it writes the owner's approval together
+// with a fingerprint of the criteria, so that the review and the walk can tell the criteria the
+// owner approved from criteria edited afterwards.
+//
+//   node spec.js check --spec <file.md> [--max-lines 80]
+//   node spec.js approve --spec <file.md> [--max-lines 80]
+//   node spec.js --status --spec <file.md>
+//
+// What a spec holds:
+//   a line `Spec: draft`                      this script turns it into `Spec: approved ...`
+//   <!-- bstack:criteria -->                  a table: ID | criterion | proven by
+//   <!-- bstack:out -->                       a list of what stays out, each with where it goes
+//   <!-- bstack:decisions -->  (optional)     a table: ID | decision | answer | by | criteria
+// "Proven by" is `walk` when the criterion is seen in the running application, or the level of
+// the test that proves it (unit, integration, contract...). "By" is owner, agent or client.
+// "Criteria" names the criteria a decision gave rise to, or `internal`.
+// Exit code: 0 for READY, APPROVED and a status of approved; 1 for anything else.
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const MARK = '<!-- bstack:criteria -->';
+const OUT_MARK = '<!-- bstack:out -->';
+const DECISIONS_MARK = '<!-- bstack:decisions -->';
+const MAX_LINES = 80;
+const WALK = 'walk';
+const BY = ['owner', 'agent', 'client'];
+
+const ID = '([A-Z]{1,5}-?\\d+[a-z]?)';
+const LIST_ROW = new RegExp('^\\s*(?:[-*+]|\\d+[.)])\\s+(?:\\[[ xX]\\]\\s+)?[*_`]*' + ID + '[*_`]*\\s*[:.)\\-–—]*\\s*(.*)$');
+const TABLE_ROW = new RegExp('^\\s*\\|\\s*[*_`]*' + ID + '[*_`]*\\s*\\|(.*)\\|\\s*$');
+const SPEC_LINE = /^[ \t]*\**Spec:\**[ \t]*(.*)$/m;
+const APPROVED = /^approved\s+(\S+(?:\s+\d\d:\d\d)?)\s*·\s*criteria\s+([0-9a-f]{12})\b/i;
+// A path to a source file: `apps/web/src/x.tsx`, `0024_price_source.sql`.
+const FILE_NAME = /(?:[\w.@-]+\/)+[\w.@-]+\.[a-z]{1,5}\b|\b[\w-]+\.(?:tsx?|jsx|mjs|cjs|sql|py|kt|scss|vue|svelte|ya?ml)\b/;
+
+const cells = (row) => row.split('|').map((c) => c.trim());
+const bare = (s) => String(s || '').replace(/[*_`]/g, '').trim();
+
+// The lines that follow a marker, up to the next heading or marker.
+function section(text, mark) {
+  const at = text.indexOf(mark);
+  if (at < 0) return null;
+  const out = [];
+  for (const line of text.slice(at + mark.length).split(/\r?\n/)) {
+    if (/^\s*#/.test(line) || line.includes('<!-- bstack:')) break;
+    out.push(line);
+  }
+  return out;
+}
+
+// The criteria of a Markdown text: [{ id, text, proof }], or { error }. `proof` is the third
+// cell of a table row, lower case, and is absent in a list.
+function parseCriteria(text) {
+  const lines = section(text, MARK);
+  if (lines === null) return { error: 'it has no `' + MARK + '` marker. Put the marker above the list of acceptance criteria, one per line with its ID: `- C1: what the user sees`.' };
+  const out = [];
+  const seen = new Set();
+  for (const line of lines) {
+    const row = line.match(TABLE_ROW);
+    const m = row || line.match(LIST_ROW);
+    if (!m) continue;
+    if (seen.has(m[1])) return { error: 'the criterion ' + m[1] + ' appears twice.' };
+    seen.add(m[1]);
+    if (!row) { out.push({ id: m[1], text: m[2].trim() }); continue; }
+    const rest = cells(m[2]);
+    const c = { id: m[1], text: rest[0] };
+    if (rest.length > 1) c.proof = bare(rest[1]).toLowerCase();
+    out.push(c);
+  }
+  if (out.length === 0) return { error: 'no criterion follows the marker. Each one is a line with its ID: `- C1: what the user sees`.' };
+  return out;
+}
+
+const isWalked = (c) => c.proof === undefined || c.proof.split(/[\s,+]+/).includes(WALK);
+
+// What the approval covers: every criterion, its text and how it is proven. Spacing and
+// emphasis do not count; a word does.
+function fingerprint(criteria) {
+  const norm = criteria.map((c) => [c.id, bare(c.text).replace(/\s+/g, ' '), c.proof || ''].join('\u241f')).join('\n');
+  return crypto.createHash('sha256').update(norm).digest('hex').slice(0, 12);
+}
+
+// Where a Markdown text stands as a spec: { kind, why }.
+//   none      it has no `Spec:` line: a list of criteria nobody approved through this script
+//   draft     a spec the owner has not approved
+//   approved  the criteria are the ones the owner approved
+//   changed   approved, and the criteria were edited afterwards
+function state(text) {
+  const line = String(text).match(SPEC_LINE);
+  if (!line) return { kind: 'none', why: 'the file has no `Spec:` line, so nobody approved these criteria through spec.js' };
+  const m = line[1].trim().match(APPROVED);
+  if (!m) return { kind: 'draft', why: 'the spec is a draft: the owner has not approved it' };
+  const criteria = parseCriteria(text);
+  if (criteria.error) return { kind: 'changed', why: 'the spec was approved on ' + m[1] + ', and its criteria can no longer be read: ' + criteria.error };
+  if (fingerprint(criteria) !== m[2].toLowerCase()) return { kind: 'changed', why: 'the criteria were edited after the owner approved them on ' + m[1] };
+  return { kind: 'approved', why: 'approved by the owner on ' + m[1], at: m[1] };
+}
+
+// Why the criteria of this text cannot be used by a later step, or null when they can.
+function refusal(text) {
+  const s = state(text);
+  if (s.kind === 'draft') return s.why + '. Show the owner the criteria and the decisions; when they approve, `spec.js approve` records it.';
+  if (s.kind === 'changed') return s.why + '. Criteria are not edited to fit what was built. Show the owner what changed and why; when they approve again, `spec.js approve` records it.';
+  return null;
+}
+
+// What keeps a spec from being approved, as a list of sentences.
+function problems(text, maxLines) {
+  const bad = [];
+  if (!SPEC_LINE.test(text)) bad.push('there is no `Spec: draft` line under the title');
+  const criteria = parseCriteria(text);
+  const ids = new Set();
+  if (criteria.error) bad.push('criteria: ' + criteria.error);
+  else {
+    for (const c of criteria) {
+      ids.add(c.id);
+      if (c.proof === undefined || c.proof === '') bad.push(c.id + ' does not say how it is proven: the criteria are a table `ID | criterion | proven by`, and "proven by" is `' + WALK + '` or the level of the test');
+      if (!c.text) bad.push(c.id + ' has no text');
+    }
+  }
+  const out = section(text, OUT_MARK);
+  if (out === null) bad.push('there is no `' + OUT_MARK + '` list: what stays out of this change, each with where it goes. "Nothing" is an answer; silence is not');
+  else if (!out.some((l) => /^\s*(?:[-*+]|\d+[.)])\s+\S/.test(l))) bad.push('the list under `' + OUT_MARK + '` is empty');
+
+  const decisions = section(text, DECISIONS_MARK);
+  const used = new Set();
+  for (const line of decisions || []) {
+    const row = line.match(TABLE_ROW);
+    if (!row) continue;
+    const rest = cells(row[2]);
+    const id = row[1];
+    if (rest.length < 4) { bad.push('decision ' + id + ' is not a full row: `ID | decision | answer | by | criteria`'); continue; }
+    const [, answer, by, links] = rest.map(bare);
+    if (!answer) bad.push('decision ' + id + ' has no answer: it is asked, or it is not in the spec');
+    if (!BY.includes(by.toLowerCase())) bad.push('decision ' + id + ' does not say who decided (' + BY.join(', ') + ')');
+    if (!links) { bad.push('decision ' + id + ' names no criterion: write the criteria it gave rise to, or `internal` when no user could tell'); continue; }
+    if (/^internal$/i.test(links)) continue;
+    for (const ref of links.split(/[\s,;]+/).filter(Boolean)) {
+      if (!ids.has(ref)) bad.push('decision ' + id + ' points to ' + ref + ', which is not a criterion');
+      used.add(ref);
+    }
+  }
+  const lines = String(text).split(/\r?\n/);
+  lines.forEach((l, i) => {
+    const hit = l.match(FILE_NAME);
+    if (hit) bad.push('line ' + (i + 1) + ' names a file (' + hit[0] + '): a spec says what the user gets, and whoever builds decides the files');
+  });
+  const count = lines.length - (lines[lines.length - 1] === '' ? 1 : 0);
+  if (count > maxLines) bad.push('it is ' + count + ' lines long and the ceiling is ' + maxLines + ': the owner approves what they can read. Cut the design of the solution; split the change if it is two');
+  return bad;
+}
+
+function parseArgs(argv) {
+  const o = { command: null, spec: null, maxLines: MAX_LINES, status: false, now: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--spec') o.spec = argv[++i];
+    else if (a === '--max-lines') o.maxLines = Number(argv[++i]) || MAX_LINES;
+    else if (a === '--status') o.status = true;
+    else if (!a.startsWith('--') && o.command === null) o.command = a;
+  }
+  return o;
+}
+
+const stop = (why) => ({ code: 1, lines: ['Spec: NOT READY - ' + why] });
+const pad = (n) => String(n).padStart(2, '0');
+const stampOf = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+
+function spec(o) {
+  if (!o.spec) return stop('name the spec with --spec <file.md>.');
+  const file = path.resolve(o.spec);
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (_) { return stop('the spec ' + file + ' cannot be read.'); }
+  const s = state(text);
+  if (o.status) return { code: s.kind === 'approved' ? 0 : 1, lines: ['Spec: ' + s.kind.toUpperCase() + ' - ' + s.why + '.'] };
+  if (o.command !== 'check' && o.command !== 'approve') return stop('unknown command "' + o.command + '". Use check, approve or --status.');
+
+  const bad = problems(text, o.maxLines);
+  if (bad.length) return { code: 1, lines: ['The spec cannot be approved as it is:'].concat(bad.map((b) => '  - ' + b), ['Spec: NOT READY - ' + bad.length + ' problem(s). Fix the spec, not the check.']) };
+  const criteria = parseCriteria(text);
+  const walked = criteria.filter(isWalked);
+  const summary = criteria.length + ' criteria, ' + walked.length + ' proven by a walk and ' + (criteria.length - walked.length) + ' by a test';
+  if (o.command === 'check') {
+    const lines = [];
+    if (walked.length === 0) lines.push('Note: no criterion is proven by a walk. Nobody will see this change in the running application.');
+    lines.push('Spec: READY - ' + summary + '. It is ' + s.kind + ': ' + s.why + '.');
+    return { code: 0, lines };
+  }
+  if (s.kind === 'approved') return { code: 0, lines: ['Spec: APPROVED - nothing to do: ' + s.why + ' and the criteria are the same.'] };
+  const line = 'Spec: approved ' + stampOf(o.now || new Date()) + ' · criteria ' + fingerprint(criteria);
+  fs.writeFileSync(file, text.replace(SPEC_LINE, line));
+  return { code: 0, lines: ['Spec: APPROVED - ' + summary + '. From here the criteria are frozen: the review and the walk refuse them if they are edited without a new approval.'] };
+}
+
+if (require.main === module) {
+  const result = spec(parseArgs(process.argv.slice(2)));
+  process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
+  process.exit(result.code);
+}
+
+module.exports = { MARK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, isWalked, fingerprint, state, refusal, problems };

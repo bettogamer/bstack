@@ -20,6 +20,10 @@ Take the criteria one at a time. For each, find in the code the place that does 
 test that would fail if that place were removed. Then read the change once more from the other
 side: is there behaviour in it that no criterion asks for?
 
+A criterion that comes with `[proven by: ...]` says where its proof was agreed: `walk` means the
+verifier will see it in the running application, and a test of it is still worth naming; any
+other word is the level of test that must exist. A test at another level is `partial`.
+
 ## What counts
 
 - **The criterion is the measure, not the code.** Read what it says a user gets, then look for

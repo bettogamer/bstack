@@ -25,6 +25,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const checks = require('./check.js');
 const walks = require('./verify.js');
+const specs = require('./spec.js');
 
 const KINDS = ['violation', 'judgement'];
 const STATES = ['implemented', 'partial', 'wrong', 'missing'];
@@ -120,12 +121,16 @@ function start(root, o) {
 
   let criteria = null;
   let criteriaFile = null;
+  let specKind = null;
   if (o.criteria) {
     criteriaFile = path.resolve(o.criteria);
     let text;
     try { text = fs.readFileSync(criteriaFile, 'utf8'); } catch (_) { return refused('the criteria file ' + criteriaFile + ' cannot be read.'); }
     criteria = walks.parseCriteria(text);
     if (criteria.error) return refused('the criteria file ' + criteriaFile + ' cannot be used: ' + criteria.error);
+    const refusal = specs.refusal(text);
+    if (refusal) return refused('the criteria of ' + criteriaFile + ' cannot be reviewed against: ' + refusal);
+    specKind = specs.state(text);
   }
 
   const now = o.now || new Date();
@@ -166,7 +171,8 @@ function start(root, o) {
   lines.push('  bugs       ' + reports.bugs);
   lines.push('             "read": the files read. "ran": { "command", "outcome" }. "findings": { "file", "line", "severity": high | medium | low, "proof": run | read, "command" when run, "text": the input and what goes wrong }.');
   lines.push('Every "file" is one of files.txt, as written there. "notReviewed" lists what an axis left unread, in any report.');
-  if (criteria) { lines.push('Criteria (' + criteria.length + '):'); for (const c of criteria) lines.push('  ' + c.id + '  ' + c.text); }
+  if (criteria) { lines.push('Criteria (' + criteria.length + '):'); for (const c of criteria) lines.push('  ' + c.id + '  ' + c.text + (c.proof ? '  [proven by: ' + c.proof + ']' : '')); }
+  if (specKind && specKind.kind === 'none') lines.push('Note: ' + specKind.why + '.');
   return { code: 0, lines };
 }
 

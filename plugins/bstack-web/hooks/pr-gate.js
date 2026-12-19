@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// bstack-web · pull request gate (PreToolUse hook). Three rules, all about `gh pr create` in a
+// bstack-web · pull request gate (PreToolUse hook). Three rules about `gh pr create` in a
 // web project (a repository whose package.json declares a check):
 //   check-before-pr   the commit it would publish carries a green stamp of the full check,
 //                     written by scripts/check.js;
@@ -9,7 +9,10 @@
 //   verify-before-pr  and a verdict of pass or notes from a walk through the running
 //                     application, written by scripts/verify.js.
 // A fourth rule guards the way out of the third: `verify.js waive` runs only when the prompt
-// being answered asks for it by name. Fails open: an error of our own never stops the work.
+// being answered asks for it by name. A fifth guards the start of the chain: a spec is approved
+// by the owner, so `spec.js approve` runs only when the prompt being answered approves, and an
+// approval line is never written into a file by hand.
+// Fails open: an error of our own never stops the work.
 
 const fs = require('fs');
 const path = require('path');
@@ -21,6 +24,7 @@ const GH_PR_CREATE = /\bgh(?:\.exe)?\s+pr\s+create\b/i;
 const CHECK_SCRIPT = path.join(__dirname, '..', 'scripts', 'check.js');
 const VERIFY_SCRIPT = path.join(__dirname, '..', 'scripts', 'verify.js');
 const REVIEW_SCRIPT = path.join(__dirname, '..', 'scripts', 'review.js');
+const SPEC_SCRIPT = path.join(__dirname, '..', 'scripts', 'spec.js');
 
 // `node <path>/verify.js [--option value]... waive`, with the path usually quoted.
 const WAIVE = /\bnode(?:\.exe)?\s+(?:Q|\S*verify\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+waive\b/i;
@@ -28,6 +32,14 @@ const NAMES_VERIFY = /verify\.js["']?(?:\s|$)/i;
 // "dispensa el recorrido", "sin verificar", "waive it", "skip the walk".
 const ASKS_WAIVER = /(?<![\p{L}\p{N}])(?:dispens[\p{L}]*|waiv[\p{L}]*|sin\s+(?:el\s+|la\s+)?(?:recorrido|verificar|verificaci[oó]n)|skip\s+(?:the\s+)?(?:walk|verif[\p{L}]*))/iu;
 const FORBIDS_WAIVER = /\b(?:no|nunca|ni|never|not|don'?t)\b[^.,;\n]{0,25}(?<![\p{L}\p{N}])(?:dispens|waiv|skip)/iu;
+
+// `node <path>/spec.js [--option value]... approve [--option value]...`.
+const APPROVE = /\bnode(?:\.exe)?\s+(?:Q|\S*spec\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+approve\b/i;
+const NAMES_SPEC = /spec\.js["']?(?:\s|$)/i;
+// "apruebo", "aprobado", "aprueba el spec", "approved", "I approve".
+const ASKS_APPROVAL = /(?<![\p{L}\p{N}])(?:aprueb|aprob|approv)[\p{L}]*/iu;
+const FORBIDS_APPROVAL = /\b(?:no|sin|nunca|ni|never|not|don'?t|without)\b[^.,;\n]{0,25}(?<![\p{L}\p{N}])(?:aprueb|aprob|approv)/iu;
+const APPROVED_LINE = /^[ \t]*\**Spec:\**[ \t]*approved\b.*$/im;
 
 // Everything that is text rather than command: heredoc bodies and quoted strings.
 function neutralize(command) {
@@ -74,10 +86,39 @@ function ownerWaives(prompt) {
   return typeof prompt === 'string' && ASKS_WAIVER.test(prompt) && !FORBIDS_WAIVER.test(prompt);
 }
 
+function ownerApproves(prompt) {
+  return typeof prompt === 'string' && ASKS_APPROVAL.test(prompt) && !FORBIDS_APPROVAL.test(prompt);
+}
+
+// A Write or an Edit that puts an approval line into a Markdown file. Returns null to allow.
+// A file that already carries that same line may keep it: editing the rest of an approved spec
+// is the business of the fingerprint, not of this rule.
+function evaluateFile(toolInput) {
+  if (!toolInput || typeof toolInput.file_path !== 'string' || !/\.md$/i.test(toolInput.file_path)) return null;
+  const text = typeof toolInput.content === 'string' ? toolInput.content : toolInput.new_string;
+  if (typeof text !== 'string') return null;
+  const line = text.match(APPROVED_LINE);
+  if (!line) return null;
+  let current = '';
+  try { current = fs.readFileSync(toolInput.file_path, 'utf8'); } catch (_) { current = ''; }
+  if (current.split(/\r?\n/).some((l) => l.trim() === line[0].trim())) return null;
+  return { rule: 'no-unasked-approval', reason: 'This writes a "Spec: approved" line into a file by hand. Owner rule: the approval of a spec is ' +
+    'written by `spec.js approve`, which checks the spec first, and only after the owner approves it. Write `Spec: draft`; when the ' +
+    'owner approves, run `node "' + SPEC_SCRIPT + '" approve --spec <file>`.' };
+}
+
 // Returns null to allow, or { rule, reason }. `prompt()` gives the owner's last prompt.
 function evaluate(command, cwd, prompt) {
   if (typeof command !== 'string') return null;
   const bare = stripQuotes(neutralize(command));
+  if (NAMES_SPEC.test(command) && APPROVE.test(bare)) {
+    let said = null;
+    try { said = prompt ? prompt() : null; } catch (_) { said = null; }
+    if (ownerApproves(said)) return null;
+    return { rule: 'no-unasked-approval', reason: 'The command runs `spec.js approve`. Owner rule: a spec is approved by the owner, and the ' +
+      'prompt you are answering does not approve it. Do not retry. Show the owner the criteria, what stays out and the decisions you ' +
+      'took for them, and stop; run it when they answer that they approve.' };
+  }
   if (NAMES_VERIFY.test(command) && WAIVE.test(bare)) {
     let said = null;
     try { said = prompt ? prompt() : null; } catch (_) { said = null; }
@@ -119,7 +160,9 @@ function main() {
   let input;
   try { input = JSON.parse(fs.readFileSync(0, 'utf8')); } catch (_) { return; }
   if (!input || input.hook_event_name !== 'PreToolUse') return;
-  const hit = evaluate(input.tool_input && input.tool_input.command, input.cwd || process.cwd(), () => lastOwnerPrompt(input.transcript_path));
+  const hit = /^(?:Write|Edit)$/.test(input.tool_name || '')
+    ? evaluateFile(input.tool_input)
+    : evaluate(input.tool_input && input.tool_input.command, input.cwd || process.cwd(), () => lastOwnerPrompt(input.transcript_path));
   if (!hit) return;
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {
@@ -135,4 +178,4 @@ if (require.main === module) {
   process.exit(0);
 }
 
-module.exports = { evaluate, targetDir, lastOwnerPrompt };
+module.exports = { evaluate, evaluateFile, targetDir, lastOwnerPrompt };

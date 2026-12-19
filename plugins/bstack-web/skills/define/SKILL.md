@@ -1,0 +1,107 @@
+---
+name: define
+description: The procedure for agreeing what a web change is before anything is built. It ends in one short spec the owner approves, with the acceptance criteria that the review and the walk will hold the code to. Use when the owner brings a feature, a change or a request to build, says "define", "definamos", "abre la feature" or "spec", or when a review or a walk is refused because the spec is a draft or was edited.
+---
+
+# Define
+
+The owner approves one page they can read: what the user gets, how anyone will know it works,
+what stays out, and what was decided. Not the design of the solution: files, modules and names
+belong to whoever builds, and a spec that fixes them is wrong by the first commit.
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/spec.js" --status --spec <spec file>
+```
+
+Copy the steps to your task list. Define in one session and build in another.
+
+## 1. Find the recipe
+
+The recipe is a skill of the project named `define-<app>`: where specs live, which sources to
+read and how, who decides what, the words of the domain. Look for it in `.claude/skills/` of
+the repository you are in and of the product repository. If there is none, write it first
+(last section).
+
+## 2. Read before asking
+
+Read what the recipe names for this change, and the code the change will touch, by search and
+by section, not whole files; send a subagent for anything long and take back its conclusions.
+List every point where the sources disagree with each other or with the code, and every point
+nobody settled.
+
+Then the premise: what is the smallest cut of this that the user can see working? If it is
+smaller than what was asked, that is your first question.
+
+## 3. Sort every open point
+
+| The point is | What you do |
+|---|---|
+| A fact the code, the data or a document can answer | Look it up. Never ask it |
+| A choice that is cheap to change later and that no user could tell | Decide it. It goes in the spec as yours |
+| A choice about what the user gets, or one that is costly to undo (stored data, a public contract, money, permissions) | Ask the owner |
+| Something only the client or another person knows | Do not decide for them: take the answer the recipe says to take meanwhile, and mark it `client` |
+| How something should look or feel | Talking will not settle it. Build a throwaway version on a branch, show screenshots of it, and come back with the answer |
+
+## 4. Ask in rounds
+
+A round is every question that does not depend on the answer to another open one, up to four,
+asked together with AskUserQuestion. Each one stands alone, gives a concrete example with real
+values, and puts your recommended option first with its reason. A question whose options
+depend on an answer you do not have yet waits for the next round.
+
+After each round, recompute what is open. If the owner's answer contradicts a source, the source
+is what gets corrected; say which. The interview is over when nothing open is the owner's.
+
+## 5. Write the spec
+
+Start from `${CLAUDE_SKILL_DIR}/spec-template.md`, in the place the recipe names. Its rules:
+
+- **A criterion is something a person who never saw the code could check**: who (the role),
+  what they do, what they then see, with the values. Every rule the interview settled that a
+  user can tell becomes a criterion or part of one; the role that must not be able to do it gets
+  its own.
+- **Proven by** is `walk` when it is seen in the running application. When it cannot be seen
+  there (what happens when the thousandth row fails), it is the level of the test that proves it.
+- **Decisions** carry every answer of the owner and every choice you made alone. A decision
+  that changed nothing a user can tell is `internal`.
+- **Out** names what was asked or expected and is not in this change, and where it goes.
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/spec.js" check --spec <spec file>
+```
+
+Fix what it names. It refuses a file name in the spec; say what the user gets instead.
+
+## 6. Show it and stop
+
+In one message: the criteria as written, what stays out, and the decisions you took alone, each
+in a line. Nothing about how you will build it. Ask the owner to approve or to change it, and
+end the turn. Do not build, do not open a branch, do not start the next step.
+
+## 7. Record the approval
+
+When the owner approves:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/spec.js" approve --spec <spec file>
+```
+
+Commit the spec. From here the criteria are frozen: the review and the walk refuse them if they
+change without a new approval.
+
+## When the spec has to change after approval
+
+Building teaches things. A criterion that turns out wrong or impossible is not edited to fit
+the code: tell the owner which criterion, what you found and what you propose, change it when
+they agree, and run `approve` again. A choice of yours that changed and that no user can tell
+needs no approval: the decisions table is not frozen.
+
+## When there is no recipe
+
+Answer from the repository and ask the owner only what it cannot answer: where specs are kept
+and how they are named; which documents say what the product must do, and how to read them
+without loading them whole; who decides what (the owner, a client) and what to do while a
+client's answer is pending; the words of the domain and the language specs are written in; the
+rules every change of this product must meet (roles, sizes, permissions). Write
+`.claude/skills/define-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`, with real
+paths and names, nothing left as a placeholder.

@@ -26,9 +26,11 @@ Copy the steps to your task list.
   (last section).
 - **Base**: the branch, tag or commit the change departs from. Take it from what the owner said
   or from the branch the pull request will target. If you cannot tell, ask; do not guess.
-- **Criteria**: the list under the `<!-- bstack:criteria -->` marker, the same file the walk
-  will use. If the change has none, say so to the owner and go on without `--criteria`: the
-  spec axis will not run and the record will say it. Do not write criteria from the diff.
+- **Criteria**: the spec the owner approved (the `define` skill writes it), the same file the
+  walk will use. `start` refuses a spec that is a draft or whose criteria were edited after the
+  approval: that goes back to the owner through `define`, it is not worked around. If the
+  change has no spec, say so to the owner and go on without `--criteria`: the spec axis will
+  not run and the record will say it. Do not write criteria from the diff.
 
 ## 2. Open the review
 

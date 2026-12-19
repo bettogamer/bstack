@@ -25,10 +25,15 @@ If there is none, write it first (last section).
 
 ## 2. Find the criteria
 
-The acceptance criteria are a list under the `<!-- bstack:criteria -->` marker of a Markdown
-file, each with an ID. If the change has a written list without the marker, add the marker above
-it and the IDs to its lines. If it has no list, stop and ask the owner where the criteria are.
-Do not write them from the diff: that verifies the code against itself.
+The acceptance criteria are in the spec the owner approved (the `define` skill writes it).
+`start` refuses a spec that is a draft or whose criteria were edited after the approval: that
+goes back to the owner through `define`, it is not worked around. Only the criteria the spec
+says are proven by a walk are walked.
+
+A change from before there were specs may have a written list instead: add the
+`<!-- bstack:criteria -->` marker above it and an ID to each line. If there is no list, stop
+and ask the owner where the criteria are. Do not write them from the diff: that verifies the
+code against itself.
 
 ## 3. Open the walk
 
