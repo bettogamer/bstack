@@ -437,8 +437,12 @@ test('with two phases waiting for the owner no other is offered, and with one th
   r = at(t.home);
   assert.match(nextLine(r), /^Next: define - P3 "Undo a change"/);
   assert.match(planLineOf(r), /1 of 3 phases verified; waiting for the owner's verdict: P2/);
+  // Briefly, 2026-12-19: P2 landed, the next session was opened to push and ended in "done";
+  // nobody asked for the verdict again and the editor offered to start P3.
+  assert.match(r.lines[0], /^First: P2 landed and the owner has not said how it went\. .*ask for the verdict at the end of your first answer/);
   planned(t, true, ['verified', 'built', 'waived']);
   assert.match(nextLine(at(t.home)), /^Next: nothing until the owner says how it went - P2 landed and waits/);
+  assert.ok(!at(t.home).lines.some((l) => l.startsWith('First:')), 'the Next line already says it');
 });
 
 test('a finished plan asks for nothing, and two open plans are named instead of guessed', () => {

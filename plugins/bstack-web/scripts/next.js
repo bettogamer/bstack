@@ -261,8 +261,23 @@ function model(place, next) {
   return typeof m === 'string' && m ? ['Model: the project runs the session of "' + step + '" on ' + m + '. If this session is on another, say so before starting.'] : [];
 }
 
-// { code, lines, flight }: `flight` is true when a change is under way and a step is waiting.
+// A phase that landed and that the owner has not judged is said before anything else, whatever
+// the step that comes next: a session opened for something else ends without asking, and the
+// phase stays `built` with nobody waiting for it.
 function next(o) {
+  const r = route(o);
+  if (r.code !== 0) return r;
+  let plan = null;
+  try { const place = locate(o.repo); plan = place && place.product ? planOf(place, place.product) : null; } catch (_) { plan = null; }
+  if (!plan || plan.problem) return r;
+  const built = waitingVerdict(plan);
+  if (!built.length || r.lines.some((l) => l.startsWith('Next: nothing until the owner says how it went'))) return r;
+  const first = 'First: ' + ids(built) + ' landed and the owner has not said how it went. Whatever this session is for, ask for the verdict at the end of your first answer, with the steps of its test; the `phase` skill of the core (step 6) records it.';
+  return Object.assign({}, r, { flight: true, lines: [first].concat(r.lines) });
+}
+
+// { code, lines, flight }: `flight` is true when a change is under way and a step is waiting.
+function route(o) {
   const place = locate(o.repo);
   if (!place) return { code: 1, flight: false, lines: ['Next: UNKNOWN - ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
   if (!place.product) return { code: 1, flight: false, lines: ['Next: UNKNOWN - the product named in ' + path.join(place.here, CONFIG) + ' (' + place.productNamed + ') is not a git repository.'] };

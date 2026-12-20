@@ -52,7 +52,9 @@ feature, however few lines it takes.
 
 A line starting with `Plan:` says how far the plan is, which phases wait for the owner's verdict
 and which one is the next to define. It is the answer to "what is left?" and "what can we work
-on meanwhile?": read it out, do not rebuild it from the plan or from memory.
+on meanwhile?": read it out, do not rebuild it from the plan or from memory. A line starting with
+`First:` names a phase that landed and that the owner has not judged: ask for that verdict in
+your first answer, whatever the session was opened for.
 
 The `Next:` line of a plan says what to open and from which step. One needs more than it says:
 on `Next: nothing until the owner says how it went`, say which phases wait and what each one
