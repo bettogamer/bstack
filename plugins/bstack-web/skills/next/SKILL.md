@@ -92,6 +92,8 @@ project names another under `models` for an agent (`builder`, `walker`, `standar
 A line starting with `Model:` names the model the session of `define` or of `build` runs on:
 `fable` to define and `opus` to build, unless the project names another under `models`. When
 this session is on a different one, tell the owner before starting; they change it, you do not.
+A session that stops before that step (a spec approved, a verdict recorded, a session past its
+size) ends with the line the `Model:` line gives, so the owner opens the next one on that model.
 
 ## When the project has no `.claude/bstack-web.json`
 

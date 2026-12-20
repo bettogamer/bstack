@@ -356,8 +356,16 @@ function run(argv) {
     verdict: opts.note ? `${value} - ${opts.note}` : value, commit: headCommit(opts.repo),
   };
   write(withVerdictRow(plan, withState(plan, id, state), row));
-  const left = untested(parsePlan(fs.readFileSync(file, 'utf8'))).length;
-  return { code: 0, out: `${id}: ${value} recorded, state ${state}. Built and not tested: ${left} of ${UNTESTED_CAP}.` };
+  const after = parsePlan(fs.readFileSync(file, 'utf8'));
+  const left = untested(after).length;
+  // Briefly, 2026-12-20: the session that recorded a verdict ended with "sigue con P5" and no
+  // word of the model, and the owner found out at the start of the next one. Where to go on is
+  // said here, at the end; the platform adds the step and the model when it has them.
+  const coming = state === 'built' ? null : after.phases.find((p) => p.state === 'planned');
+  const nextLine = !coming ? ''
+    : left >= UNTESTED_CAP ? `\nNext to open: ${coming.id}, once one of the built phases is tested.`
+      : `\nNext to open: ${coming.id} "${coming.name}", in a new session, not this one. End the session with one line that says so; in a web project the \`next\` script of bstack-web adds the step and the model it runs on.`;
+  return { code: 0, out: `${id}: ${value} recorded, state ${state}. Built and not tested: ${left} of ${UNTESTED_CAP}.${nextLine}` };
 }
 
 if (require.main === module) {

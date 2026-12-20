@@ -42,6 +42,7 @@ test('the notice is given once per step and names the size and the threshold', (
   assert.match(notice(163400, 150000, -1), /^bstack \[session-size\]: .* at 163k tokens \(threshold 150k\)/);
   assert.strictEqual(notice(170000, 150000, 0), null);
   assert.match(notice(205000, 150000, 0), /205k/);
+  assert.match(notice(163400, 150000, -1), /End with one line that names the step the new session opens and.*the model it runs on/);
 });
 
 test('the threshold comes from BSTACK_SESSION_BIG, and a wrong value falls back to 150k', () => {

@@ -72,7 +72,10 @@ function notice(context, big, said, doing = ON_PROMPT) {
     doing + 'Then tell the owner ' +
     'the session is large, write the handoff where the project keeps it (what is done, what is ' +
     'verified, what comes next, the files that matter; point to plans and commits instead of ' +
-    'repeating them) and propose to continue in a new session.';
+    'repeating them) and propose to continue in a new session. End with one line that names the ' +
+    'step the new session opens and, when the project says it, the model it runs on (in a web ' +
+    'project, the `Model:` line of the `next` script of bstack-web): the owner picks the model ' +
+    'before opening it.';
 }
 
 const stateFile = (sessionId) => path.join(os.tmpdir(), 'bstack-session-size-' + String(sessionId).replace(/[^\w-]/g, '_'));

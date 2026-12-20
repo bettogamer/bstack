@@ -139,6 +139,10 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/spec.js" approve --spec <spec file>
 
 Now commit the spec, and with it whatever the interview made you correct in the sources.
 
+The build goes in another session. Run the `next` script (the `next` skill says how) and end
+with the one line its `Model:` line gives for the owner, such as "Next session: build, on
+opus": they change the model before they open it.
+
 ## When the spec has to change after approval
 
 Building teaches things. A criterion that turns out wrong or impossible is not edited to fit

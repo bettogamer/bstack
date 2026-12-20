@@ -556,6 +556,7 @@ test('a project that names no model gets fable to define and opus to build, and 
   sh(alone, ['checkout', '-q', 'main']);
   sh(alone, ['branch', '-q', '-D', 'gone']);
   assert.match(at(alone).lines.join('\n'), /Next: build - .*\nModel: the session of "build" runs on opus/);
+  assert.match(at(alone).lines.find((l) => l.startsWith('Model:')), /ends with one line for the owner: "Next session: build, on opus"\.$/);
 });
 
 // ---------------------------------------------------------------- worktrees and the order of the plan

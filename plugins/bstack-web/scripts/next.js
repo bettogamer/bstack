@@ -332,7 +332,9 @@ function model(place, next) {
   const m = step && place.models[step];
   if (typeof m !== 'string' || !m) return [];
   const whose = place.modelsNamed[step] === m ? 'the project runs the session of "' + step + '" on ' + m : 'the session of "' + step + '" runs on ' + m + ' (`models` in ' + CONFIG + ' names another)';
-  return ['Model: ' + whose + '. If this session is on another, say so before starting.'];
+  // Briefly, 2026-12-20: this line was read only when a session opened, already on a model; the
+  // session that ended before it said "sigue con P5" and not which model to open it on.
+  return ['Model: ' + whose + '. If this session is on another, say so before starting. A session that stops before this step ends with one line for the owner: "Next session: ' + step + ', on ' + m + '".'];
 }
 
 // A phase that landed and that the owner has not judged is said before anything else, whatever

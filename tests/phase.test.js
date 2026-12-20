@@ -141,6 +141,7 @@ test('a pass verdict verifies the phase and adds its row', () => {
   const r = run(['verdict', 'P2', 'pass', '--client', 'Forever 1.60.1', '--date', '2026-12-20', '--repo', repo]);
   assert.strictEqual(r.code, 0);
   assert.match(r.out, /Built and not tested: 0 of 2/);
+  assert.match(r.out, /\nNext to open: P3 "Estado Cumplido", in a new session, not this one\. End the session with one line/);
   const plan = parsePlan(read(repo));
   assert.strictEqual(plan.phases[1].state, 'verified');
   assert.deepStrictEqual(plan.verdicts[1], { date: '2026-12-20', phase: 'P2', client: 'Forever 1.60.1', verdict: 'pass', commit: '-' });
@@ -149,10 +150,11 @@ test('a pass verdict verifies the phase and adds its row', () => {
 
 test('a failed test leaves the phase built, so it still counts against the cap', () => {
   const repo = repoWith(PLAN);
-  run(['verdict', 'P2', 'fail', '--client', 'Retail 12.1.7', '--note', 'el contador no sube | en grupo', '--date', '2026-12-20', '--repo', repo]);
+  const r = run(['verdict', 'P2', 'fail', '--client', 'Retail 12.1.7', '--note', 'el contador no sube | en grupo', '--date', '2026-12-20', '--repo', repo]);
   const plan = parsePlan(read(repo));
   assert.strictEqual(plan.phases[1].state, 'built');
   assert.strictEqual(plan.verdicts[1].verdict, 'fail - el contador no sube \\| en grupo');
+  assert.doesNotMatch(r.out, /Next to open/, 'after a fail the session fixes it, it does not end');
   assert.deepStrictEqual(plan.errors, []);
 });
 

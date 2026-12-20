@@ -73,5 +73,6 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" verdict P3 fail --client "<client 
   **post-wipe**; in a web project, **fix**), commit, ask for the test again, and record the new verdict as a new row.
 - `waived` is the owner's word, never yours: `verdict P3 waived --note "<their reason>"`.
 
-Then commit the plan with the new row, and tell the owner what `phase.js status` says is
-next. Do not open the next phase in this session.
+Commit the plan with the new row. End the session with one line: the phase `verdict` names,
+and in a web project the step and model from the `next` script of bstack-web ("Next session:
+P5, define, on fable"); the owner picks the model before opening it. Do not open it here.
