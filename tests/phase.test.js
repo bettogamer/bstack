@@ -378,3 +378,25 @@ test('a plan kept in docs/plan is found too, and the web layer finds the same on
   assert.strictEqual(layer.UNTESTED_CAP, UNTESTED_CAP);
   assert.strictEqual(layer.PHASES_MARK, require('../scripts/phase.js').PHASES_MARK);
 });
+
+test('a phases table inside a code fence is an example, not the plan of the repository', () => {
+  // bstack, 2026-12-20: its README shows a plan in a fenced block, with P2 `built`, and the
+  // repository has no plan. Every session opened there was told to ask for the verdict of P2.
+  const fenced = '# A tool\n\nA plan looks like this:\n\n```markdown\n' + PLAN + '\n```\n\nMore text.\n';
+  const repo = tmp();
+  fs.writeFileSync(path.join(repo, 'README.md'), fenced);
+  assert.throws(() => findPlan(repo), /no plan with a/);
+  const layer = require('../plugins/bstack-web/scripts/lib/plan.js');
+  assert.strictEqual(layer.find(repo), null);
+  assert.match(parsePlan(fenced).errors.join('; '), /no "<!-- bstack:phases -->" marker/);
+  // A plan that shows an example before its own table is read from its own table.
+  const real = PLAN.replace('| built |', '| verified |').replace('| **P3** | Estado Cumplido | planned |', '| **P3** | Estado Cumplido | built |');
+  const both = '~~~\n' + PLAN + '\n~~~\n\n' + real;
+  fs.mkdirSync(path.join(repo, 'docs'));
+  fs.writeFileSync(path.join(repo, 'docs', 'plan-quests.md'), both);
+  assert.strictEqual(path.basename(findPlan(repo)), 'plan-quests.md');
+  const states = (phases) => phases.map((p) => p.state).join(' ');
+  assert.strictEqual(states(parsePlan(both).phases), 'verified verified built planned');
+  assert.strictEqual(states(layer.find(repo).phases), 'verified verified built planned');
+  assert.strictEqual(parsePlan(both).verdicts.length, 1, 'the verdicts of the example are not the verdicts of the plan');
+});

@@ -16,10 +16,22 @@ const cellsOf = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').spli
 const plain = (cell) => String(cell || '').replace(/[*`]/g, '').trim();
 const isSeparator = (line) => /^\|[\s:|-]+$/.test(line.trim());
 
+// A marker inside a fenced code block is a plan shown as an example (a README, a template quoted
+// in a note), not a plan: it is not found, and its tables are not read.
+function markAt(lines, mark) {
+  let fence = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*(`{3,}|~{3,})/);
+    if (m) { if (fence === null) fence = m[1][0]; else if (m[1][0] === fence) fence = null; continue; }
+    if (fence === null && lines[i].trim() === mark) return i;
+  }
+  return -1;
+}
+
 // { signed, phases: [{ id, name, state, shows }] }, or null when the text holds no phases table.
 function parse(text) {
   const lines = text.split(/\r?\n/);
-  const at = lines.findIndex((l) => l.trim() === PHASES_MARK);
+  const at = markAt(lines, PHASES_MARK);
   if (at === -1) return null;
   const signed = lines.map((l) => l.match(/^\s*\**Signed:\**\s*(\d{4}-\d{2}-\d{2})\b/)).find(Boolean);
   const phases = [];

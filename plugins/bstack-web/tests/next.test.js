@@ -445,6 +445,17 @@ test('with two phases waiting for the owner no other is offered, and with one th
   assert.ok(!at(t.home).lines.some((l) => l.startsWith('First:')), 'the Next line already says it');
 });
 
+test('a plan shown as an example in a code fence asks for no verdict', () => {
+  // bstack, 2026-12-20: the README of a repository with no plan shows one in a fenced block.
+  const t = setup();
+  fs.rmSync(t.spec);
+  fs.writeFileSync(path.join(t.home, 'README.md'), ['# A tool', '', '```markdown', PLAN(true, ['verified', 'built', 'planned']), '```', ''].join('\n'));
+  const r = at(t.home);
+  assert.ok(!r.lines.some((l) => l.startsWith('First:')), r.lines.join(' / '));
+  assert.ok(!planLineOf(r), 'an example is not the plan of the project');
+  assert.match(nextLine(r), /NONE/);
+});
+
 test('a finished plan asks for nothing, and two open plans are named instead of guessed', () => {
   const t = setup();
   fs.rmSync(t.spec);

@@ -53,10 +53,22 @@ const cellsOf = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').spli
 const plain = (cell) => cell.replace(/[*`]/g, '').trim();
 const isSeparator = (line) => /^\|[\s:|-]+$/.test(line.trim());
 
+// A marker inside a fenced code block is a plan shown as an example (a README, a template quoted
+// in a note), not a plan: it is not found, and its tables are not read.
+function markAt(lines, mark) {
+  let fence = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*(`{3,}|~{3,})/);
+    if (m) { if (fence === null) fence = m[1][0]; else if (m[1][0] === fence) fence = null; continue; }
+    if (fence === null && lines[i].trim() === mark) return i;
+  }
+  return -1;
+}
+
 // The table that follows a marker: { rows: [{ line, cells }], end } where `line` is a
 // line index and `end` the index of the last table line. Null when there is no marker.
 function tableAfter(lines, mark) {
-  const at = lines.findIndex((l) => l.trim() === mark);
+  const at = markAt(lines, mark);
   if (at === -1) return null;
   let i = at + 1;
   while (i < lines.length && lines[i].trim() === '') i++;
@@ -134,7 +146,7 @@ function findPlan(repo, explicit) {
       if (!name.endsWith('.md')) continue;
       const file = path.join(dir, name);
       const text = fs.readFileSync(file, 'utf8');
-      if (!text.split(/\r?\n/).some((l) => l.trim() === PHASES_MARK)) continue;
+      if (markAt(text.split(/\r?\n/), PHASES_MARK) === -1) continue;
       found.push({ file, open: parsePlan(text).phases.some((p) => p.state === 'planned' || p.state === 'built') });
     }
   }
