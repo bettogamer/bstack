@@ -256,3 +256,19 @@ test('the gate asks for the review after the check and before the walk, and the 
   assert.strictEqual(s.status, 0);
   assert.match(s.stdout, /^Review: CLOSED - review closed/);
 });
+
+// Briefly, 2026-12-19: 13 of 26 findings were "no test proves this criterion" on criteria the
+// approved spec proves by walking, each declined with the same paragraph.
+test('a criterion the spec proves by walking is not a finding for having no test', () => {
+  const root = makeRepo();
+  const file = path.join(tmp('bstack-web-criteria-'), 'spec.md');
+  fs.writeFileSync(file, ['# Export', '', '<!-- bstack:criteria -->', '| ID | Criterion | Proven by |', '|---|---|---|',
+    '| C1 | The button downloads a file | walk |', '| C2 | A seller does not see the button | unit |', ''].join('\n'));
+  assert.strictEqual(go(root, { command: 'start', base: 'main', criteria: file }).code, 0);
+  fill(root, (r) => { for (const c of r.spec.criteria) c.test = ''; });
+  const out = go(root, { command: 'record' });
+  assert.strictEqual(out.code, 0);
+  const text = out.lines.join('\n');
+  assert.match(text, /## spec \(1\)\n {2}P1 {2}\[untested\] {2}app\.ts:1 {2}no test proves this criterion {2}<- C2: /);
+  assert.doesNotMatch(text, /<- C1: /);
+});

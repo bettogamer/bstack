@@ -273,6 +273,12 @@ function next(o) {
   const sha = git(product, ['rev-parse', 'HEAD']);
   const run = builds.read(product);
   const d = delivers.read(product);
+  // With no folder of specs named in the configuration, specs are where this copy last kept
+  // one: next to the spec of its build or of its delivery. Read from a record, not guessed.
+  if (!place.specsDir) {
+    const known = (run && run.specFile) || (d && d.specFile);
+    if (known && fs.existsSync(path.dirname(known))) place.specsDir = path.dirname(known);
+  }
   const plan = planOf(place, product);
   const planLines = plan ? [planLine(plan)] : [];
   const out = (lines, nextLine, building) => {

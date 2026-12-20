@@ -15,10 +15,14 @@ const ASKS_MERGE = /(?<![\p{L}\p{N}])(?:fusi[oó]n|merg)[\p{L}]*/iu;
 const FORBIDS_MERGE = /\b(?:no|sin|nunca|ni|never|not|don'?t|without)\b[^.;\n]{0,25}(?<![\p{L}\p{N}])(?:fusi[oó]n|merg)/iu;
 const GH_REPO_PUSH = /\bgh(?:\.exe)?\s+repo\s+create\b[^\n;|&]*\s--push\b/i;
 
-// "push", "pushea", "pushes": the owner works in Spanish and in English.
-const ASKS = /\bpush\w*/i;
-// "no hagas push", "sin push", "don't push yet": a prompt that names the push to forbid it.
-const FORBIDS = /\b(?:no|sin|nunca|ni|never|not|don'?t|without)\b[^.;\n]{0,25}\bpush/i;
+// "push", "pushea", "pushes": the owner works in Spanish and in English. In Spanish a push is
+// also asked for with the verb: "sube main", "súbelo", "sube los commits a main". The verb only,
+// so "subagente" or "subdirectorio" ask for nothing, and "sube la versión" is a bump, not a push.
+const SUBE = "(?<![\\p{L}\\p{N}])s[uú]b(?:e|a|o|í|ir|an|en|as|es)(?:l[oa]s?|me)?(?![\\p{L}\\p{N}])(?!\\s+(?:(?:la|de|el)\\s+)?(?:n[uú]mero\\s+de\\s+)?versi[oó]n)";
+const ASKS = new RegExp('\\bpush\\w*|' + SUBE, 'iu');
+// "no hagas push", "sin push", "don't push yet", "no lo subas": a prompt that names the push to
+// forbid it.
+const FORBIDS = new RegExp("\\b(?:no|sin|nunca|ni|never|not|don'?t|without)\\b[^.;\\n]{0,25}(?:\\bpush|" + SUBE + ')', 'iu');
 
 // A pull request or a release is asked for with a verb: "abre un PR", "crea la release",
 // "open a pull request". "Revisa el PR 12" and "arranca P6, el release" ask for neither.

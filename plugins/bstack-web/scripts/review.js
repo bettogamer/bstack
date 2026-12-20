@@ -266,6 +266,7 @@ function holes(root, run, reports) {
 }
 
 const at = (f) => f.file.trim() + ':' + f.line;
+const walked = (c) => typeof c.proof === 'string' && c.proof.split(/[\s,+]+/).includes('walk');
 
 // The findings of the three reports, each with an ID and an empty answer. The axes stay apart.
 function collect(run, reports) {
@@ -279,7 +280,8 @@ function collect(run, reports) {
     for (const want of run.criteria) {
       const c = byId.get(want.id);
       if (c.state !== 'implemented') out.push({ id: 'P' + (++n), axis: 'spec', weight: c.state, where: filled(c.code) ? c.code.trim() : '', text: String(c.note).trim(), cites: want.id + ': ' + want.text });
-      if (c.state !== 'missing' && !filled(c.test)) out.push({ id: 'P' + (++n), axis: 'spec', weight: 'untested', where: c.code.trim(), text: 'no test proves this criterion', cites: want.id + ': ' + want.text });
+      // A criterion the spec proves by walking has no test by design: the walk answers for it.
+      if (c.state !== 'missing' && !filled(c.test) && !walked(want)) out.push({ id: 'P' + (++n), axis: 'spec', weight: 'untested', where: c.code.trim(), text: 'no test proves this criterion', cites: want.id + ': ' + want.text });
     }
     for (const f of reports.spec.unasked || []) out.push({ id: 'P' + (++n), axis: 'spec', weight: 'unasked', where: at(f), text: String(f.text).trim(), cites: 'no criterion asks for it' });
   }

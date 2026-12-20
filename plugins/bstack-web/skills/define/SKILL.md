@@ -154,4 +154,6 @@ without loading them whole; who decides what (the owner, a client) and what to d
 client's answer is pending; the words of the domain and the language specs are written in; the
 rules every change of this product must meet (roles, sizes, permissions). Write
 `.claude/skills/define-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`, with real
-paths and names, nothing left as a placeholder.
+paths and names, nothing left as a placeholder. Write the folder of specs in `.claude/bstack-web.json` too,
+as `{ "specs": "<folder>" }`, keeping any key the file already has: the router reads it to see
+a spec that waits to be built.

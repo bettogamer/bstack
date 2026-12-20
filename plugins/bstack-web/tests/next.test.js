@@ -465,3 +465,17 @@ test('while a change is being built the plan is one line, and the step of the ch
   assert.match(nextLine(r), /^Next: review/);
   assert.match(planLineOf(r), /0 of 3 phases verified/);
 });
+
+// Briefly, 2026-12-19: a project with no .claude/bstack-web.json. With the spec of P2 approved,
+// the router did not see it and sent the next session to define P2 again.
+test('with no folder of specs configured, an approved spec is found next to the spec of the last change', () => {
+  const t = setup({ specs: '' });
+  built(t);
+  delivered(t, { state: 'landed' });
+  assert.strictEqual(specs.markLanded(t.spec, '2026-12-19', 'https://github.com/acme/shop/pull/7'), true);
+  assert.match(nextLine(at(t.home)), /NONE - no change is under way/);
+  const second = path.join(t.home, 'docs', 'specs', '02-labels.md');
+  fs.writeFileSync(second, TEXT);
+  approve(second);
+  assert.match(nextLine(at(t.home)), /^Next: build - .*02-labels\.md is approved and nothing was built/);
+});

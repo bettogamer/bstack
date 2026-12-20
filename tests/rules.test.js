@@ -221,6 +221,19 @@ test('process: counts real lines and denies a real dump', () => {
 const asked = (prompt) => ({ readFile: noFile, lastOwnerPrompt: () => prompt });
 const pushHit = (cmd, prompt) => evaluate('Bash', { command: cmd }, asked(prompt));
 
+// Briefly, 2026-12-19: the owner asked twice with the Spanish verb and was blocked both times.
+test('push: "sube" asks for a push, the verb only, and a version bump does not', () => {
+  for (const prompt of ['los cuatro pasos pasaron, sube los commits a main', 'sube main', 'súbelo', 'ya puedes subirlo a origin', 'Sube la rama']) {
+    assert.strictEqual(pushHit('git push origin main', prompt), null, prompt);
+  }
+  for (const prompt of ['no lo subas todavía', 'commitea sin subir nada', 'sube la versión a 0.12.0', 'sube el número de versión',
+    'lanza un subagente', 'mira el subdirectorio docs', 'revisa los subtítulos']) {
+    assert.ok(pushHit('git push origin main', prompt), prompt);
+  }
+  // Asking for a push still does not ask for a pull request.
+  assert.ok(pushHit('gh pr create --title t --body b', 'sube main'));
+});
+
 test('push: allowed when the owner asked for it in the prompt being answered', () => {
   assert.strictEqual(pushHit('git push origin main', 'pushea a main'), null);
   assert.strictEqual(pushHit('git push -u origin main', 'push a origin'), null);
