@@ -125,13 +125,14 @@ In a web project a phase is one change of bstack-web: `define` starts from the c
 
 The `investigate` skill (`/bstack:investigate`, and Claude reaches for it when you ask how something works, why it is the way it is, or to find something out) is the procedure for answering a question without changing anything. It sends each kind of question where its answer is kept: how it works today, to the code and the code running; why, to the commits, specs and decisions; what is in the data, to the data; something outside, to the source that owns the fact. The answer comes first, every claim says where it comes from, and each is marked `read`, `ran` or `inferred`. It writes no file unless asked, and when the answer turns up a bug or a change it names the route and does not start it. It has no script: nothing here can be checked by one.
 
-## What's inside bstack-wow (v0.9.0)
+## What's inside bstack-wow (v0.10.0)
 
 Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.toc` file.
 
 | Piece | Kind | What it does |
 |---|---|---|
 | `hooks/deploy-gate.js` | `PostToolUse` + `Stop` hook | The agent deploys before asking for an in-game test. When a deploy script runs (`deploy.ps1`, `deploy-local.ps1`, `.bat`, `.sh`...), the time is recorded for that repository. When the agent ends a turn asking for a test in the game and a `.lua`, `.toc` or `.xml` file is newer than the last recorded deploy, the turn does not end: the agent is told to deploy first. A turn asks for a test when its message carries the heading of a pull script (`## Pull: ...`), when the `pull` skill was opened in it, or when a sentence of the message is an instruction to the owner ("haz `/reload` y mira..."). Naming the game is not asking: "deployed, not tested in-game" does not fire. Files under `tests/`, `docs/`, `scripts/` and similar folders do not count. It tells the agent once per turn and never loops. |
+| `hooks/session-errors.js` | `SessionStart` hook | The owner no longer reports that the addon failed. When a session opens in an addon whose `AGENTS.md` names the reader of the ProvingGrounds test bench (a line with `-File <path>/read-pg.ps1 ... -Addon <Name>`), it reads the errors and blocked actions of that addon saved since the last notice, in both clients, and puts them in front of the agent, who names them in one line. Each error is told once: the mark moves to the time of the save it was read from. Nothing new, no save or no reader: it says nothing. The save only changes on a `/reload`, so the notice gives its time. |
 
 ### Skills
 
