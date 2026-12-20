@@ -76,9 +76,12 @@ const walked = (root, verdict) => writeJson(walks.stampFile(root), { verdict, tr
 const delivered = (t, more) => writeJson(delivers.file(t.product), Object.assign({ state: 'open', branch: 'feat', specFile: t.spec, remote: 'fork', base: 'main', repo: 'acme/shop', number: 7, url: 'https://github.com/acme/shop/pull/7', sha: sh(t.product, ['rev-parse', 'HEAD']) }, more));
 
 // The change of the spec built to the end of `build`: C2 red and green, C3 covered, closed.
-function built(t) {
+// `o.branch: false` builds on the branch the copy already has; `o.first` runs on that branch
+// before the build opens.
+function built(t, o = {}) {
   approve(t.spec);
-  sh(t.product, ['checkout', '-q', '-b', 'feat']);
+  if (o.branch !== false) sh(t.product, ['checkout', '-q', '-b', 'feat']);
+  if (o.first) o.first();
   assert.strictEqual(build(t.product, 'start', '--spec', t.spec).code, 0);
   build(t.product, 'red', '--criterion', 'C2', '--', 'node app.js');
   fs.writeFileSync(path.join(t.product, 'app.js'), 'process.exit(0);\n');
@@ -112,11 +115,11 @@ test('a product named in the configuration that is not a repository is an error,
 });
 
 test('a draft goes to define, and an approved spec nobody built goes to build in another session', () => {
-  const t = setup({ models: { build: 'opus' } });
+  const t = setup({ models: { build: 'opus', define: '' } });
   let r = at(t.home);
   assert.strictEqual(r.flight, true);
   assert.match(nextLine(r), /^Next: define - .*01-export\.md is a draft/);
-  assert.ok(!r.lines.some((l) => l.startsWith('Model:')), 'no model is named for define');
+  assert.ok(!r.lines.some((l) => l.startsWith('Model:')), 'the project named no model for define');
   approve(t.spec);
   r = at(t.home);
   assert.match(nextLine(r), /^Next: build - .*approved and nothing was built.*session other than the one that defined it/);
@@ -493,4 +496,136 @@ test('with no folder of specs configured, an approved spec is found next to the 
   fs.writeFileSync(second, TEXT);
   approve(second);
   assert.match(nextLine(at(t.home)), /^Next: build - .*02-labels\.md is approved and nothing was built/);
+});
+
+// ---------------------------------------------------------------- the model of a session
+
+// Briefly, 2026-12-20: with no .claude/bstack-web.json the `Model:` line came out in 0 of 13
+// sessions and the owner changed the model by hand.
+test('a project that names no model gets fable to define and opus to build, and the file changes them', () => {
+  let t = setup();
+  let line = at(t.home).lines.find((l) => l.startsWith('Model:'));
+  assert.match(line, /^Model: the session of "define" runs on fable \(`models` in \.claude\/bstack-web\.json names another\)/);
+  approve(t.spec);
+  assert.match(at(t.home).lines.find((l) => l.startsWith('Model:')), /the session of "build" runs on opus/);
+  t = setup({ models: { define: 'opus' } });
+  line = at(t.home).lines.find((l) => l.startsWith('Model:'));
+  assert.match(line, /^Model: the project runs the session of "define" on opus/);
+  // No file at all, the case of Briefly.
+  const alone = repo('bstack-web-next-alone-', { name: 'app', scripts: { 'check:full': 'x' } });
+  const spec = path.join(alone, 'docs', 'specs', '01-export.md');
+  fs.mkdirSync(path.dirname(spec), { recursive: true });
+  fs.writeFileSync(spec, TEXT);
+  approve(spec);
+  sh(alone, ['add', '-A']);
+  sh(alone, ['commit', '-q', '-m', 'docs: spec']);
+  built({ product: alone, spec });
+  sh(alone, ['branch', '-q', '-m', 'feat', 'gone']);
+  sh(alone, ['checkout', '-q', 'main']);
+  sh(alone, ['branch', '-q', '-D', 'gone']);
+  assert.match(at(alone).lines.join('\n'), /Next: build - .*\nModel: the session of "build" runs on opus/);
+});
+
+// ---------------------------------------------------------------- worktrees and the order of the plan
+
+const worktree = (t, branch) => {
+  const dir = path.join(tmp('bstack-web-next-copies-'), branch);
+  sh(t.product, ['worktree', 'add', '-q', dir, '-b', branch]);
+  return dir;
+};
+
+// Briefly, 2026-12-20: P5 and P6 were built in worktrees and the main checkout never saw them.
+test('a change built in a worktree is seen from the main checkout, with the folder it is in', () => {
+  const t = setup();
+  const dir = worktree(t, 'feat');
+  assert.deepStrictEqual(nexts.otherCopies(t.product), [dir]);
+  built({ product: dir, spec: t.spec }, { branch: false });
+  const r = at(t.home);
+  assert.strictEqual(r.flight, true);
+  assert.match(r.lines[0], new RegExp('^Change: "feat" in ' + dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ', spec '));
+  assert.match(nextLine(r), /^Next: review/);
+  assert.ok(r.lines.some((l) => l.startsWith('Worktree: this change is in ' + dir + ', and this is ' + t.product)), r.lines.join('\n'));
+  assert.ok(!r.lines.some((l) => /01-export\.md \(approved\)/.test(l)), 'the spec being built there is not offered as waiting');
+  assert.match(hook.notice(t.home), /Worktree: this change is in/);
+  // From inside the worktree nothing changes: its own records, and no line about where.
+  const inside = at(dir);
+  assert.match(nextLine(inside), /^Next: review/);
+  assert.ok(!inside.lines.some((l) => l.startsWith('Worktree:')));
+  // A worktree whose folder was deleted is not a copy any more.
+  fs.rmSync(dir, { recursive: true });
+  assert.deepStrictEqual(nexts.otherCopies(t.product), []);
+  assert.match(nextLine(at(t.home)), /^Next: build - .*approved and nothing was built/);
+});
+
+test('a change under way here comes first, and the one in a worktree is one more line', () => {
+  const t = setup();
+  const second = path.join(t.home, 'docs', 'specs', '02-labels.md');
+  fs.writeFileSync(second, TEXT);
+  const dir = worktree(t, 'labels');
+  built({ product: dir, spec: second }, { branch: false });
+  built(t);
+  const r = at(t.home);
+  assert.match(r.lines[0], /^Change: "feat" in /);
+  assert.match(nextLine(r), /^Next: review/);
+  assert.ok(r.lines.some((l) => l.startsWith('Also: "labels" in the worktree ' + dir + ' - review')), r.lines.join('\n'));
+});
+
+// Briefly, 2026-12-20: the plan was signed again with P5 and P6 before a P4 already built, and
+// 7 of 13 sessions were told to switch to the branch of P4.
+test('a build left on another branch waits when the signed plan puts a planned phase before it', () => {
+  const t = setup();
+  withPhase(t, 'P2');
+  planned(t, true, ['planned', 'planned', 'planned']);
+  built(t);
+  sh(t.product, ['checkout', '-q', 'main']);
+  let r = at(t.home);
+  assert.match(nextLine(r), /^Next: define - P1 "Export the sales of a day" is the next phase/);
+  assert.ok(r.lines.includes('Also: "feat" holds a closed build of P2 (' + t.spec + ') that waits: the plan puts P1 before it.'), r.lines.join('\n'));
+  assert.ok(!r.lines.some((l) => /approved and nothing was built/.test(l)), 'its spec is not offered as never built');
+  // A plan nobody signed orders nothing.
+  planned(t, false, ['planned', 'planned', 'planned']);
+  assert.match(nextLine(at(t.home)), /^Next: build - switch to "feat"/);
+  // Once what the plan puts first is done, the build left behind is what comes next.
+  planned(t, true, ['verified', 'planned', 'planned']);
+  r = at(t.home);
+  assert.match(nextLine(r), /^Next: build - switch to "feat"/);
+  assert.ok(!r.lines.some((l) => l.startsWith('Also: "feat"')));
+});
+
+test('the phase of a build left behind is read from its branch when the spec is not in this checkout', () => {
+  const root = repo('bstack-web-next-one-', { name: 'app', scripts: { 'check:full': 'x' } });
+  const t = { product: root, home: root, spec: path.join(root, 'docs', 'specs', '01-export.md') };
+  fs.mkdirSync(path.dirname(t.spec), { recursive: true });
+  planned(t, true, ['planned', 'planned', 'planned']);
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'docs: plan']);
+  fs.writeFileSync(t.spec, TEXT);
+  withPhase(t, 'P3');
+  built(t, { first: () => { sh(root, ['add', '-A']); sh(root, ['commit', '-q', '-m', 'docs: spec']); } });
+  sh(root, ['checkout', '-q', 'main']);
+  assert.strictEqual(fs.existsSync(t.spec), false);
+  const r = at(root);
+  assert.match(nextLine(r), /^Next: define - P1/);
+  assert.ok(r.lines.some((l) => /^Also: "feat" holds a closed build of P3 .* that waits: the plan puts P1, P2 before it\.$/.test(l)), r.lines.join('\n'));
+});
+
+test('between a build left here and a change in a worktree, the plan says which comes first', () => {
+  const t = setup();
+  withPhase(t, 'P2');
+  planned(t, true, ['verified', 'planned', 'planned']);
+  const third = path.join(t.home, 'docs', 'specs', '03-undo.md');
+  fs.writeFileSync(third, TEXT.replace('Spec: draft', 'Spec: draft\nPhase: P3'));
+  const dir = worktree(t, 'undo');
+  built({ product: dir, spec: third }, { branch: false });
+  built(t);
+  sh(t.product, ['checkout', '-q', 'main']);
+  let r = at(t.home);
+  assert.match(nextLine(r), /^Next: build - switch to "feat"/);
+  assert.ok(r.lines.some((l) => l.startsWith('Also: "undo" in the worktree ' + dir)), r.lines.join('\n'));
+  // The plan signed again with P3 before P2: the worktree is the change, the build here waits.
+  fs.writeFileSync(path.join(t.home, 'docs', 'plan-prices.md'), PLAN(true, ['verified', 'planned', 'planned']).replace(/(\| P2 .*\n)(\| P3 .*\n)/, '$2$1'));
+  r = at(t.home);
+  assert.match(r.lines[0], /^Change: "undo" in /);
+  assert.match(nextLine(r), /^Next: review/);
+  assert.ok(r.lines.includes('Also: "feat" holds a closed build of P2 (' + t.spec + ') that waits: the plan puts P3 before it.'), r.lines.join('\n'));
 });

@@ -12,6 +12,11 @@
 // <dir> is the repository the session is in. When the product is another repository, or to find
 // specs nobody built yet, the project says where in `.claude/bstack-web.json`:
 //   { "product": "../shop", "specs": "docs/specs", "models": { "define": "fable", "build": "opus" } }
+// The models shown are the ones a session of each step runs on when the project names no other.
+// A copy of the product made with `git worktree` keeps its own records: this script reads the
+// ones of every copy, so a change built in a worktree is seen from the main checkout. A build
+// left on another branch waits when the signed plan puts a phase that is still planned before
+// the phase it builds: the order of the plan is what comes next, not the record.
 // When the project has a milestone plan (the core's `plan` skill writes it and `phase.js` keeps
 // its states), a phase is a change: its spec carries `Phase: P3`. This script reads the plan to
 // say how far it is and which phase comes next. It never writes in it.
@@ -32,6 +37,9 @@ const plans = require('./lib/plan.js');
 
 const CONFIG = path.join('.claude', 'bstack-web.json');
 const ALSO = 2;
+// Briefly, 2026-12-20: the `Model:` line came out in 0 of 13 sessions, because the project had no
+// configuration file, and the owner changed the model by hand. The file now only changes these.
+const MODELS = { define: 'fable', build: 'opus' };
 
 function git(root, args) {
   const r = spawnSync(bin('git'), args, { cwd: root, encoding: 'utf8' });
@@ -60,7 +68,8 @@ function locate(dir) {
     product: named ? checks.repoRoot(expand(c.product, here)) : here,
     productNamed: named ? expand(c.product, here) : null,
     specsDir: typeof c.specs === 'string' && c.specs.trim() !== '' ? expand(c.specs, here) : null,
-    models: c.models && typeof c.models === 'object' ? c.models : {},
+    models: Object.assign({}, MODELS, c.models && typeof c.models === 'object' ? c.models : {}),
+    modelsNamed: c.models && typeof c.models === 'object' ? c.models : {},
   };
 }
 
@@ -89,12 +98,13 @@ function ownCommits(product, branch) {
 // edited since. The ones whose change landed, and the one being built, are left out.
 function waiting(place, product, building) {
   if (!place.specsDir) return [];
+  const skip = [].concat(building || []);
   let names = [];
   try { names = fs.readdirSync(place.specsDir).filter((f) => f.endsWith('.md')); } catch (_) { return []; }
   const found = [];
   for (const name of names) {
     const file = path.join(place.specsDir, name);
-    if (file === building || landedSpec(file)) continue;
+    if (skip.includes(file) || landedSpec(file)) continue;
     const s = specOf(file);
     if (s.kind === 'none' || s.kind === 'unreadable') continue;
     let at = 0;
@@ -255,10 +265,70 @@ function delivered(d, branch) {
   return { line: row('delivery', 'OPEN - ' + where + ', checks not seen green yet'), next: 'Next: deliver (step 4) - `deliver.js watch`, in the background.' };
 }
 
+// The change under way on the branch a copy of the product has checked out, read from the
+// records of that copy: { branch, lines, next, specFile, also }. null when it has none.
+function underWay(product) {
+  const branch = branchOf(product);
+  const sha = git(product, ['rev-parse', 'HEAD']);
+  const run = builds.read(product);
+  const d = delivers.read(product);
+  // Delivered, not landed, and nothing was committed on top of it. A delivery left on another
+  // branch does not hide the change being built on this one.
+  const buildHere = Boolean(run && run.branch === branch);
+  const pending = Boolean(d && d.state !== 'landed');
+  if (pending && (d.branch === branch ? !(d.sha !== sha && d.state === 'open') : !buildHere)) {
+    const s = delivered(d, branch);
+    return { branch: d.branch, lines: ['Change: "' + d.branch + '" in ' + product + (d.specFile ? ', spec ' + d.specFile : ''), s.line], next: s.next, specFile: d.specFile, also: [] };
+  }
+  const landedHere = d && d.state === 'landed' && d.branch === branch && d.sha === sha;
+  if (!buildHere || landedHere) return null;
+  const c = chain(product, run, pending && d.branch === branch ? d : null);
+  const what = run.kind === builds.FIX ? ', a fix: "' + run.asked + '"' : ', spec ' + run.specFile;
+  return { branch, lines: ['Change: "' + branch + '" in ' + product + what + ' (' + run.criteria.length + ' criteria)'].concat(c.lines), next: c.next, specFile: run.specFile,
+    also: pending && d.branch !== branch ? ['Also: ' + d.url + ' was delivered from "' + d.branch + '" and was never recorded as landed.'] : [] };
+}
+
+// The other copies of the product (`git worktree list`). Each keeps its own records.
+function otherCopies(product) {
+  const found = [];
+  for (const line of (git(product, ['worktree', 'list', '--porcelain']) || '').split('\n')) {
+    if (!line.startsWith('worktree ')) continue;
+    const dir = line.slice('worktree '.length);
+    const root = fs.existsSync(dir) ? checks.repoRoot(dir) : null;
+    if (root && root !== product && !found.includes(root)) found.push(root);
+  }
+  return found;
+}
+
+// When the records of a copy were last written: the newest of two changes is the live one.
+function touched(root) {
+  let at = 0;
+  for (const f of [builds.file(root), delivers.file(root)]) { try { at = Math.max(at, fs.statSync(f).mtimeMs); } catch (_) { /* no record */ } }
+  return at;
+}
+
+// The phase a spec builds. A spec committed only on the branch of its change is read from there.
+function phaseOfSpec(product, specFile, branch) {
+  if (!specFile) return null;
+  try { return specs.phaseOf(fs.readFileSync(specFile, 'utf8')); } catch (_) { /* not in this checkout */ }
+  const rel = path.relative(product, specFile);
+  if (!branch || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const text = git(product, ['show', branch + ':' + rel.split(path.sep).join('/')]);
+  return text === null ? null : specs.phaseOf(text);
+}
+
+const usable = (plan) => Boolean(plan && !plan.problem);
+// Where the plan puts a phase: the earlier, the sooner. What is in no plan comes after.
+const rank = (plan, id) => { const i = usable(plan) && id ? plan.phases.findIndex((p) => p.id === id) : -1; return i === -1 ? Infinity : i; };
+// The phases a signed plan puts before this one and that nobody built yet.
+const plannedBefore = (plan, id) => (usable(plan) && plan.signed && rank(plan, id) !== Infinity ? plan.phases.slice(0, rank(plan, id)).filter((p) => p.state === 'planned') : []);
+
 function model(place, next) {
   const step = (next.match(/^Next: (define|build)\b/) || [])[1];
   const m = step && place.models[step];
-  return typeof m === 'string' && m ? ['Model: the project runs the session of "' + step + '" on ' + m + '. If this session is on another, say so before starting.'] : [];
+  if (typeof m !== 'string' || !m) return [];
+  const whose = place.modelsNamed[step] === m ? 'the project runs the session of "' + step + '" on ' + m : 'the session of "' + step + '" runs on ' + m + ' (`models` in ' + CONFIG + ' names another)';
+  return ['Model: ' + whose + '. If this session is on another, say so before starting.'];
 }
 
 // A phase that landed and that the owner has not judged is said before anything else, whatever
@@ -301,41 +371,55 @@ function route(o) {
     return { code: 0, flight: true, lines: lines.concat([nextLine], model(place, nextLine), planLines, rest) };
   };
 
-  // Delivered, not landed, and nothing was committed on top of it. A delivery left on another
-  // branch does not hide the change being built on this one.
-  const buildHere = Boolean(run && run.branch === branch);
-  const pending = Boolean(d && d.state !== 'landed');
-  if (pending && (d.branch === branch ? !(d.sha !== sha && d.state === 'open') : !buildHere)) {
-    const s = delivered(d, branch);
-    return out(['Change: "' + d.branch + '" in ' + product + (d.specFile ? ', spec ' + d.specFile : ''), s.line], s.next, d.specFile);
-  }
-  const landedHere = d && d.state === 'landed' && d.branch === branch && d.sha === sha;
-  // A build on this branch.
-  if (buildHere && !landedHere) {
-    const c = chain(product, run, pending && d.branch === branch ? d : null);
-    const what = run.kind === builds.FIX ? ', a fix: "' + run.asked + '"' : ', spec ' + run.specFile;
-    const r = out(['Change: "' + branch + '" in ' + product + what + ' (' + run.criteria.length + ' criteria)'].concat(c.lines), c.next, run.specFile);
-    if (pending && d.branch !== branch) r.lines.push('Also: ' + d.url + ' was delivered from "' + d.branch + '" and was never recorded as landed.');
+  const copies = otherCopies(product).map((dir) => ({ dir, live: underWay(dir) })).filter((c) => c.live);
+  for (const c of copies) { c.rank = rank(plan, phaseOfSpec(c.dir, c.live.specFile, c.live.branch)); c.at = touched(c.dir); }
+  copies.sort((x, y) => (x.rank === y.rank ? y.at - x.at : x.rank - y.rank));
+  const alsoCopy = (c) => 'Also: "' + c.live.branch + '" in the worktree ' + c.dir + ' - ' + c.live.next.replace(/^Next: /, '');
+  const copySpecs = copies.map((c) => c.live.specFile).filter(Boolean);
+
+  // A change on the branch this copy has checked out.
+  const live = underWay(product);
+  if (live) {
+    const r = out(live.lines, live.next, [live.specFile].concat(copySpecs));
+    r.lines.push(...live.also, ...copies.map(alsoCopy));
     return r;
   }
-  // A build left on another branch that still exists.
+  // A build left on another branch that still exists. It waits when the signed plan puts a
+  // phase nobody built before the one it builds, or when a change in a worktree comes first.
   const landedElsewhere = run && d && d.state === 'landed' && d.branch === run.branch;
-  if (run && run.branch !== branch && !landedElsewhere && hasBranch(product, run.branch)) {
-    const isFix = run.kind === builds.FIX;
-    return out(['Change: "' + run.branch + '" in ' + product + (isFix ? ', a fix: "' + run.asked + '"' : ', spec ' + run.specFile), row(isFix ? 'fix' : 'build', (run.state === 'closed' ? 'CLOSED' : 'OPEN') + ' on "' + run.branch + '", and this is "' + branch + '"')],
-      'Next: ' + (isFix ? 'fix' : 'build') + ' - switch to "' + run.branch + '" and run this again: the records are of that branch.', run.specFile);
+  const left = Boolean(run && run.branch !== branch && !landedElsewhere && hasBranch(product, run.branch));
+  const isFix = Boolean(run && run.kind === builds.FIX);
+  const leftPhase = left && !isFix ? phaseOfSpec(product, run.specFile, run.branch) : null;
+  const before = left ? plannedBefore(plan, leftPhase) : [];
+  const leftRank = rank(plan, leftPhase);
+  const leftFirst = left && !before.length && (!copies.length || leftRank < copies[0].rank || (leftRank === copies[0].rank && touched(product) >= copies[0].at));
+  const leftSpec = left && run.specFile ? [run.specFile] : [];
+  const leftWhat = left ? '"' + run.branch + '" holds ' + (run.state === 'closed' ? 'a closed' : 'an open') + (isFix ? ' fix: "' + run.asked + '"' : ' build' + (leftPhase ? ' of ' + leftPhase : '') + ' (' + run.specFile + ')') : '';
+  const held = !left || leftFirst ? [] : ['Also: ' + leftWhat + (before.length ? ' that waits: the plan puts ' + ids(before) + ' before it.' : ', left on that branch of this copy.')];
+  if (leftFirst) {
+    const r = out(['Change: "' + run.branch + '" in ' + product + (isFix ? ', a fix: "' + run.asked + '"' : ', spec ' + run.specFile), row(isFix ? 'fix' : 'build', (run.state === 'closed' ? 'CLOSED' : 'OPEN') + ' on "' + run.branch + '", and this is "' + branch + '"')],
+      'Next: ' + (isFix ? 'fix' : 'build') + ' - switch to "' + run.branch + '" and run this again: the records are of that branch.', leftSpec.concat(copySpecs));
+    r.lines.push(...copies.map(alsoCopy));
+    return r;
+  }
+  // A change in another copy of the product. Its records, and its code, are in that folder.
+  if (copies.length) {
+    const c = copies[0];
+    const rest = waiting(place, product, leftSpec.concat(copySpecs)).slice(0, ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').');
+    return { code: 0, flight: true, lines: c.live.lines.concat([c.live.next, 'Worktree: this change is in ' + c.dir + ', and this is ' + product + '. Its records are in that copy: do the step there, and run this again there.'],
+      model(place, c.live.next), planLines, c.live.also, copies.slice(1).map(alsoCopy), held, rest) };
   }
   // Nothing being built here, as far as this copy knows. The records of a change stay in the
   // copy that built it: a branch with work of its own and no record is said, not guessed at.
   const own = (run && run.branch === branch) || (d && d.branch === branch) ? 0 : ownCommits(product, branch);
   const stray = own ? '"' + branch + '" carries ' + own + ' commit(s) that are in no main branch, and no record of this copy says what built them' : null;
-  const end = (r) => { if (stray) r.lines.push('Note: ' + stray + '. The records of a change stay in the copy that built it.'); return r; };
+  const end = (r) => { r.lines.push(...held); if (stray) r.lines.push('Note: ' + stray + '. The records of a change stay in the copy that built it.'); return r; };
   // A phase that landed and that the plan does not know about comes first: until its state is
   // written, the plan answers "what is left?" with a phase that is done.
   const fromPlan = plan ? nextForPlan(plan) : null;
   if (fromPlan && fromPlan.startsWith('Next: phase')) return end({ code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan]) });
   // A spec may be waiting.
-  const specsWaiting = waiting(place, product, null);
+  const specsWaiting = waiting(place, product, leftSpec);
   if (specsWaiting.length) {
     const first = specsWaiting[0];
     // An approved spec next to a branch nobody here built: opening a build would ask for
@@ -343,7 +427,7 @@ function route(o) {
     if (stray && first.kind === 'approved') {
       return { code: 0, flight: true, lines: ['Change: none is recorded in ' + product + '.', row('spec', 'APPROVED - ' + first.file),
         'Next: nothing until the owner says what this branch is - ' + stray + '. If it is the change of that spec, built in another copy, it is finished there; if it is something else, switch to the branch the build starts from.']
-        .concat(planLines, specsWaiting.slice(1, 1 + ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').')) };
+        .concat(planLines, held, specsWaiting.slice(1, 1 + ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').')) };
     }
     const nextLine = nextForSpec(first);
     return end({ code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.', row('spec', first.kind.toUpperCase() + ' - ' + first.file), nextLine]
@@ -361,4 +445,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { next, parseArgs, locate, waiting, planOf, planLine, nextForPlan, CONFIG };
+module.exports = { next, parseArgs, locate, waiting, planOf, planLine, nextForPlan, otherCopies, CONFIG, MODELS };

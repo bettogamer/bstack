@@ -20,6 +20,17 @@ not redo the steps the lines above it show as done. When it says nothing is next
 owner asks, say where the change stands in two lines and stop. When what the script says and
 what the owner asks differ, tell them what the records say before doing either.
 
+## A change in a worktree, and a build that waits
+
+Every copy of the product made with `git worktree` keeps its own records, and the script reads
+them all. A line starting with `Worktree:` says the change it names is in another folder: do the
+step there, with that folder as the repository, not in the one the session opened in.
+
+A build left on another branch is not always what comes next. When the signed plan puts a phase
+that is still planned before the one it builds, the script says the phase of the plan and names
+the build in an `Also:` line that says it waits. Do not switch to its branch to keep busy: the
+owner ordered the plan that way.
+
 ## A branch nobody here built
 
 The records of a change stay in the copy of the repository that built it; only what landed
@@ -78,6 +89,10 @@ The five agents of this layer name their own model. When `.claude/bstack-web.jso
 project names another under `models` for an agent (`builder`, `walker`, `standards-reviewer`,
 `spec-reviewer`, `bug-hunter`), pass that one when you launch it.
 
+A line starting with `Model:` names the model the session of `define` or of `build` runs on:
+`fable` to define and `opus` to build, unless the project names another under `models`. When
+this session is on a different one, tell the owner before starting; they change it, you do not.
+
 ## When the project has no `.claude/bstack-web.json`
 
 It is needed when the product is another repository than the one sessions open in, or to see
@@ -85,7 +100,7 @@ specs nobody has built yet. Three keys, all optional, paths relative to the repo
 holds the file:
 
 ```json
-{ "product": "../shop", "specs": "docs/specs", "models": { "define": "fable", "build": "opus" } }
+{ "product": "../shop", "specs": "docs/specs", "models": { "define": "opus" } }
 ```
 
 Take `product` and `specs` from the recipes `build-<app>` and `define-<app>`; do not guess them.
