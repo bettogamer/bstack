@@ -9,7 +9,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 | Plugin | Scope | Status |
 |---|---|---|
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.16.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, four skills) |
-| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.9.0 (one hook, three skills, three agents) |
+| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.10.0 (two hooks, three skills, three agents) |
 | `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, a script delivers it as a pull request the owner merges, and another reads the records of all of it to say which step comes next. | v0.12.2 (seven scripts, two hooks, seven skills, five agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
