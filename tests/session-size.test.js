@@ -5,7 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { threshold, lastContext, tailLines, stepOf, notice, stateFile } = require('../hooks/session-size.js');
+const { threshold, lastContext, tailLines, stepOf, notice, forOwner, stateFile } = require('../hooks/session-size.js');
 
 const HOOK = path.join(__dirname, '..', 'hooks', 'session-size.js');
 const call = (input, cacheRead, extra = {}) => JSON.stringify({ type: 'assistant', ...extra,
@@ -20,7 +20,7 @@ function run(lines, env = {}, sessionId = 'test-' + process.pid + '-' + Math.ran
     if (more) fs.appendFileSync(transcript, more.join('\n') + '\n');
     const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ session_id: sessionId, transcript_path: transcript, ...event }),
       encoding: 'utf8', env: { ...process.env, BSTACK_SESSION_BIG: '', ...env } });
-    return { status: r.status, out: r.stdout };
+    return { status: r.status, out: r.stdout, said: r.stdout ? JSON.parse(r.stdout) : null };
   };
   const done = () => { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(stateFile(sessionId), { force: true }); };
   return { go, done };
@@ -45,6 +45,13 @@ test('the notice is given once per step and names the size and the threshold', (
   assert.match(notice(163400, 150000, -1), /End with one line that names the step the new session opens and.*the model it runs on/);
 });
 
+// Briefly, 2026-12-20: the agent wrote the notice as a long sentence in its answer and the owner
+// read past it. The owner gets one short line of their own, always the same.
+test('the owner sees one short line, in Spanish, with the size and the threshold', () => {
+  assert.strictEqual(forOwner(182400, 150000), '⚠ bstack: sesión en 182k (umbral 150k) · termina este paso y sigue en una sesión nueva');
+  assert.ok(forOwner(182400, 150000).length < 90);
+});
+
 test('the threshold comes from BSTACK_SESSION_BIG, and a wrong value falls back to 150k', () => {
   assert.strictEqual(threshold({}), 150000);
   assert.strictEqual(threshold({ BSTACK_SESSION_BIG: '400000' }), 400000);
@@ -62,10 +69,14 @@ test('only the end of a large transcript is read', () => {
 
 test('the hook says nothing below the threshold, once past it, and again one step later', () => {
   const s = run([prompt('arranca'), call(10, 90000)]);
-  assert.deepStrictEqual(s.go(), { status: 0, out: '' });
-  assert.match(s.go([prompt('sigue'), call(10, 155000)]).out, /session-size.*155k/);
+  const quiet = s.go();
+  assert.deepStrictEqual([quiet.status, quiet.out], [0, '']);
+  const first = s.go([prompt('sigue'), call(10, 155000)]).said;
+  assert.strictEqual(first.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+  assert.match(first.hookSpecificOutput.additionalContext, /^bstack \[session-size\]: .*155k/);
+  assert.strictEqual(first.systemMessage, '⚠ bstack: sesión en 155k (umbral 150k) · termina este paso y sigue en una sesión nueva');
   assert.strictEqual(s.go([prompt('sigue'), call(10, 171000)]).out, '');
-  assert.match(s.go([prompt('sigue'), call(10, 204000)]).out, /204k/);
+  assert.match(s.go([prompt('sigue'), call(10, 204000)]).said.systemMessage, /204k/);
   s.done();
 });
 
@@ -76,12 +87,14 @@ test('launching an agent is a moment to look too, and both moments share the ste
   assert.strictEqual(s.go(null, launch).out, '');
   // An agent that launches another says nothing, and does not use up the notice.
   assert.strictEqual(s.go([call(10, 152000)], { ...launch, agent_id: 'a1', agent_type: 'builder' }).out, '');
-  const out = JSON.parse(s.go(null, launch).out).hookSpecificOutput;
+  const said = s.go(null, launch).said;
+  assert.match(said.systemMessage, /^⚠ bstack: sesión en 152k/);
+  const out = said.hookSpecificOutput;
   assert.strictEqual(out.hookEventName, 'PostToolUse');
   assert.match(out.additionalContext, /^bstack \[session-size\]: .*152k.*Wait for it.*launch no other in this session.*handoff/);
   assert.strictEqual(s.go([call(10, 163000)], launch).out, '');
   assert.strictEqual(s.go([prompt('sigue')]).out, '');
-  assert.match(s.go([call(10, 201000)]).out, /^bstack \[session-size\]: .*201k.*Answer this prompt/);
+  assert.match(s.go([call(10, 201000)]).said.hookSpecificOutput.additionalContext, /^bstack \[session-size\]: .*201k.*Answer this prompt/);
   s.done();
   const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8')).hooks;
   assert.ok(hooks.PostToolUse.some((h) => h.matcher === 'Agent' && h.hooks[0].args[0].endsWith('/session-size.js')));
@@ -89,9 +102,9 @@ test('launching an agent is a moment to look too, and both moments share the ste
 
 test('after a compaction the notice comes back when the session grows again', () => {
   const s = run([call(10, 160000)]);
-  assert.match(s.go().out, /160k/);
+  assert.match(s.go().said.systemMessage, /160k/);
   assert.strictEqual(s.go([call(10, 40000)]).out, '');
-  assert.match(s.go([call(10, 152000)]).out, /152k/);
+  assert.match(s.go([call(10, 152000)]).said.systemMessage, /152k/);
   s.done();
 });
 
@@ -101,6 +114,7 @@ test('the hook never fails a prompt: no transcript, bad input, or turned off', (
   const bad = spawnSync(process.execPath, [HOOK], { input: 'not json', encoding: 'utf8' });
   assert.deepStrictEqual([bad.status, bad.stdout], [0, '']);
   const off = run([call(10, 500000)], { BSTACK_SESSION_BIG: '0' });
-  assert.deepStrictEqual(off.go(), { status: 0, out: '' });
+  const silent = off.go();
+  assert.deepStrictEqual([silent.status, silent.out], [0, '']);
   off.done();
 });

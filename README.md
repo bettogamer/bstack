@@ -8,16 +8,16 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.15.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, four skills) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.16.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, four skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.9.0 (one hook, three skills, three agents) |
-| `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, a script delivers it as a pull request the owner merges, and another reads the records of all of it to say which step comes next. | v0.12.1 (seven scripts, two hooks, seven skills, five agents) |
+| `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, a script delivers it as a pull request the owner merges, and another reads the records of all of it to say which step comes next. | v0.12.2 (seven scripts, two hooks, seven skills, five agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.15.0)
+## What's inside the core (v0.16.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -27,7 +27,7 @@ bstack is written in English, but it does not change the language you work in: C
 | `hooks/rules/no-ai-attribution.js` | Rule | Blocks commits, tags, PRs and releases whose message carries AI co-authorship (`Co-Authored-By: Claude ...`) or tool attribution (`Generated with ...`). Checks the command and the file passed with `-F` / `--file`. Human co-authors are allowed. |
 | `hooks/rules/no-unbounded-read.js` | Rule | Blocks a `Read` with no `limit` on a data file over 200 lines (`.json`, `.jsonl`, `.csv`, `.tsv`, `.log`, `.xml`, and Lua under `SavedVariables/` or `dumps/`) or on any text file over 2000 lines. Tells the agent to write a reducer script, delegate to a cheap subagent, or read a slice. A `limit` above 2000 does not count as a slice. Images and PDFs pass. |
 | `hooks/rules/no-hook-bypass.js` | Rule | The agent does not go around a repository's git hooks: blocks `--no-verify` on `git commit`, `push` and `merge`, `git commit -n`, `core.hooksPath` pointed outside the repository or unset, and `HUSKY=0`, unless the prompt being answered asks for it ("con --no-verify", "skip the hooks"). Reading the setting and pointing it at a folder of the repository (`.githooks`) are allowed. Does not fire on the same words inside a commit message or a heredoc. |
-| `hooks/session-size.js` | `UserPromptSubmit` hook, and `PostToolUse` of `Agent` | Tells the agent when the context of the session passes 150k tokens, and again every 50k: finish the step in progress, start nothing else, write the handoff and propose a new session. It looks on every prompt and each time the session launches an agent, so a build that hands out one slice after another is told between slices: the agent just launched is the last one of that session. It measures the context of the last model call, not the tokens spent in total. Once per step; it never blocks a prompt. `BSTACK_SESSION_BIG` changes the threshold (`0` turns it off). |
+| `hooks/session-size.js` | `UserPromptSubmit` hook, and `PostToolUse` of `Agent` | Tells the agent when the context of the session passes 150k tokens, and again every 50k: finish the step in progress, start nothing else, write the handoff and propose a new session, ending with the step and the model it opens on. The owner sees one short line of their own apart from the answer (`⚠ bstack: sesión en 182k (umbral 150k) · …`). It looks on every prompt and each time the session launches an agent, so a build that hands out one slice after another is told between slices: the agent just launched is the last one of that session. It measures the context of the last model call, not the tokens spent in total. Once per step; it never blocks a prompt. `BSTACK_SESSION_BIG` changes the threshold (`0` turns it off). |
 
 The hook fails open: if it receives something it does not understand, or a rule throws, the command goes through.
 
@@ -156,7 +156,7 @@ Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copie
 
 An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
 
-## What's inside bstack-web (v0.12.1)
+## What's inside bstack-web (v0.12.2)
 
 Lives in `plugins/bstack-web/`. It only acts in a git repository whose root `package.json` declares a `check` or a `check:full` script.
 

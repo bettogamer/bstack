@@ -4,7 +4,8 @@
 // Tells the agent when the session's context has grown past the size where a fresh session works
 // better and costs less. It measures the context of the last model call, not the tokens the
 // session has spent in total. It says so once per step (150k, 200k, 250k...) and never blocks a
-// prompt: what it prints is added to the agent's context. Fails silent.
+// prompt: the full notice is added to the agent's context, and one short line is shown to the
+// owner apart from the agent's answer. Fails silent.
 // It also looks each time the main thread launches an agent: a session that builds a whole change
 // hands out one agent after another with no prompt of the owner in between, and one reached 210k
 // before anything was said. An agent that launches another is not measured: the transcript is the
@@ -78,6 +79,12 @@ function notice(context, big, said, doing = ON_PROMPT) {
     'before opening it.';
 }
 
+// The line the owner sees, apart from the agent's answer. Briefly, 2026-12-20: the agent put the
+// notice in a long sentence in the middle of its answer, and the owner read past it. This one is
+// short, always the same, and in the owner's language.
+const forOwner = (context, big) => '⚠ bstack: sesión en ' + Math.round(context / 1000) + 'k (umbral ' +
+  Math.round(big / 1000) + 'k) · termina este paso y sigue en una sesión nueva';
+
 const stateFile = (sessionId) => path.join(os.tmpdir(), 'bstack-session-size-' + String(sessionId).replace(/[^\w-]/g, '_'));
 
 function main() {
@@ -96,8 +103,11 @@ function main() {
   const text = notice(context, big, said, afterAgent ? ON_AGENT : ON_PROMPT);
   if (!text) return;
   try { fs.writeFileSync(state, String(step)); } catch (_) { /* best effort */ }
-  // Plain text reaches the agent on a prompt; after a tool it has to be this JSON.
-  process.stdout.write((afterAgent ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text } }) : text) + '\n');
+  // `additionalContext` reaches the agent; `systemMessage` is shown to the owner.
+  process.stdout.write(JSON.stringify({
+    systemMessage: forOwner(context, big),
+    hookSpecificOutput: { hookEventName: afterAgent ? 'PostToolUse' : 'UserPromptSubmit', additionalContext: text },
+  }) + '\n');
 }
 
 if (require.main === module) {
@@ -105,4 +115,4 @@ if (require.main === module) {
   process.exit(0);
 }
 
-module.exports = { BIG, STEP, threshold, lastContext, tailLines, stepOf, notice, stateFile };
+module.exports = { BIG, STEP, threshold, lastContext, tailLines, stepOf, notice, forOwner, stateFile };
