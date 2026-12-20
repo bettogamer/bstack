@@ -195,3 +195,26 @@ test('the script run from the command line prints the verdict and exits with its
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /^Verdict: BLOCKED - /);
 });
+
+// Briefly, 2026-12-19: a commit of the walk recipe made the walk of P1 be done again, and in P2
+// the notes for the recipes had to wait for the merge.
+test('a commit that touches only recipes or the Markdown of docs leaves the check standing', () => {
+  const root = makeRepo({ 'check:full': 'x' });
+  assert.strictEqual(run(root).code, 0);
+  const checked = checks.headTree(root);
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
+  write('.claude/skills/walk-app/SKILL.md', '# Walk\n');
+  write('docs/specs/01-export.md', '# Export\n');
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'docs: recipe']);
+  assert.notStrictEqual(checks.headTree(root), checked);
+  assert.strictEqual(checks.sameCode(root, checked, checks.headTree(root)), true);
+  assert.strictEqual(checks.stampCovers(root, checks.headTree(root)).ok, true);
+  // Anything else under docs, or one file of the application, is code again.
+  write('docs/site/data.json', '{}\n');
+  assert.strictEqual(checks.sameCode(root, checked, checks.workingTree(root)), false);
+  fs.rmSync(path.join(root, 'docs', 'site'), { recursive: true });
+  write('README.md', '# App\n');
+  assert.strictEqual(checks.stampCovers(root, checks.workingTree(root)).ok, false);
+  assert.strictEqual(checks.sameCode(root, checked, null), false);
+});

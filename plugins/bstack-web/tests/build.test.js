@@ -248,3 +248,16 @@ test('the script runs from the command line', () => {
   assert.match(r.stdout, /\| expected 1 row, got 0\nBuild: RED recorded for C2/);
   assert.strictEqual(cli('nonsense').status, 1);
 });
+
+// Briefly, 2026-12-19: C13, C15 and C18 of P2 passed at once on slices proven by walking, and
+// `covered` refused all three. The owner had to be asked, twice.
+test('a criterion can lean on one proven by walking, and the record says nothing shows that slice', () => {
+  const { root, spec } = setup();
+  go(root, 'start', '--spec', spec);
+  const r = go(root, 'covered', '--criterion', 'C2', '--by', 'C1', '--', 'node', '-e', 'process.exit(0)');
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.match(r.lines.join('\n'), /COVERED recorded for C2 .*never seen failing\. C1 is proven by walking, so no record shows its slice either/);
+  assert.match(go(root, '--status').lines.join('\n'), /C2 {2}\[unit\] {2}covered by C1 \(walk\), never seen failing/);
+  // One that asks for a test and has none seen is still refused.
+  assert.match(last(go(root, 'covered', '--criterion', 'C2', '--by', 'C3', '--', 'node', '-e', 'process.exit(0)')), /C3 has no red and green of its own/);
+});

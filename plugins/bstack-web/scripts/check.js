@@ -84,6 +84,19 @@ function workingTree(root) {
 
 const headTree = (root) => git(root, ['rev-parse', 'HEAD^{tree}']);
 
+// What the application never runs: the recipes and configuration of `.claude/`, and the Markdown
+// of `docs/` (specs, plans, notes). A commit that touches only these leaves a check, a walk and
+// a closed build standing. An edit to the criteria of a spec is caught by the spec, not here.
+const notCode = (file) => file.startsWith('.claude/') || (file.startsWith('docs/') && file.endsWith('.md'));
+// Are two trees the same code? Equal, or apart only in files the application never runs.
+function sameCode(root, a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const names = git(root, ['diff', '--name-only', '--no-renames', a, b]);
+  if (names === null || names === '') return false;
+  return names.split('\n').every((n) => notCode(n.trim()));
+}
+
 // The stamp lives inside the git directory: per repository, never committed, and found the same
 // way by this script and by the hook.
 function stampFile(root) {
@@ -105,7 +118,7 @@ function stampCovers(root, tree, quick) {
   const stamp = readStamp(root);
   if (!stamp) return { ok: false, why: 'no check has been recorded for this repository' };
   if (stamp.script !== FULL && !(quick && stamp.script === QUICK)) return { ok: false, why: 'the last recorded check ran "' + stamp.script + '", not "' + FULL + '"' };
-  if (stamp.tree !== tree) return { ok: false, why: 'the code changed after the last green check (' + String(stamp.at).slice(0, 16) + ')' };
+  if (!sameCode(root, stamp.tree, tree)) return { ok: false, why: 'the code changed after the last green check (' + String(stamp.at).slice(0, 16) + ')' };
   return { ok: true, why: 'green ' + stamp.script + ' recorded ' + String(stamp.at).slice(0, 16) };
 }
 
@@ -184,4 +197,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { FULL, QUICK, check, parseArgs, repoRoot, isWebProject, packageManager, workingTree, headTree, readStamp, writeStamp, stampCovers, stampFile };
+module.exports = { FULL, QUICK, check, parseArgs, repoRoot, isWebProject, packageManager, workingTree, headTree, sameCode, notCode, readStamp, writeStamp, stampCovers, stampFile };

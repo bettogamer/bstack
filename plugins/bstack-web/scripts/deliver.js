@@ -118,7 +118,7 @@ function gather(root) {
   if (!run || run.branch !== branch) bad.push('no build was opened on this branch: a change is delivered from its approved spec, through `build`, and a fix from its reproduction, through `fix`');
   else {
     criteria = run.criteria;
-    if (run.state !== 'closed' || run.tree !== head) bad.push('the build: it is not closed on this code. `build.js close` closes it once every criterion has its test and the ' + (fix ? '' : 'full ') + 'check is green');
+    if (run.state !== 'closed' || !checks.sameCode(root, run.tree, head)) bad.push('the build: it is not closed on this code. `build.js close` closes it once every criterion has its test and the ' + (fix ? '' : 'full ') + 'check is green');
     let text = null;
     try { text = fs.readFileSync(run.specFile, 'utf8'); } catch (_) { text = null; }
     if (text === null) bad.push('the spec ' + run.specFile + ' can no longer be read');

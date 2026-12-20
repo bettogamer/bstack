@@ -45,7 +45,7 @@ const readStamp = (root) => readJson(stampFile(root));
 function stampCovers(root, tree) {
   const stamp = readStamp(root);
   if (!stamp) return { ok: false, why: 'no walk has been recorded for this repository' };
-  if (stamp.tree !== tree) return { ok: false, why: 'the code changed after the last recorded walk (' + String(stamp.at).slice(0, 16) + ', ' + stamp.verdict + ')' };
+  if (!checks.sameCode(root, stamp.tree, tree)) return { ok: false, why: 'the code changed after the last recorded walk (' + String(stamp.at).slice(0, 16) + ', ' + stamp.verdict + ')' };
   if (!GOOD.includes(stamp.verdict)) return { ok: false, why: 'the last walk of this code ended in "' + stamp.verdict + '"' };
   return { ok: true, why: stamp.verdict + ' recorded ' + String(stamp.at).slice(0, 16) };
 }

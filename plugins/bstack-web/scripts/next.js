@@ -179,7 +179,7 @@ function chain(product, run, delivery) {
 
   const need = run.criteria.filter(builds.needsTest);
   const missing = need.filter((c) => { const s = run.slices[c.id]; return !(s && ((s.red && s.green) || s.covered)); }).map((c) => c.id);
-  const closed = run.state === 'closed' && run.tree === head;
+  const closed = run.state === 'closed' && checks.sameCode(product, run.tree, head);
   const check = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(product, head);
   const dirty = checks.workingTree(product) !== head;
   if (closed) lines.push(row('build', 'CLOSED on this code, full check green' + (dirty ? '; there are changes that are not committed' : '')));
@@ -213,7 +213,7 @@ function fixChain(product, run, delivery, head, lines, say, next) {
   const need = run.criteria.filter(builds.needsTest);
   const missing = need.filter((c) => { const s = run.slices[c.id]; return !(s && ((s.red && s.green) || s.covered)); });
   const noRed = missing.filter((c) => !(run.slices[c.id] && run.slices[c.id].red)).map((c) => c.id);
-  const closed = run.state === 'closed' && run.tree === head;
+  const closed = run.state === 'closed' && checks.sameCode(product, run.tree, head);
   const check = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(product, head, true);
   const dirty = checks.workingTree(product) !== head;
   if (closed) lines.push(row('fix', 'CLOSED on this code, ' + check.why + (dirty ? '; there are changes that are not committed' : '')));

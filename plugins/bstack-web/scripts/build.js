@@ -260,7 +260,7 @@ function fix(root, o) {
 
 function stateOf(run, c) {
   const s = run.slices[c.id];
-  if (s && s.covered) return 'covered by ' + s.covered.by + ', never seen failing';
+  if (s && s.covered) return 'covered by ' + s.covered.by + (s.covered.byWalk ? ' (walk)' : '') + ', never seen failing';
   if (!needsTest(c)) return s && s.green ? 'green (not asked for)' : 'walk';
   if (!s || !s.red) return 'no test seen failing';
   if (!s.green) return 'red, not yet green';
@@ -354,7 +354,10 @@ function covered(root, o, run_) {
   if (!by || by.id === c.id) {
     return refused('COVERED NOT RECORDED', 'name with --by <ID> the other criterion whose slice already made ' + c.id + ' true. They are: ' + run.criteria.filter((x) => x.id !== c.id).map((x) => x.id).join(', ') + '.');
   }
-  if (!proven(run.slices[by.id])) {
+  // A criterion proven by walking has no red and green to show: no test was asked of it. Its
+  // slice can still be what made this one true, and the record says that nothing shows it.
+  const byWalk = !needsTest(by);
+  if (!byWalk && !proven(run.slices[by.id])) {
     return refused('COVERED NOT RECORDED', by.id + ' has no red and green of its own in this build, so it cannot stand for ' + c.id + '. Code that was there before this change is not a slice: if ' + c.id + ' was true before the build, the spec asks for nothing new and that goes back to the owner.');
   }
   if (!o.run || o.run.length === 0) return refused('COVERED NOT RECORDED', 'give the command that runs the test of ' + c.id + ' after `--`. It still gets a test of its own: the one `red` refused.');
@@ -365,10 +368,11 @@ function covered(root, o, run_) {
       'That is a red: record it with `red --criterion ' + c.id + '` and build the slice.']) };
   }
   const now = o.now || new Date();
-  run.slices[c.id] = { mark: c.mark, covered: { by: by.id, command, at: now.toISOString(), tree: checks.workingTree(root) } };
+  run.slices[c.id] = { mark: c.mark, covered: Object.assign({ by: by.id, command, at: now.toISOString(), tree: checks.workingTree(root) }, byWalk ? { byWalk: true } : {}) };
   run.state = 'open';
   write(root, run);
-  return { code: 0, lines: ['Build: COVERED recorded for ' + c.id + ' - its test passes on the code of ' + by.id + ' and was never seen failing.',
+  return { code: 0, lines: ['Build: COVERED recorded for ' + c.id + ' - its test passes on the code of ' + by.id + ' and was never seen failing.' +
+    (byWalk ? ' ' + by.id + ' is proven by walking, so no record shows its slice either: the walk of ' + by.id + ' answers for both.' : ''),
     'Commit the test. The review is told, and reads this test harder: nothing here shows it can fail.'] };
 }
 
@@ -434,7 +438,7 @@ function build(o, run_) {
   if (o.status) {
     const run = read(root);
     if (!run) return { code: 1, lines: ['Build: NONE - no build has been opened in ' + root + '.'] };
-    const closed = run.state === 'closed' && run.branch === branchOf(root) && run.tree === checks.headTree(root);
+    const closed = run.state === 'closed' && run.branch === branchOf(root) && checks.sameCode(root, run.tree, checks.headTree(root));
     return { code: closed ? 0 : 1, lines: ledger(run).concat(['Build: ' + (closed ? 'CLOSED' : run.state === 'closed' ? 'CLOSED EARLIER - the code or the branch changed since' : 'OPEN') +
       ' - branch "' + run.branch + '", ' + (run.kind === FIX ? 'a fix: "' + run.asked + '"' : 'spec ' + run.specFile) + '.']) };
   }
