@@ -16,9 +16,9 @@ function run(lines, env = {}, sessionId = 'test-' + process.pid + '-' + Math.ran
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-size-'));
   const transcript = path.join(dir, 'session.jsonl');
   fs.writeFileSync(transcript, lines.join('\n') + '\n');
-  const go = (more) => {
+  const go = (more, event = {}) => {
     if (more) fs.appendFileSync(transcript, more.join('\n') + '\n');
-    const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ session_id: sessionId, transcript_path: transcript }),
+    const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ session_id: sessionId, transcript_path: transcript, ...event }),
       encoding: 'utf8', env: { ...process.env, BSTACK_SESSION_BIG: '', ...env } });
     return { status: r.status, out: r.stdout };
   };
@@ -66,6 +66,24 @@ test('the hook says nothing below the threshold, once past it, and again one ste
   assert.strictEqual(s.go([prompt('sigue'), call(10, 171000)]).out, '');
   assert.match(s.go([prompt('sigue'), call(10, 204000)]).out, /204k/);
   s.done();
+});
+
+// Briefly, 2026-12-20: 16 builders launched with no prompt in between, and the notice came at 210k.
+test('launching an agent is a moment to look too, and both moments share the steps', () => {
+  const launch = { hook_event_name: 'PostToolUse', tool_name: 'Agent' };
+  const s = run([call(10, 140000)]);
+  assert.strictEqual(s.go(null, launch).out, '');
+  // An agent that launches another says nothing, and does not use up the notice.
+  assert.strictEqual(s.go([call(10, 152000)], { ...launch, agent_id: 'a1', agent_type: 'builder' }).out, '');
+  const out = JSON.parse(s.go(null, launch).out).hookSpecificOutput;
+  assert.strictEqual(out.hookEventName, 'PostToolUse');
+  assert.match(out.additionalContext, /^bstack \[session-size\]: .*152k.*Wait for it.*launch no other in this session.*handoff/);
+  assert.strictEqual(s.go([call(10, 163000)], launch).out, '');
+  assert.strictEqual(s.go([prompt('sigue')]).out, '');
+  assert.match(s.go([call(10, 201000)]).out, /^bstack \[session-size\]: .*201k.*Answer this prompt/);
+  s.done();
+  const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8')).hooks;
+  assert.ok(hooks.PostToolUse.some((h) => h.matcher === 'Agent' && h.hooks[0].args[0].endsWith('/session-size.js')));
 });
 
 test('after a compaction the notice comes back when the session grows again', () => {

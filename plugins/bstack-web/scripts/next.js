@@ -85,13 +85,17 @@ function landedSpec(file) {
   try { return specs.landedOf(fs.readFileSync(file, 'utf8')) !== null; } catch (_) { return false; }
 }
 
-// Commits of this branch that are in no main branch of the product. 0 on a main branch, and
-// when the repository has none to compare with.
+// Commits of this branch that are in no main branch of the product, and the files they touch
+// (full paths). No commits on a main branch, and when the repository has none to compare with.
 function ownCommits(product, branch) {
-  if (!branch || delivers.NEVER.includes(branch)) return 0;
+  const none = { count: 0, files: [] };
+  if (!branch || delivers.NEVER.includes(branch)) return none;
   const refs = (git(product, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']) || '').split('\n').filter((r) => r && delivers.NEVER.includes(r.split('/').pop()));
-  if (!refs.length) return 0;
-  return Number(git(product, ['rev-list', '--count', 'HEAD', '--not'].concat(refs))) || 0;
+  if (!refs.length) return none;
+  const count = Number(git(product, ['rev-list', '--count', 'HEAD', '--not'].concat(refs))) || 0;
+  if (!count) return none;
+  const names = git(product, ['-c', 'core.quotepath=off', 'log', '-c', '--no-renames', '--format=', '--name-only', 'HEAD', '--not'].concat(refs)) || '';
+  return { count, files: [...new Set(names.split('\n').filter(Boolean))].map((f) => path.join(product, f)) };
 }
 
 // Specs of the project nobody built: drafts, approved ones without a build, and approved ones
@@ -411,15 +415,20 @@ function route(o) {
   }
   // Nothing being built here, as far as this copy knows. The records of a change stay in the
   // copy that built it: a branch with work of its own and no record is said, not guessed at.
-  const own = (run && run.branch === branch) || (d && d.branch === branch) ? 0 : ownCommits(product, branch);
-  const stray = own ? '"' + branch + '" carries ' + own + ' commit(s) that are in no main branch, and no record of this copy says what built them' : null;
+  const specsWaiting = waiting(place, product, leftSpec);
+  const own = (run && run.branch === branch) || (d && d.branch === branch) ? { count: 0, files: [] } : ownCommits(product, branch);
+  // Briefly, 2026-12-19: the approval of P4 was committed on the branch of P4, and the router took
+  // that commit for work nobody recorded. A branch that carries its approved spec and nothing else
+  // is the one its build starts from.
+  const only = own.files.length === 1 ? specsWaiting.find((w) => w.kind === 'approved' && w.file === own.files[0]) : null;
+  if (only) specsWaiting.unshift(...specsWaiting.splice(specsWaiting.indexOf(only), 1));
+  const stray = own.count && !only ? '"' + branch + '" carries ' + own.count + ' commit(s) that are in no main branch, and no record of this copy says what built them' : null;
   const end = (r) => { r.lines.push(...held); if (stray) r.lines.push('Note: ' + stray + '. The records of a change stay in the copy that built it.'); return r; };
   // A phase that landed and that the plan does not know about comes first: until its state is
   // written, the plan answers "what is left?" with a phase that is done.
   const fromPlan = plan ? nextForPlan(plan) : null;
   if (fromPlan && fromPlan.startsWith('Next: phase')) return end({ code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan]) });
   // A spec may be waiting.
-  const specsWaiting = waiting(place, product, leftSpec);
   if (specsWaiting.length) {
     const first = specsWaiting[0];
     // An approved spec next to a branch nobody here built: opening a build would ask for

@@ -74,6 +74,11 @@ When it comes back, read its report and `git show --stat HEAD`, and run `--statu
   If the second stops too, stop and tell the owner; do not send a third.
 - **It stopped before something that cannot be undone**: ask the owner.
 
+When the core says the session is past its size (`session-size`), the slice in progress is the
+last one here: read it, record it, and stop before the next launch, even with criteria missing.
+The build stays open and its record says which ones; the handoff only adds what the record and
+the commits do not say. A new session goes on from there with the `next` skill.
+
 A recipe gap a builder names is fixed in the recipe now, before the next slice reads it.
 
 ## 5. One browser test, at the end

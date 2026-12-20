@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 'use strict';
-// bstack · UserPromptSubmit hook.
+// bstack · UserPromptSubmit hook, and PostToolUse hook of the Agent tool.
 // Tells the agent when the session's context has grown past the size where a fresh session works
 // better and costs less. It measures the context of the last model call, not the tokens the
 // session has spent in total. It says so once per step (150k, 200k, 250k...) and never blocks a
 // prompt: what it prints is added to the agent's context. Fails silent.
+// It also looks each time the main thread launches an agent: a session that builds a whole change
+// hands out one agent after another with no prompt of the owner in between, and one reached 210k
+// before anything was said. An agent that launches another is not measured: the transcript is the
+// session's, and the notice is for the one who hands out the work.
 //
 //   BSTACK_SESSION_BIG   threshold in tokens (default 150000); 0 turns the notice off.
 
@@ -53,14 +57,19 @@ function tailLines(file, bytes = TAIL_BYTES) {
 // Which step the context is on: -1 below the threshold, 0 from the threshold, 1 one STEP above...
 const stepOf = (context, big) => (big > 0 && context >= big ? Math.floor((context - big) / STEP) : -1);
 
-// What to say, or null. `said` is the last step a notice was given for (-1: none yet).
-function notice(context, big, said) {
+const ON_PROMPT = 'Answer this prompt, finish the step in progress and do not start another task in this session. ';
+const ON_AGENT = 'You have just launched an agent. Wait for it, check and record what it did as the procedure you are ' +
+  'following says, and launch no other in this session: what is left goes to a new one. ';
+
+// What to say, or null. `said` is the last step a notice was given for (-1: none yet); `doing`
+// is what to finish before the handoff.
+function notice(context, big, said, doing = ON_PROMPT) {
   const step = stepOf(context, big);
   if (step < 0 || step <= said) return null;
   const k = (n) => Math.round(n / 1000) + 'k';
   return 'bstack [session-size]: the context of this session is at ' + k(context) + ' tokens (threshold ' +
-    k(big) + '). Past this size the model reasons worse and every step costs more. Answer this prompt, ' +
-    'finish the step in progress and do not start another task in this session. Then tell the owner ' +
+    k(big) + '). Past this size the model reasons worse and every step costs more. ' +
+    doing + 'Then tell the owner ' +
     'the session is large, write the handoff where the project keeps it (what is done, what is ' +
     'verified, what comes next, the files that matter; point to plans and commits instead of ' +
     'repeating them) and propose to continue in a new session.';
@@ -72,6 +81,8 @@ function main() {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
   const big = threshold();
   if (!input || typeof input.transcript_path !== 'string' || big === 0) return;
+  const afterAgent = input.hook_event_name === 'PostToolUse';
+  if (afterAgent && input.agent_id) return;
   const context = lastContext(tailLines(input.transcript_path));
   const state = stateFile(input.session_id || path.basename(input.transcript_path));
   let said = -1;
@@ -79,10 +90,11 @@ function main() {
   const step = stepOf(context, big);
   // After a compaction the context is small again: the next time it grows, say so again.
   if (step < said) { try { fs.writeFileSync(state, String(step)); } catch (_) { /* best effort */ } return; }
-  const text = notice(context, big, said);
+  const text = notice(context, big, said, afterAgent ? ON_AGENT : ON_PROMPT);
   if (!text) return;
   try { fs.writeFileSync(state, String(step)); } catch (_) { /* best effort */ }
-  process.stdout.write(text + '\n');
+  // Plain text reaches the agent on a prompt; after a tool it has to be this JSON.
+  process.stdout.write((afterAgent ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text } }) : text) + '\n');
 }
 
 if (require.main === module) {

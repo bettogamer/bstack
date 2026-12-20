@@ -283,6 +283,38 @@ test('a branch with work of its own and no record is said, and no build is opene
   assert.match(nextLine(at(t.home)), /^Next: build/);
 });
 
+// Briefly, 2026-12-19: the approved spec of P4 was committed on its branch and not on main, and
+// the session was told to ask what that branch was.
+test('a branch whose own commits touch only its approved spec goes to build', () => {
+  const root = repo('bstack-web-next-spec-', { name: 'app', scripts: { 'check:full': 'x' } });
+  writeJson(path.join(root, '.claude', 'bstack-web.json'), { specs: 'docs/specs' });
+  const dir = path.join(root, 'docs', 'specs');
+  fs.mkdirSync(dir, { recursive: true });
+  const other = path.join(dir, '01-other.md');
+  fs.writeFileSync(other, TEXT);
+  approve(other);
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'docs: other']);
+  sh(root, ['checkout', '-q', '-b', 'feat']);
+  const spec = path.join(dir, '02-contraseña.md');
+  const commit = (message) => { sh(root, ['add', '-A']); sh(root, ['commit', '-q', '-m', message]); };
+  fs.writeFileSync(spec, TEXT);
+  commit('docs: draft');
+  approve(spec);
+  commit('docs: approved');
+  // Two specs could be built: the one this branch carries is the one it is for.
+  fs.utimesSync(other, new Date(), new Date(Date.now() + 60000));
+  let r = at(root);
+  assert.match(nextLine(r), /^Next: build - .*02-contraseña\.md is approved and nothing was built/);
+  assert.ok(!r.lines.some((l) => /carries \d+ commit/.test(l)), r.lines.join('\n'));
+  assert.ok(r.lines.some((l) => /^Also: .*01-other\.md \(approved\)/.test(l)));
+  // One file more, and it may be a change built in another copy: the owner says.
+  fs.writeFileSync(path.join(root, 'app.js'), 'process.exit(0);\n');
+  commit('feat: export');
+  r = at(root);
+  assert.match(nextLine(r), /^Next: nothing until the owner says what this branch is - "feat" carries 3 commit/);
+});
+
 test('`landed` writes down the spec of the change it closes', () => {
   const t = setup();
   built(t);
