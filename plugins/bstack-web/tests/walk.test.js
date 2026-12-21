@@ -70,7 +70,8 @@ function fill(root, change) {
 function read(root, change) {
   const r = run(root);
   const report = JSON.parse(fs.readFileSync(r.report, 'utf8'));
-  const design = { opened: report.criteria.flatMap((c) => Object.values(c.evidence)).filter(Boolean), read: ['src/export.tsx'], findings: [] };
+  const design = { opened: report.criteria.flatMap((c) => Object.values(c.evidence)).filter(Boolean), read: ['src/export.tsx'],
+    screens: [{ screen: 'export', answers: Object.fromEntries(walks.QUESTIONS.map((q) => [q, { at: 'src/export.tsx:10', says: 'nothing here harms the person' }])) }], findings: [] };
   if (change) change(design, r);
   fs.writeFileSync(r.design, JSON.stringify(design));
 }
@@ -286,6 +287,33 @@ test('a walk that would pass is not recorded until its screens were read for des
   fill(root);
   read(root, (design) => { design.findings.push({ class: 'design', text: 'a shortfall is drawn in the red of an error', evidence: 'C1-phone.png' }); });
   assert.match(verdict(go(root, { command: 'record' })), /^Verdict: NOTES - 2 of 2/);
+});
+
+test('a design reading answers the eight questions for each screen, and says where it looked', () => {
+  const root = makeRepo();
+  go(root, { command: 'start', criteria: criteriaFile() });
+  fill(root);
+  read(root, (design) => { delete design.screens; });
+  assert.match(go(root, { command: 'record' }).lines.join('\n'), /"screens" is empty: .*accident, answer, focus, back, signal, early, contrast, extremes/);
+
+  read(root, (design) => {
+    delete design.screens[0].answers.accident;
+    design.screens[0].answers.focus = { at: 'src/export.tsx:10', says: ' ' };
+    design.screens[0].answers.back = { at: 'the code', says: 'it goes to the list' };
+    design.screens[0].answers.extremes = { at: 'C1-phone.png', says: 'the total stays in view' };
+    design.screens.push({ screen: '', answers: {} });
+  });
+  const holed = go(root, { command: 'record' });
+  const text = holed.lines.join('\n');
+  assert.match(text, /export: no answer to accident, focus\n/);
+  assert.match(text, /export: the answer to back does not say where it was looked at/);
+  assert.match(text, /screen 2 has no name/);
+  assert.doesNotMatch(text, /extremes/);
+  assert.match(verdict(holed), /^Verdict: NOT RECORDED - 3 hole\(s\) in the design reading/);
+  assert.strictEqual(walks.readStamp(root), null);
+
+  read(root);
+  assert.match(verdict(go(root, { command: 'record' })), /^Verdict: PASS/);
 });
 
 test('a walk that fails on its own is recorded without a design reading', () => {

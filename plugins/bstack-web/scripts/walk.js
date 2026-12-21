@@ -8,8 +8,8 @@
 // verdict from what the report says, and stamps the code that was walked. The agent never
 // chooses "pass".
 // A walk that would pass is not recorded until the screens it captured were read for design by a
-// second agent (the design reader): its findings count for the verdict like the walker's. A fix
-// is recorded without that reading.
+// second agent (the design reader), which answers the same eight questions for each screen: its
+// findings count for the verdict like the walker's. A fix is recorded without that reading.
 //
 //   node walk.js start --criteria <file.md> [--repo <dir>] [--viewports phone,desktop]
 //   node walk.js record [--repo <dir>]
@@ -33,6 +33,8 @@ const RESULTS = ['met', 'not-met', 'n/a'];
 const CLASSES = ['defect', 'design', 'decision'];
 const GOOD = ['pass', 'notes', 'waived'];
 const DEFAULT_VIEWPORTS = ['phone', 'desktop'];
+// What the design reader asks of every screen, in the order of its instructions.
+const QUESTIONS = ['accident', 'answer', 'focus', 'back', 'signal', 'early', 'contrast', 'extremes'];
 const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
 
 function dir(root) {
@@ -164,6 +166,18 @@ function designHoles(design, report, run) {
   }
   for (const file of images) if (!opened.has(file)) bad.push('"opened" does not name ' + path.relative(run.evidence, file) + ': every image of the walk is looked at, an overlap shows nowhere else');
   if (!Array.isArray(design.read) || design.read.filter((f) => typeof f === 'string' && f.trim()).length === 0) bad.push('"read" is empty: the code that draws the screens was not read');
+  // A question that was skipped looks the same as one with nothing to report, so each is answered.
+  const text = (v) => typeof v === 'string' && v.trim() !== '';
+  const screens = Array.isArray(design.screens) ? design.screens : [];
+  if (screens.length === 0) bad.push('"screens" is empty: each screen the change touches, and each step of it, answers ' + QUESTIONS.join(', '));
+  for (const [i, s] of screens.entries()) {
+    if (!s || !text(s.screen)) { bad.push('screen ' + (i + 1) + ' has no name'); continue; }
+    const answers = s.answers || {};
+    const missing = QUESTIONS.filter((q) => !answers[q] || !text(answers[q].says));
+    if (missing.length) bad.push(s.screen.trim() + ': no answer to ' + missing.join(', '));
+    const nowhere = QUESTIONS.filter((q) => !missing.includes(q) && !(text(answers[q].at) && (/:\d+/.test(answers[q].at) || /\.(png|jpe?g|webp)\b/i.test(answers[q].at))));
+    if (nowhere.length) bad.push(s.screen.trim() + ': the answer to ' + nowhere.join(', ') + ' does not say where it was looked at (file:line, or an image of the walk)');
+  }
   for (const [i, f] of (Array.isArray(design.findings) ? design.findings : []).entries()) {
     if (!f || !CLASSES.includes(f.class)) bad.push('finding ' + (i + 1) + ' has no class (defect, design or decision)');
     else if (!f.text || !String(f.text).trim()) bad.push('finding ' + (i + 1) + ' has no text');
@@ -259,4 +273,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { MARK, walk, parseArgs, parseCriteria, holes, designHoles, stampCovers, readStamp, stampFile, runFile };
+module.exports = { MARK, QUESTIONS, walk, parseArgs, parseCriteria, holes, designHoles, stampCovers, readStamp, stampFile, runFile };
