@@ -54,6 +54,38 @@ documents say is there. If you could not read it, say so when you show the spec.
 Then the premise: what is the smallest cut of this that the user can see working? If it is
 smaller than what was asked, that is your first question.
 
+## 2b. Walk the screen before it exists
+
+Only when the change adds or changes something on a screen. Nothing about a screen is decided
+without having been looked at: where a button goes is not "cheap to change" until you have seen
+what it sits next to.
+
+1. Look at the screen as it is today, at the sizes the recipe names: the code that draws it and,
+   when the recipe of the walk says how to start the application, one capture per size. You are
+   looking for where the new thing will land and what it will sit next to. If you only read the
+   code, say so when you show the spec.
+2. Go through the new flow as each role of the recipe, on the phone and on the computer, and stop
+   at six moments:
+   - where the new thing lands at each size, and whether it fits beside what is already there;
+   - the action that cannot be undone: how it is confirmed, whether a key can fire it by accident,
+     and what the person sees of the thing they are about to confirm;
+   - saving: what is seen while it waits, where the error appears if it fails (relative to where
+     the hand is), and what is seen when it is done;
+   - where the focus goes and what is announced when the screen changes its content or its step;
+   - "back", or an interruption, half way: what is kept and where the person lands;
+   - whether a new colour or word already means something else in the product.
+3. What a moment leaves open is one more open point for the table of step 3; there is no separate
+   list of design proposals. What a user can tell becomes a criterion or part of one, with the
+   role, the size when it matters, and the values: fold it into a criterion that already exists
+   before you add one. What changes what the user gets is asked to the owner. A choice between
+   structures goes to 3b.
+4. Write nothing else. A moment that leaves nothing open is not written down. Neither is a choice
+   no user can tell (the name of a parameter, which component, one form or two): it belongs to
+   whoever builds. And nothing enters a criterion that did not come out of one of the six moments.
+5. Something wrong on this same screen as it is today, that the change did not cause, does not
+   enter the change: one line in "Out", as a fix for the `fix` route. Other screens are not yours
+   to report here.
+
 ## 3. Sort every open point
 
 | The point is | What you do |
@@ -62,7 +94,8 @@ smaller than what was asked, that is your first question.
 | A choice that is cheap to change later and that no user could tell | Decide it. It goes in the spec as yours |
 | A choice about what the user gets, or one that is costly to undo | Ask the owner |
 | Something only the client or another person knows | Do not decide for them: take the answer the recipe says to take meanwhile, and mark it `client` |
-| How something should look or feel | Talking will not settle it: a prototype (section 3b), and come back with the answer |
+| Where something goes on a screen and what happens around it | Not yours until you walked it (section 2b) |
+| How something should look or feel, or which of several structures | Talking will not settle it: a prototype (section 3b), and come back with the answer |
 
 Never yours, however obvious the answer looks: what is stored and what is not, what one part
 of the system promises another (the contract), the number a calculation starts from and how it
