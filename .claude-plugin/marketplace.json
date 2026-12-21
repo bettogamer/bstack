@@ -4,6 +4,7 @@
   "plugins": [
     { "name": "bstack", "source": "./", "description": "A development process for Claude Code: rules that enforce themselves. The core works in any project." },
     { "name": "bstack-wow", "source": "./plugins/bstack-wow", "description": "The bstack layer for World of Warcraft addons: rules that only make sense when the code runs inside the game." },
+    { "name": "bstack-client", "source": "./plugins/bstack-client", "description": "The bstack layer for a project with a client: what the client said is kept word for word, what they did not say is a question with the answer taken meanwhile, and a question closes only with the file that proves the answer." },
     { "name": "bstack-web", "source": "./plugins/bstack-web", "description": "The bstack layer for web projects: the owner approves a short spec, each criterion is built test first by an agent with a clean context, the checks are a gate, the agents that review and walk are not the ones that wrote the code, and the change is delivered as a pull request the owner merges. A fix takes a short route: a reproduction seen failing, one reader, the same pull request. A milestone plan of the core is built one phase per change." }
   ]
 }

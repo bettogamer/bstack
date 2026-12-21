@@ -1,0 +1,188 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
+const { run, parse, render } = require('../scripts/client.js');
+
+function repo(files = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-client-'));
+  spawnSync(GIT, ['init', '-q'], { cwd: dir });
+  write(dir, { 'docs/client/2026-12-20-whatsapp.png': 'x', ...files });
+  return dir;
+}
+function write(dir, files) {
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text);
+  }
+  spawnSync(GIT, ['add', '-A'], { cwd: dir });
+}
+const client = (dir, ...args) => run([...args, '--repo', dir]);
+const read = (dir, name) => fs.readFileSync(path.join(dir, name), 'utf8');
+const SHOT = '2026-12-20-whatsapp.png';
+
+test('what the client said is written word for word, with its file and the next id', () => {
+  const dir = repo();
+  const r = client(dir, 'said', '--from', SHOT, 'Podria.haber. La.opcion de rechazar el traspaso?', 'Por favor\nagregar el codigo', '--note', 'Traspasos');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.out, /^SAID-001 {2}Podria\.haber\./);
+  assert.match(r.out, /SAID-002 {2}Por favor agregar el codigo/);
+  assert.strictEqual(read(dir, 'docs/client/said.md'),
+    '# What the client said\n\n## SAID-001\nFrom: 2026-12-20-whatsapp.png\n> Podria.haber. La.opcion de rechazar el traspaso?\n\nTraspasos\n\n'
+    + '## SAID-002\nFrom: 2026-12-20-whatsapp.png\n> Por favor\n> agregar el codigo\n\nTraspasos\n');
+});
+
+test('nothing is said without a file of the evidence folder', () => {
+  const dir = repo({ 'notes/outside.txt': 'x' });
+  assert.strictEqual(client(dir, 'said', 'I want it blue').code, 2);
+  for (const from of ['nope.png', 'notes/outside.txt', '../elsewhere.png']) {
+    const r = client(dir, 'said', '--from', from, 'I want it blue');
+    assert.strictEqual(r.code, 1, from);
+    assert.match(r.out, /is not a file in docs\/client\//);
+  }
+  assert.strictEqual(fs.existsSync(path.join(dir, 'docs/client/said.md')), false);
+  assert.strictEqual(client(dir, 'said', '--from', 'docs/client/' + SHOT, 'I want it blue').code, 0);
+});
+
+test('a question needs what is taken meanwhile, and what it is about must exist', () => {
+  const dir = repo();
+  client(dir, 'said', '--from', SHOT, 'reject a transfer');
+  assert.match(client(dir, 'ask', 'Whole or by product?').out, /needs --meanwhile/);
+  assert.match(client(dir, 'ask', 'Whole or by product?', '--meanwhile', 'Whole', '--about', 'SAID-009').out, /SAID-009 does not exist/);
+  const r = client(dir, 'ask', 'Whole or\nby product?', '--meanwhile', 'Whole', '--about', 'SAID-001');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.out, /^Q-001 {2}open {2}Whole or by product\?/);
+  assert.strictEqual(read(dir, 'docs/client/questions.md'),
+    '# What is still not known\n\n## Q-001\nState: open\nAbout: SAID-001\nQuestion: Whole or by product?\nMeanwhile: Whole\n');
+});
+
+test('an answer of the client closes a question only with the file that proves it', () => {
+  const dir = repo();
+  client(dir, 'ask', 'Whole or by product?', '--meanwhile', 'Whole');
+  assert.match(client(dir, 'answer', 'Q-001', 'By product').out, /needs --source/);
+  const no = client(dir, 'answer', 'Q-001', 'By product', '--source', 'call-nobody-recorded.txt');
+  assert.strictEqual(no.code, 1);
+  assert.match(read(dir, 'docs/client/questions.md'), /State: open/);
+  const r = client(dir, 'answer', 'Q-001', 'By product', '--source', SHOT, '--date', '2026-12-21');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.out, /Taken meanwhile: Whole/);
+  assert.match(read(dir, 'docs/client/questions.md'), /State: answered\nQuestion: Whole or by product\?\nMeanwhile: Whole\nAnswer: By product\nSource: 2026-12-20-whatsapp\.png · 2026-12-21\n/);
+  assert.match(client(dir, 'answer', 'Q-007', 'x', '--source', SHOT).out, /Q-007 does not exist/);
+});
+
+test('the owner decides without the client, and the answer of the client still comes on top', () => {
+  const dir = repo();
+  client(dir, 'ask', 'Who can reject?', '--meanwhile', 'Whoever can accept');
+  const d = client(dir, 'decide', 'Q-001', '--date', '2026-12-20');
+  assert.strictEqual(d.code, 0, d.out);
+  assert.match(read(dir, 'docs/client/questions.md'), /State: decided\n.*\n.*\nAnswer: Whoever can accept\nSource: owner · 2026-12-20\n/);
+  assert.match(client(dir, 'list').out, /Q-001 {2}decided {2}Who can reject\? → Whoever can accept\n0 open \(0 never asked\), 1 decided without the client, 0 answered\. 0 things said\./);
+  const a = client(dir, 'answer', 'Q-001', 'Only the administrator', '--source', SHOT, '--date', '2026-12-22');
+  assert.match(a.out, /The owner had decided it: Whoever can accept\nCompare the two/);
+  const text = read(dir, 'docs/client/questions.md');
+  assert.match(text, /State: answered/);
+  assert.match(text, /\n\n- 2026-12-22: was decided: Whoever can accept \(owner · 2026-12-20\)\n$/);
+  const again = client(dir, 'decide', 'Q-001', 'Everyone');
+  assert.strictEqual(again.code, 1);
+  assert.match(again.out, /does not decide over an answer of the client/);
+});
+
+test('the list counts from the entries and says which open question nobody asked', () => {
+  const dir = repo({ 'docs/client/questionnaire-1.md': '# Q' });
+  for (const q of ['One?', 'Two?', 'Three?', 'Four?']) client(dir, 'ask', q, '--meanwhile', 'yes');
+  client(dir, 'decide', 'Q-002');
+  client(dir, 'answer', 'Q-003', 'no', '--source', SHOT);
+  assert.match(client(dir, 'asked', 'Q-001', '--in', 'nope.md').out, /not a file of this repository/);
+  assert.strictEqual(client(dir, 'asked', 'Q-001', 'Q-002', '--in', 'docs/client/questionnaire-1.md').code, 0);
+  client(dir, 'asked', 'Q-001', '--in', 'docs/client/questionnaire-1.md');
+  assert.match(read(dir, 'docs/client/questions.md'), /Asked: docs\/client\/questionnaire-1\.md\n/);
+  const all = client(dir, 'list').out.split('\n');
+  assert.deepStrictEqual(all.map((l) => l.split('  ').slice(0, 2).join('|')), ['Q-001|open', 'Q-002|decided', 'Q-004|open, never asked', '2 open (1 never asked), 1 decided without the client, 1 answered. 0 things said.']);
+  assert.deepStrictEqual(client(dir, 'list', '--unasked').out.split('\n').slice(0, -1).map((l) => l.slice(0, 5)), ['Q-004']);
+  assert.strictEqual(client(dir, 'list', '--all').out.split('\n').length, 5);
+  assert.strictEqual(client(dir, 'list', 'extra').code, 2);
+});
+
+test('a file that keeps ids of its own keeps them', () => {
+  const dir = repo({
+    'docs/client/said.md': '# Inventario\n\n## REQ-CLI-01\nFrom: 2026-12-20-whatsapp.png\n> uno\n\n## REQ-CLI-01c\nFrom: 2026-12-20-whatsapp.png\n> uno c\n\n## REQ-CLI-275\nFrom: 2026-12-20-whatsapp.png\n> ultimo\n',
+    'docs/client/questions.md': '# Dudas\n\n## AMB-001\nState: open\nQuestion: ¿Qué es pilotaje?\nMeanwhile: Un gasto\n',
+  });
+  assert.match(client(dir, 'said', '--from', SHOT, 'otro').out, /^REQ-CLI-276 /);
+  assert.match(client(dir, 'ask', '¿Y esto?', '--meanwhile', 'sí', '--about', 'REQ-CLI-01c, AMB-001').out, /^AMB-002 /);
+  assert.match(read(dir, 'docs/client/said.md'), /^# Inventario\n\n## REQ-CLI-01\n/);
+  assert.strictEqual(client(dir, 'check').code, 0);
+});
+
+test('where the files live is the project\'s to say', () => {
+  const dir = repo({ '.claude/bstack-client.json': '{ "evidence": "material", "said": "docs/discovery/said.md", "questions": "docs/discovery/questions.md" }', 'material/call.txt': 'x' });
+  assert.strictEqual(client(dir, 'said', '--from', SHOT, 'x').code, 1);
+  assert.strictEqual(client(dir, 'said', '--from', 'call.txt', 'I want it blue').code, 0);
+  assert.strictEqual(fs.existsSync(path.join(dir, 'docs/discovery/said.md')), true);
+});
+
+test('show gives an entry whole, find looks in both files without accents, note adds a dated line', () => {
+  const dir = repo();
+  client(dir, 'said', '--from', SHOT, 'Agregar el código de ítem del proveedor');
+  client(dir, 'ask', '¿En qué vistas sale el ítem?', '--meanwhile', 'En todas');
+  const f = client(dir, 'find', 'ITEM', 'codigo');
+  assert.match(f.out, /^SAID-001 {2}Agregar el código de ítem del proveedor\n1 entry has it/);
+  assert.strictEqual(client(dir, 'find', 'item').out.split('\n').length, 3);
+  assert.strictEqual(client(dir, 'note', 'Q-001', 'Jhon said he would answer on Monday', '--date', '2026-12-20').code, 0);
+  const s = client(dir, 'show', 'Q-001', 'SAID-001');
+  assert.strictEqual(s.code, 0);
+  assert.match(s.out, /^## Q-001\nState: open\n.*\n.*\n\n- 2026-12-20: Jhon said he would answer on Monday\n\n## SAID-001\n/);
+  assert.strictEqual(client(dir, 'show', 'Q-404').code, 1);
+  assert.strictEqual(client(dir, 'note', 'Q-001', 'x', '--date', 'yesterday').code, 2);
+});
+
+test('check names what does not agree: ids, states, missing files and citations', () => {
+  const dir = repo({
+    'docs/client/said.md': '# Said\n\n## SAID-001\nFrom: 2026-12-20-whatsapp.png\n> one\n\n## SAID-001\nFrom: gone.png\n> two\n\n## SAID-003\nFrom: 2026-12-20-whatsapp.png\n',
+    'docs/client/questions.md': '# Q\n\n## Q-001\nState: Abierta\nQuestion: a?\n\n## Q-002\nState: open\nQuestion: b?\nAbout: SAID-009\n\n## Q-003\nState: answered\nQuestion: c?\nAnswer: yes\nSource: a call · 2026-12-01\n\n## Q-004\nState: decided\nQuestion: d?\nState: open\n',
+    'docs/specs/01-reject.md': 'D5 comes from Q-002 and from Q-077. SAID-001 holds, XQ-099 and Q-0021xy are not ids of ours.\n',
+  });
+  const r = client(dir, 'check');
+  assert.strictEqual(r.code, 1);
+  const lines = r.out.split('\n').slice(1).map((l) => l.trim());
+  assert.deepStrictEqual(lines, [
+    'SAID-001: defined twice (docs/client/said.md and docs/client/said.md)',
+    'Q-004: the line "State:" is written twice',
+    'SAID-001: comes from gone.png, which is not in docs/client/',
+    'SAID-003: no words of the client (a line that starts with ">")',
+    'Q-001: the state is "Abierta", not one of open, answered, decided',
+    'Q-002: open, and nothing says what is taken meanwhile',
+    'Q-002: is about SAID-009, which does not exist',
+    'Q-003: answered from a call, which is not in docs/client/',
+    'Q-004: decided, with no "Answer:"',
+    'docs/specs/01-reject.md:1 cites Q-077, which does not exist',
+  ]);
+  assert.match(r.out, /^Client record: 3 things said and 4 questions; 10 things do not agree\./);
+});
+
+test('check reads the citations of another repository too', () => {
+  const dir = repo();
+  client(dir, 'ask', 'One?', '--meanwhile', 'yes');
+  spawnSync(GIT, ['add', '-A'], { cwd: dir });
+  const product = repo({ 'src/reject.ts': '// Q-001 decided who can reject; Q-002 the rest\n' });
+  const r = client(dir, 'check', '--also', product);
+  assert.strictEqual(r.code, 1);
+  assert.match(r.out, new RegExp(`${path.basename(product)}: src/reject\\.ts:1 cites Q-002, which does not exist`));
+  assert.strictEqual(client(dir, 'check').code, 0);
+  assert.match(client(dir, 'check').out, /^Client record: 0 things said and 1 questions, every answer has its file and every citation holds\./);
+});
+
+test('reading an entry and writing it back changes nothing', () => {
+  const text = '# Dudas\n\n## AMB-005\nState: answered\nAbout: REQ-CLI-01b\nQuestion: ¿En qué moneda?\nMeanwhile: Cada gasto con su moneda\nAnswer: Mezclado\nSource: 2026-11-17-respuestas.pdf · 2026-11-17\nAsked: docs/discovery/cuestionario-cliente-v1.md\n\nBloquea: FSD\n\n- 2026-11-18: **Hipótesis confirmada**: marcó «x Sí»\n';
+  const p = parse(text);
+  assert.strictEqual([p.head, ...p.blocks.map(render)].join('\n\n') + '\n', text);
+  assert.deepStrictEqual(p.blocks[0].history, [{ date: '2026-11-18', text: '**Hipótesis confirmada**: marcó «x Sí»' }]);
+});
+
+test('anything else is the usage', () => {
+  for (const args of [[], ['open'], ['said'], ['ask'], ['list', '--everything'], ['show'], ['find']]) assert.strictEqual(run(args).code, 2, args.join(' '));
+});

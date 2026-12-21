@@ -1,0 +1,397 @@
+#!/usr/bin/env node
+'use strict';
+// The mechanical part of keeping what a client said and what is still not known: the next id,
+// the state of a question, the file that proves an answer, and a check that every citation
+// holds. Nothing is counted by hand and no entry is written by hand. What a sentence of the
+// client means, and what is worth asking, is the skills'.
+//
+//   client.js said --from <evidence file> "<literal>" ["<literal>" ...] [--note "<reading>"]
+//   client.js ask "<question>" --meanwhile "<answer taken meanwhile>" [--about <id>,<id>]
+//   client.js answer <id> "<what the client answered>" --source <evidence file> [--date <day>]
+//   client.js decide <id> ["<what the owner decided>"] [--date <day>]
+//   client.js note <id> "<what happened>" [--date <day>]
+//   client.js asked <id> [<id> ...] --in <file sent to the client>
+//   client.js list [--open | --decided | --unasked | --all]
+//   client.js show <id> [<id> ...]
+//   client.js find <word> [<word> ...]
+//   client.js check                          exit 1 when something does not agree
+//
+// --repo <dir> chooses the repository; --also <dir> (repeatable) adds another repository whose
+// files cite these ids, as a product kept apart from its documents does.
+//
+// A question is `open` (nobody answered), `answered` (the client did, and a file proves it) or
+// `decided` (the owner closed it without the client, who may still say otherwise).
+
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { bin } = require('./lib/bin.js');
+
+const USAGE = 'usage: client.js said --from <file> "<literal>"... | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> | decide <id> ["<answer>"] | note <id> "<text>" | asked <id>... --in <file> | list [--open|--decided|--unasked|--all] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>] [--date <YYYY-MM-DD>]';
+const CONFIG = '.claude/bstack-client.json';
+const DEFAULTS = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
+const NEW_ID = { said: { prefix: 'SAID', width: 3 }, questions: { prefix: 'Q', width: 3 } };
+const TITLES = { said: '# What the client said', questions: '# What is still not known' };
+const ID = '[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\\d+[a-z]?';
+const HEADING = new RegExp(`^## (${ID})\\s*$`);
+const FIELDS = ['From', 'State', 'About', 'Question', 'Meanwhile', 'Answer', 'Source', 'Asked'];
+const FIELD = new RegExp(`^(${FIELDS.join('|')}):\\s*(.*)$`);
+const HISTORY = /^- (\d{4}-\d\d-\d\d): (.*)$/;
+const STATES = ['open', 'answered', 'decided'];
+const DAY = /^\d{4}-\d\d-\d\d$/;
+
+function config(repo) {
+  let own = {};
+  try { own = JSON.parse(fs.readFileSync(path.join(repo, CONFIG), 'utf8')); } catch (_) { /* defaults */ }
+  const cfg = {};
+  for (const k of Object.keys(DEFAULTS)) cfg[k] = typeof own[k] === 'string' && own[k].trim() ? own[k].trim().replace(/\/+$/, '') : DEFAULTS[k];
+  return cfg;
+}
+
+// One entry: the lines under `## <id>` sorted into fields, the literal words, what happened
+// later, and whatever else was written there.
+function parseBlock(id, lines) {
+  const b = { id, fields: {}, twice: [], quote: [], history: [], notes: [] };
+  for (const line of lines) {
+    const f = line.match(FIELD);
+    const h = line.match(HISTORY);
+    if (f) { if (f[1] in b.fields) b.twice.push(f[1]); else b.fields[f[1]] = f[2].trim(); }
+    else if (/^>/.test(line)) b.quote.push(line.replace(/^> ?/, ''));
+    else if (h) b.history.push({ date: h[1], text: h[2] });
+    else if (line.trim()) b.notes.push(line.replace(/\s+$/, ''));
+  }
+  return b;
+}
+
+function parse(text) {
+  const head = [];
+  const blocks = [];
+  let at = null;
+  for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
+    const m = line.match(HEADING);
+    if (m) { at = { id: m[1], lines: [] }; blocks.push(at); } else if (at) at.lines.push(line); else head.push(line);
+  }
+  return { head: head.join('\n').trim(), blocks: blocks.map((b) => parseBlock(b.id, b.lines)) };
+}
+
+function render(b) {
+  const out = [`## ${b.id}`];
+  for (const k of FIELDS) {
+    if (k in b.fields && b.fields[k] !== '') out.push(`${k}: ${b.fields[k]}`);
+    if (k === 'From') for (const q of b.quote) out.push(q ? `> ${q}` : '>');
+  }
+  if (b.notes.length) out.push('', ...b.notes);
+  if (b.history.length) out.push('', ...b.history.map((h) => `- ${h.date}: ${h.text}`));
+  return out.join('\n');
+}
+
+function read(repo) {
+  const cfg = config(repo);
+  const book = { cfg, repo };
+  for (const kind of ['said', 'questions']) {
+    const file = path.join(repo, cfg[kind]);
+    const exists = fs.existsSync(file);
+    book[kind] = { file, rel: cfg[kind], exists, ...parse(exists ? fs.readFileSync(file, 'utf8') : '') };
+  }
+  return book;
+}
+
+function write(book, kind) {
+  const f = book[kind];
+  fs.mkdirSync(path.dirname(f.file), { recursive: true });
+  fs.writeFileSync(f.file, [f.head || TITLES[kind], ...f.blocks.map(render)].join('\n\n') + '\n');
+}
+
+const split = (id) => { const m = id.match(/^(.*)-(\d+)([a-z]?)$/); return { prefix: m[1], digits: m[2], number: Number(m[2]) }; };
+
+// The next id of a file: the prefix its last entry uses, one past the highest number, padded
+// as the shortest id of that prefix is. A file that keeps ids of its own keeps them.
+function nextId(blocks, kind) {
+  if (!blocks.length) return (n) => `${NEW_ID[kind].prefix}-${String(n + 1).padStart(NEW_ID[kind].width, '0')}`;
+  const { prefix } = split(blocks[blocks.length - 1].id);
+  const same = blocks.map((b) => split(b.id)).filter((s) => s.prefix === prefix);
+  const max = same.reduce((m, s) => Math.max(m, s.number), 0);
+  const width = same.reduce((m, s) => Math.min(m, s.digits.length), 99);
+  return (n) => `${prefix}-${String(max + n + 1).padStart(width, '0')}`;
+}
+
+function today() {
+  const d = new Date();
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+const one = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+const short = (text, max = 150) => (text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text);
+const idsOf = (text) => String(text || '').split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
+const all = (book) => [...book.said.blocks, ...book.questions.blocks];
+
+// A file of the evidence folder, named from the repository or from that folder. Null when it
+// is not there: an answer nobody can open proves nothing.
+function evidence(book, given) {
+  const root = path.join(book.repo, book.cfg.evidence);
+  for (const full of [path.resolve(book.repo, given), path.resolve(root, given)]) {
+    const rel = path.relative(root, full);
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel) && fs.existsSync(full) && fs.statSync(full).isFile()) return rel.split(path.sep).join('/');
+  }
+  return null;
+}
+
+function citations(repo, prefixes) {
+  if (!prefixes.length) return [];
+  const alt = prefixes.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const r = spawnSync(bin('git'), ['grep', '-n', '-I', '-E', `(${alt})-[0-9]+`, '--', '.'], { cwd: repo, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (r.status !== 0 && r.status !== 1) return null;
+  const cite = new RegExp(`(?<![A-Za-z0-9-])(?:${alt})-\\d+[a-z]?(?![A-Za-z0-9])`, 'g');
+  const out = [];
+  for (const line of (r.stdout || '').split('\n')) {
+    const m = line.match(/^([^:]+):(\d+):(.*)$/);
+    if (!m) continue;
+    for (const c of m[3].matchAll(cite)) out.push({ file: m[1], line: Number(m[2]), id: c[0] });
+  }
+  return out;
+}
+
+function problems(book, also) {
+  const list = [];
+  const defined = new Map();
+  for (const kind of ['said', 'questions']) {
+    for (const b of book[kind].blocks) {
+      if (defined.has(b.id)) list.push(`${b.id}: defined twice (${defined.get(b.id)} and ${book[kind].rel})`);
+      else defined.set(b.id, book[kind].rel);
+      for (const k of b.twice) list.push(`${b.id}: the line "${k}:" is written twice`);
+    }
+  }
+  for (const b of book.said.blocks) {
+    if (!b.quote.some((q) => q.trim())) list.push(`${b.id}: no words of the client (a line that starts with ">")`);
+    if (!b.fields.From) list.push(`${b.id}: no "From:", the file the words come from`);
+    else if (!evidence(book, b.fields.From)) list.push(`${b.id}: comes from ${b.fields.From}, which is not in ${book.cfg.evidence}/`);
+  }
+  for (const b of book.questions.blocks) {
+    const f = b.fields;
+    if (!f.Question) list.push(`${b.id}: no "Question:"`);
+    if (!STATES.includes(f.State)) { list.push(`${b.id}: the state is "${f.State || ''}", not one of ${STATES.join(', ')}`); continue; }
+    if (f.State === 'open' && !f.Meanwhile) list.push(`${b.id}: open, and nothing says what is taken meanwhile`);
+    if (f.State !== 'open' && !f.Answer) list.push(`${b.id}: ${f.State}, with no "Answer:"`);
+    if (f.State === 'answered') {
+      const file = one((f.Source || '').split(' · ')[0]);
+      if (!file) list.push(`${b.id}: answered, with no "Source:"`);
+      else if (!evidence(book, file)) list.push(`${b.id}: answered from ${file}, which is not in ${book.cfg.evidence}/`);
+    }
+    for (const id of idsOf(f.About)) if (!defined.has(id)) list.push(`${b.id}: is about ${id}, which does not exist`);
+    for (const file of String(f.Asked || '').split(',').map(one).filter(Boolean)) {
+      if (!fs.existsSync(path.join(book.repo, file))) list.push(`${b.id}: asked in ${file}, which does not exist`);
+    }
+  }
+  const prefixes = [...new Set([...defined.keys()].map((id) => split(id).prefix))];
+  const own = new Set([book.said.rel, book.questions.rel]);
+  for (const where of [book.repo, ...also]) {
+    const cites = citations(where, prefixes);
+    if (cites === null) { list.push(`${where}: not a git repository, its citations were not read`); continue; }
+    const label = where === book.repo ? '' : path.basename(where) + ': ';
+    const seen = new Set();
+    for (const c of cites) {
+      if (defined.has(c.id) || (where === book.repo && own.has(c.file))) continue;
+      const key = `${c.file}|${c.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(`${label}${c.file}:${c.line} cites ${c.id}, which does not exist`);
+    }
+  }
+  return list;
+}
+
+function parseArgs(argv) {
+  const opts = { words: [], also: [], repo: process.cwd(), flags: new Set() };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (['--repo', '--also', '--from', '--note', '--meanwhile', '--about', '--source', '--date', '--in'].includes(a)) {
+      const v = argv[++i];
+      if (v === undefined) throw new Error(`${a} needs a value`);
+      if (a === '--also') opts.also.push(path.resolve(v)); else opts[a.slice(2)] = v;
+    } else if (['--open', '--decided', '--unasked', '--all'].includes(a)) opts.flags.add(a.slice(2));
+    else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
+    else opts.words.push(a);
+  }
+  opts.repo = path.resolve(opts.repo);
+  if (opts.date !== undefined && !DAY.test(opts.date)) throw new Error('--date is a day, as YYYY-MM-DD');
+  return opts;
+}
+
+const find = (book, id) => {
+  for (const kind of ['said', 'questions']) { const b = book[kind].blocks.find((x) => x.id === id); if (b) return { kind, b }; }
+  return null;
+};
+const question = (book, id) => {
+  const hit = find(book, id);
+  if (!hit) return { error: `${id || 'that id'} does not exist. find <word> looks for it.` };
+  if (hit.kind !== 'questions') return { error: `${id} is something the client said, not a question.` };
+  return { b: hit.b };
+};
+
+function cmdSaid(opts, book) {
+  const texts = opts.words.slice(1).map((t) => t.replace(/\r\n/g, '\n').trim()).filter(Boolean);
+  if (!texts.length || !opts.from) return { code: 2, out: 'said takes --from, the file the words come from, and each sentence of the client in quotes, exactly as they wrote it.\n' + USAGE };
+  const from = evidence(book, opts.from);
+  if (!from) return { code: 1, out: `${opts.from} is not a file in ${book.cfg.evidence}/. Save what the client sent there first, with the day in its name, and never edit it.` };
+  const id = nextId(book.said.blocks, 'said');
+  const out = [];
+  texts.forEach((text, n) => {
+    const b = { id: id(n), fields: { From: from }, twice: [], quote: text.split('\n'), history: [], notes: opts.note ? [one(opts.note)] : [] };
+    book.said.blocks.push(b);
+    out.push(`${b.id}  ${short(one(text))}`);
+  });
+  write(book, 'said');
+  out.push(`${texts.length} written in ${book.said.rel}, from ${from}. What they leave unsaid is a question: ask.`);
+  return { code: 0, out: out.join('\n') };
+}
+
+function cmdAsk(opts, book) {
+  const text = one(opts.words[1]);
+  const meanwhile = one(opts.meanwhile);
+  if (!text || opts.words.length > 2) return { code: 2, out: 'ask takes one question, in quotes.\n' + USAGE };
+  if (!meanwhile) return { code: 2, out: 'ask needs --meanwhile: the answer you recommend, which is taken until the client says otherwise.' };
+  const about = idsOf(opts.about);
+  const missing = about.filter((id) => !find(book, id));
+  if (missing.length) return { code: 1, out: `${missing.join(', ')} ${missing.length === 1 ? 'does' : 'do'} not exist.` };
+  const fields = { State: 'open', Question: text, Meanwhile: meanwhile };
+  if (about.length) fields.About = about.join(', ');
+  const b = { id: nextId(book.questions.blocks, 'questions')(0), fields, twice: [], quote: [], history: [], notes: [] };
+  book.questions.blocks.push(b);
+  write(book, 'questions');
+  return { code: 0, out: `${b.id}  open  ${short(text)}\nWritten in ${book.questions.rel}. Cite it as ${b.id}.` };
+}
+
+// What a question said before it changes hands, kept as one line under it.
+function keep(b, date) {
+  const f = b.fields;
+  if (f.State !== 'open' && f.Answer) b.history.push({ date, text: `was ${f.State}: ${f.Answer}${f.Source ? ` (${f.Source})` : ''}` });
+}
+
+function cmdAnswer(opts, book) {
+  const { b, error } = question(book, opts.words[1]);
+  const text = one(opts.words[2]);
+  if (error) return { code: 1, out: error };
+  if (!text || opts.words.length > 3) return { code: 2, out: 'answer takes the id and what the client answered, in quotes.\n' + USAGE };
+  if (!opts.source) return { code: 2, out: `answer needs --source: the file in ${book.cfg.evidence}/ where the client says it. Without the client, it is the owner who closes it: decide.` };
+  const source = evidence(book, opts.source);
+  if (!source) return { code: 1, out: `${opts.source} is not a file in ${book.cfg.evidence}/. Save the answer of the client there first: an answer nobody can open closes nothing.` };
+  const date = opts.date || today();
+  const before = { ...b.fields };
+  keep(b, date);
+  Object.assign(b.fields, { State: 'answered', Answer: text, Source: `${source} · ${date}` });
+  write(book, 'questions');
+  const out = [`${b.id}  answered  ${short(text)}`];
+  if (before.State === 'decided') out.push(`The owner had decided it: ${before.Answer}`, 'Compare the two. If the client says otherwise, what was built on the decision is a new change: tell the owner.');
+  else if (before.State === 'answered') out.push(`The client had answered it before: ${before.Answer}`, 'If the two differ, what was built on the first is a new change: tell the owner.');
+  else if (before.Meanwhile) out.push(`Taken meanwhile: ${before.Meanwhile}`, 'If the client says otherwise, what was built on it is a new change: tell the owner.');
+  return { code: 0, out: out.join('\n') };
+}
+
+function cmdDecide(opts, book) {
+  const { b, error } = question(book, opts.words[1]);
+  if (error) return { code: 1, out: error };
+  if (opts.words.length > 3) return { code: 2, out: 'decide takes the id and, in quotes, what the owner decided.\n' + USAGE };
+  if (b.fields.State === 'answered') return { code: 1, out: `${b.id} was answered by the client: ${b.fields.Answer}\nThe owner does not decide over an answer of the client. A different question is a new one: ask.` };
+  const text = one(opts.words[2]) || b.fields.Meanwhile;
+  if (!text) return { code: 2, out: `${b.id} has nothing taken meanwhile: say what the owner decided, in quotes.` };
+  const date = opts.date || today();
+  keep(b, date);
+  Object.assign(b.fields, { State: 'decided', Answer: text, Source: `owner · ${date}` });
+  write(book, 'questions');
+  return { code: 0, out: `${b.id}  decided  ${short(text)}\nThe client did not answer it: it stays in the list until they do.` };
+}
+
+function cmdNote(opts, book) {
+  const hit = find(book, opts.words[1]);
+  const text = one(opts.words[2]);
+  if (!hit) return { code: 1, out: `${opts.words[1] || 'that id'} does not exist.` };
+  if (!text || opts.words.length > 3) return { code: 2, out: 'note takes the id and one line, in quotes.\n' + USAGE };
+  hit.b.history.push({ date: opts.date || today(), text });
+  write(book, hit.kind);
+  return { code: 0, out: `${hit.b.id}: noted.` };
+}
+
+function cmdAsked(opts, book) {
+  const ids = opts.words.slice(1);
+  if (!ids.length || !opts.in) return { code: 2, out: 'asked takes the ids and --in, the file that was sent to the client.\n' + USAGE };
+  const file = path.relative(book.repo, path.resolve(book.repo, opts.in)).split(path.sep).join('/');
+  if (file.startsWith('..') || !fs.existsSync(path.join(book.repo, file))) return { code: 1, out: `${opts.in} is not a file of this repository.` };
+  const found = ids.map((id) => question(book, id));
+  const bad = found.find((q) => q.error);
+  if (bad) return { code: 1, out: bad.error };
+  for (const { b } of found) {
+    const was = String(b.fields.Asked || '').split(',').map(one).filter(Boolean);
+    if (!was.includes(file)) was.push(file);
+    b.fields.Asked = was.join(', ');
+  }
+  write(book, 'questions');
+  return { code: 0, out: `${ids.length} marked as asked in ${file}.` };
+}
+
+function cmdList(opts, book) {
+  const q = book.questions.blocks;
+  const by = (s) => q.filter((b) => b.fields.State === s);
+  const unasked = by('open').filter((b) => !b.fields.Asked);
+  let rows = [...by('open'), ...by('decided')];
+  if (opts.flags.has('open')) rows = by('open');
+  if (opts.flags.has('decided')) rows = by('decided');
+  if (opts.flags.has('unasked')) rows = unasked;
+  if (opts.flags.has('all')) rows = q;
+  const order = new Map(q.map((b, i) => [b.id, i]));
+  rows.sort((a, b) => order.get(a.id) - order.get(b.id));
+  const lines = rows.map((b) => {
+    const f = b.fields;
+    const tail = f.State === 'open' ? (f.Meanwhile ? ` → meanwhile: ${short(f.Meanwhile, 90)}` : '') : ` → ${short(f.Answer || '', 90)}`;
+    const mark = f.State === 'open' && !f.Asked ? ', never asked' : '';
+    return `${b.id}  ${f.State || '?'}${mark}  ${short(f.Question || '', 130)}${tail}`;
+  });
+  const odd = q.length - by('open').length - by('answered').length - by('decided').length;
+  lines.push(`${by('open').length} open (${unasked.length} never asked), ${by('decided').length} decided without the client, ${by('answered').length} answered${odd ? `, ${odd} with no state` : ''}. ${book.said.blocks.length} things said.`);
+  return { code: 0, out: lines.join('\n') };
+}
+
+function cmdShow(opts, book) {
+  const ids = opts.words.slice(1);
+  if (!ids.length) return { code: 2, out: USAGE };
+  const out = [];
+  for (const id of ids) { const hit = find(book, id); out.push(hit ? render(hit.b) : `${id} does not exist.`); }
+  return { code: out.some((o) => / does not exist\.$/.test(o)) ? 1 : 0, out: out.join('\n\n') };
+}
+
+const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function cmdFind(opts, book) {
+  const words = opts.words.slice(1).map(plain);
+  if (!words.length) return { code: 2, out: USAGE };
+  const hits = all(book).filter((b) => { const text = plain(render(b)); return words.every((w) => text.includes(w)); });
+  const lines = hits.slice(0, 40).map((b) => `${b.id}  ${b.fields.State ? b.fields.State + '  ' : ''}${short(one(b.fields.Question || b.quote.join(' ')), 150)}`);
+  lines.push(hits.length > 40 ? `${hits.length} entries have it; these are the first 40. Add a word.` : `${hits.length} ${hits.length === 1 ? 'entry has' : 'entries have'} it. show <id> gives one whole.`);
+  return { code: 0, out: lines.join('\n') };
+}
+
+function cmdCheck(opts, book) {
+  const list = problems(book, opts.also);
+  const size = `${book.said.blocks.length} things said and ${book.questions.blocks.length} questions`;
+  if (!list.length) return { code: 0, out: `Client record: ${size}, every answer has its file and every citation holds.` };
+  return { code: 1, out: [`Client record: ${size}; ${list.length} ${list.length === 1 ? 'thing does' : 'things do'} not agree.`, ...list.map((l) => '  ' + l)].join('\n') };
+}
+
+const COMMANDS = { said: cmdSaid, ask: cmdAsk, answer: cmdAnswer, decide: cmdDecide, note: cmdNote, asked: cmdAsked, list: cmdList, show: cmdShow, find: cmdFind, check: cmdCheck };
+
+function run(argv) {
+  let opts;
+  try { opts = parseArgs(argv); } catch (e) { return { code: 2, out: e.message + '\n' + USAGE }; }
+  const cmd = COMMANDS[opts.words[0]];
+  if (!cmd) return { code: 2, out: USAGE };
+  if (['list', 'check'].includes(opts.words[0]) && opts.words.length > 1) return { code: 2, out: USAGE };
+  return cmd(opts, read(opts.repo));
+}
+
+if (require.main === module) {
+  const { code, out } = run(process.argv.slice(2));
+  (code === 0 ? console.log : console.error)(out);
+  process.exit(code);
+}
+
+module.exports = { run, parse, render, read, nextId, problems, config, DEFAULTS, STATES };
