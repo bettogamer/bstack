@@ -47,6 +47,7 @@ Ask the owner only what you could not tell, all of it in one message.
 client.js list --waiting
 client.js list --unasked
 client.js list --decided
+client.js list --built
 ```
 
 `--waiting` is what was sent and is still not answered, the longest waiting first. It is not
@@ -57,11 +58,14 @@ never marked shows as never asked: search what was sent for its id, and offer th
 
 Order the rest, and take from the top:
 
-1. What a change in progress waits for: search the project's specs and plans for the ids.
+1. What a change in progress waits for: `show` names the specs whose decisions cite a
+   question; search the plans for the ids.
 2. What a request depends on, open and never asked.
 3. What was decided without the client, or taken meanwhile, and is already in the product the
-   client uses: it goes in a grid, to confirm. What is still being built waits for the send
-   after it is published: a row cannot say it works that way yet.
+   client uses: it goes in a grid, to confirm. `--built` lists the ones a change that landed
+   was built on; landed is not yet published, so look at the product the client uses. What is
+   still being built waits for the send after it is published: a row cannot say it works that
+   way yet.
 
 `show` each one and what it is about. Then look at the product and its documents: what they
 already answer is not asked; tell the owner which question it closes and where you read it.

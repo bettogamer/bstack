@@ -25,6 +25,8 @@ What the owner decides and what belongs to someone else (a client, a team). For 
 that is someone else's: where it is written down, which answer is taken while theirs is
 pending, and when they are asked. When they decide how something looks: what is sent to them
 to choose from (a canvas, a document with screenshots), and how their answer comes back.
+When the project keeps a record of the client with `bstack-client`, say so: its questions are
+what a `client` row cites.
 
 ## Words
 

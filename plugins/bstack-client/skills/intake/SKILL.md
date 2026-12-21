@@ -98,8 +98,9 @@ Five cases:
   had decided for them is an answer too): `client.js answer <id> "<what they
   answered>" --source <file> --date <the day they said it>`. Read what the script says back
   (what was taken meanwhile, or what the owner had decided) and the lines under the entry,
-  where a later decision may be. Keep for the closing message every one where the client
-  says otherwise.
+  where a later decision may be, and the specs it names as citing the question: one that
+  landed is code built on what the question had. Keep for the closing message every one
+  where the client says otherwise.
 - **It confirms part of one** (a row of a grid, a yes to one piece of what was taken or
   decided): `client.js confirm <id> "<the part>" --source <file> --date <the day>`. When
   every part is confirmed, close it with `answer` and the same file.
@@ -154,7 +155,8 @@ order and short:
 1. What you could not know and need from them (a day, who someone is).
 2. **Every place where the client went against something**: an answer different from what
    was taken meanwhile or decided, a request that a decision had ruled out, something they
-   said before. What was built on it is a new change, and the owner decides.
+   said before. When a spec that landed cites the question, name it and its row: what was
+   built on it is a new change, and the owner decides.
 3. What the client takes for granted and has to be verified.
 4. Each file saved; each thing said, with its id and one line; each question answered or
    noted; each question opened, with what is taken meanwhile.

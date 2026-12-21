@@ -93,7 +93,7 @@ what it sits next to.
 | A fact the code, the data or a document can answer | Look it up. Never ask it |
 | A choice that is cheap to change later and that no user could tell | Decide it. It goes in the spec as yours |
 | A choice about what the user gets, or one that is costly to undo | Ask the owner |
-| Something only the client or another person knows | Do not decide for them: take the answer the recipe says to take meanwhile, and mark it `client` |
+| Something only the client or another person knows | Do not decide for them: take the answer the recipe says to take meanwhile, and mark it `client`. With a record of the client, it cites its question (section 3c) |
 | Where something goes on a screen and what happens around it | Not yours until you walked it (section 2b) |
 | How something should look or feel, or which of several structures | Talking will not settle it: a prototype (section 3b), and come back with the answer |
 
@@ -122,6 +122,26 @@ A prototype is throwaway code that answers one question. Its result is a decisio
 6. The answer becomes a row of the decisions of the spec: what was chosen, by whom, and the
    name of the branch. `build` writes the chosen design again, test first; nothing is copied
    from the prototype.
+
+## 3c. When the project keeps a record of what its client said
+
+The recipe says so, or the repository has `.claude/bstack-client.json` or
+`docs/client/questions.md`. The record is written only by `client.js` of the `bstack-client`
+plugin (its `intake` skill gives the line that runs it); never open its files or write in
+them by hand.
+
+- Before you mark a point `client`, `find` its question. If there is none, open it with
+  `ask`, and what this spec takes meanwhile as `--meanwhile`. The row cites the id.
+- A question the client already answered is a fact (the first row of the table): their
+  answer goes into the spec, and the row is not `client`.
+- When the owner answers here a question the record has open, the row is `owner` and cites
+  the id, and `decide <id> "<answer>"` records it. When the owner settles only part of it,
+  the answer names both: the owner's part, and what is taken meanwhile for the rest. When it
+  is not what the record took meanwhile, the row says so.
+
+`spec.js` refuses a `client` row that cites no question of the record, one that waits on a
+question already answered, and an `owner` row whose question is still open. Once the change
+lands, the record lists the question as built on without the client's word, for the demo.
 
 ## 4. Ask in rounds
 

@@ -14,13 +14,18 @@
 //   client.js confirm <id> "<the part the client confirmed>" --source <evidence file> [--date <day>]
 //       the question keeps its state; when every part is confirmed, it is answered
 //   client.js asked <id> [<id> ...] --in <file sent to the client> [--date <day it was sent>]
-//   client.js list [--open | --decided | --unasked | --waiting | --all] [--date <today>]
-//   client.js show <id> [<id> ...]
+//   client.js list [--open | --decided | --unasked | --waiting | --built | --all] [--date <today>]
+//       --built: not answered by the client, and a change that took it meanwhile already landed
+//   client.js show <id> [<id> ...]           with the specs whose decisions cite it
 //   client.js find <word> [<word> ...]
 //   client.js check                          exit 1 when something does not agree
 //
 // --repo <dir> chooses the repository; --also <dir> (repeatable) adds another repository whose
 // files cite these ids, as a product kept apart from its documents does.
+//
+// The specs of the web ritual (the folder `.claude/bstack-web.json` names) are read for the rows
+// of their decisions table that cite a question, and for their `Landed:` line: that is how an
+// answer of the client finds what was already built on what was taken meanwhile.
 //
 // A question is `open` (nobody answered), `answered` (the client did, and a file proves it) or
 // `decided` (the owner closed it without the client, who may still say otherwise).
@@ -30,7 +35,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 
-const USAGE = 'usage: client.js said --from <file in the evidence folder> "<literal>"... [--note "<text>"] | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> [--date <day>] | decide <id> ["<answer>"] [--date <day>] | note <id> "<text>" [--date <day>] | confirm <id> "<part>" --source <file> [--date <day>] | asked <id>... --in <file> [--date <day>] | list [--open|--decided|--unasked|--waiting|--all] [--date <today>] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>]   (a day is YYYY-MM-DD)';
+const USAGE = 'usage: client.js said --from <file in the evidence folder> "<literal>"... [--note "<text>"] | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> [--date <day>] | decide <id> ["<answer>"] [--date <day>] | note <id> "<text>" [--date <day>] | confirm <id> "<part>" --source <file> [--date <day>] | asked <id>... --in <file> [--date <day>] | list [--open|--decided|--unasked|--waiting|--built|--all] [--date <today>] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>]   (a day is YYYY-MM-DD)';
 const CONFIG = '.claude/bstack-client.json';
 const DEFAULTS = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
 const NEW_ID = { said: { prefix: 'SAID', width: 3 }, questions: { prefix: 'Q', width: 3 } };
@@ -43,6 +48,8 @@ const HISTORY = /^- (\d{4}-\d\d-\d\d): (.*)$/;
 const STATES = ['open', 'answered', 'decided'];
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const CONFIRMED = 'confirmed by the client: ';
+const WEB_CONFIG = '.claude/bstack-web.json';
+const CITE = new RegExp(`(?<![A-Za-z0-9-])${ID}(?![A-Za-z0-9])`, 'g');
 
 function config(repo) {
   let own = {};
@@ -210,6 +217,47 @@ function problems(book, also) {
   return list;
 }
 
+// The decisions of the specs that cite each id: Map id -> [{ spec, title, landed, rows: [{ id, by }] }].
+function specCitations(repo) {
+  const out = new Map();
+  let folder = null;
+  try { folder = JSON.parse(fs.readFileSync(path.join(repo, WEB_CONFIG), 'utf8')).specs; } catch (_) { return out; }
+  if (typeof folder !== 'string' || !folder.trim()) return out;
+  let names = [];
+  try { names = fs.readdirSync(path.join(repo, folder)).filter((n) => n.endsWith('.md')).sort(); } catch (_) { return out; }
+  for (const name of names) {
+    const rel = path.join(folder, name).split(path.sep).join('/');
+    const lines = fs.readFileSync(path.join(repo, rel), 'utf8').split(/\r?\n/);
+    const landed = (lines.map((l) => l.match(/^[ \t]*\**Landed:\**[ \t]*(\d{4}-\d\d-\d\d)/)).find(Boolean) || [])[1] || null;
+    const start = lines.findIndex((l) => l.includes('<!-- bstack:decisions -->'));
+    if (start < 0) continue;
+    const cites = new Map();
+    for (const line of lines.slice(start + 1)) {
+      if (/^\s*#/.test(line) || line.includes('<!-- bstack:')) break;
+      const c = line.split('|').map((x) => x.replace(/[*_`]/g, '').trim()).slice(1, -1);
+      if (c.length < 4 || !/^[A-Za-z]+\d+$/.test(c[0])) continue;
+      for (const id of new Set(c.join(' ').match(CITE) || [])) {
+        if (!cites.has(id)) cites.set(id, []);
+        cites.get(id).push({ id: c[0], by: c[3].toLowerCase() });
+      }
+    }
+    for (const [id, rows] of cites) {
+      if (!out.has(id)) out.set(id, []);
+      out.get(id).push({ spec: rel, landed, rows });
+    }
+  }
+  return out;
+}
+
+// One line per spec that cites a question: which rows, by whom, and whether it landed.
+function citedBy(repo, id, cache) {
+  const all = cache || specCitations(repo);
+  return (all.get(id) || []).map((s) => {
+    const rows = s.rows.map((r) => `${r.id} (${r.by})`).join(', ');
+    return `${s.spec} ${rows}, ${s.landed ? `landed ${s.landed}` : 'not landed yet'}`;
+  });
+}
+
 function parseArgs(argv) {
   const opts = { words: [], also: [], repo: process.cwd(), flags: new Set() };
   for (let i = 0; i < argv.length; i++) {
@@ -218,7 +266,7 @@ function parseArgs(argv) {
       const v = argv[++i];
       if (v === undefined) throw new Error(`${a} needs a value`);
       if (a === '--also') opts.also.push(path.resolve(v)); else opts[a.slice(2)] = v;
-    } else if (['--open', '--decided', '--unasked', '--waiting', '--all'].includes(a)) opts.flags.add(a.slice(2));
+    } else if (['--open', '--decided', '--unasked', '--waiting', '--built', '--all'].includes(a)) opts.flags.add(a.slice(2));
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else opts.words.push(a);
   }
@@ -292,6 +340,9 @@ function cmdAnswer(opts, book) {
   Object.assign(b.fields, { State: 'answered', Answer: text, Source: `${source} · ${date}` });
   write(book, 'questions');
   const out = [`${b.id}  answered  ${short(text)}`];
+  const built = citedBy(book.repo, b.id);
+  if (built.length) out.push(...built.map((s) => `Cited by ${s}`));
+  if (built.some((s) => / landed /.test(s))) out.push('Something was built on what this question had before. If the client says otherwise, that opens your message to the owner, with the spec and the row.');
   if (before.State === 'decided') out.push(`The owner had decided it: ${before.Answer}`, 'Compare the two. If the client says otherwise, what was built on the decision is a new change: tell the owner.');
   else if (before.State === 'answered') out.push(`The client had answered it before: ${before.Answer}`, 'If the two differ, what was built on the first is a new change: tell the owner.');
   else if (before.Meanwhile) out.push(`Taken meanwhile: ${before.Meanwhile}`, 'If the client says otherwise, what was built on it is a new change: tell the owner.');
@@ -334,7 +385,8 @@ function cmdConfirm(opts, book) {
   b.history.push({ date: opts.date || today(), text: `${CONFIRMED}${text} (${source})` });
   write(book, 'questions');
   const n = confirmed(b);
-  return { code: 0, out: `${b.id}  ${b.fields.State}, ${n} ${n === 1 ? 'part' : 'parts'} confirmed  ${short(text)}\nIt keeps its state. When the client has confirmed every part, close it with answer and the same file.` };
+  const built = citedBy(book.repo, b.id).map((s) => `Cited by ${s}`);
+  return { code: 0, out: [`${b.id}  ${b.fields.State}, ${n} ${n === 1 ? 'part' : 'parts'} confirmed  ${short(text)}`, ...built, 'It keeps its state. When the client has confirmed every part, close it with answer and the same file.'].join('\n') };
 }
 
 function cmdAsked(opts, book) {
@@ -364,6 +416,9 @@ function cmdList(opts, book) {
   if (opts.flags.has('decided')) rows = by('decided');
   if (opts.flags.has('unasked')) rows = unasked;
   if (opts.flags.has('all')) rows = q;
+  const cites = specCitations(book.repo);
+  const landed = (b) => (cites.get(b.id) || []).filter((s) => s.landed);
+  if (opts.flags.has('built')) rows = [...by('open'), ...by('decided')].filter((b) => landed(b).length);
   const now = opts.date || today();
   const last = (b) => asked(b).pop();
   const order = new Map(q.map((b, i) => [b.id, i]));
@@ -380,10 +435,13 @@ function cmdList(opts, book) {
     let mark = f.State === 'open' && !f.Asked ? ', never asked' : '';
     if (a) { const d = a.day ? days(a.day, now) : null; mark += d === null ? `, asked in ${a.file}` : `, asked ${d} ${d === 1 ? 'day' : 'days'} ago in ${a.file}`; }
     if (n) mark += `, ${n} ${n === 1 ? 'part' : 'parts'} confirmed`;
+    const l = f.State !== 'answered' && landed(b);
+    if (l && l.length) mark += `, built in ${l.map((s) => `${path.basename(s.spec, '.md')} (${s.landed})`).join(', ')}`;
     return `${b.id}  ${f.State || '?'}${mark}  ${short(f.Question || '', 130)}${tail}`;
   });
   const odd = q.length - by('open').length - by('answered').length - by('decided').length;
-  lines.push(`${by('open').length} open (${unasked.length} never asked), ${by('decided').length} decided without the client, ${by('answered').length} answered${odd ? `, ${odd} with no state` : ''}. ${book.said.blocks.length} things said.`);
+  const built = [...by('open'), ...by('decided')].filter((b) => landed(b).length).length;
+  lines.push(`${by('open').length} open (${unasked.length} never asked), ${by('decided').length} decided without the client, ${by('answered').length} answered${odd ? `, ${odd} with no state` : ''}${built ? `; ${built} built on without the client's word (--built)` : ''}. ${book.said.blocks.length} things said.`);
   return { code: 0, out: lines.join('\n') };
 }
 
@@ -391,7 +449,13 @@ function cmdShow(opts, book) {
   const ids = opts.words.slice(1);
   if (!ids.length) return { code: 2, out: USAGE };
   const out = [];
-  for (const id of ids) { const hit = find(book, id); out.push(hit ? render(hit.b) : `${id} does not exist.`); }
+  const cites = specCitations(book.repo);
+  for (const id of ids) {
+    const hit = find(book, id);
+    if (!hit) { out.push(`${id} does not exist.`); continue; }
+    const by = citedBy(book.repo, id, cites);
+    out.push(render(hit.b) + (by.length ? '\n\n' + by.map((s) => `Cited by ${s}`).join('\n') : ''));
+  }
   return { code: out.some((o) => / does not exist\.$/.test(o)) ? 1 : 0, out: out.join('\n\n') };
 }
 

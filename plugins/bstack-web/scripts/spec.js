@@ -21,6 +21,9 @@
 // "Proven by" is `walk` when the criterion is seen in the running application, or the level of
 // the test that proves it (unit, integration, contract...). "By" is owner, agent or client.
 // "Criteria" names the criteria a decision gave rise to, or `internal`.
+// When the repository keeps a record of what its client said (the `bstack-client` plugin writes
+// it), a decision is held against it: a `client` row cites the question it waits on, and that
+// question is not answered yet; an `owner` row that cites a question finds it no longer open.
 // Exit code: 0 for READY, APPROVED and a status of approved; 1 for anything else.
 
 const fs = require('fs');
@@ -47,6 +50,11 @@ const LANDED_LINE = /^[ \t]*\**Landed:\**[ \t]*(.*)$/m;
 const APPROVED = /^approved\s+(\S+(?:\s+\d\d:\d\d)?)\s*·\s*criteria\s+([0-9a-f]{12})\b/i;
 // A path to a source file: `apps/web/src/x.tsx`, `0024_price_source.sql`.
 const FILE_NAME = /(?:[\w.@-]+\/)+[\w.@-]+\.[a-z]{1,5}\b|\b[\w-]+\.(?:tsx?|jsx|mjs|cjs|sql|py|kt|scss|vue|svelte|ya?ml)\b/;
+
+// The record of a client, as `bstack-client` keeps it: `## <id>` and a `State:` line per question.
+const CLIENT_CONFIG = '.claude/bstack-client.json';
+const CLIENT_QUESTIONS = 'docs/client/questions.md';
+const CLIENT_ID = '[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\\d+[a-z]?';
 
 const cells = (row) => row.split('|').map((c) => c.trim());
 const bare = (s) => String(s || '').replace(/[*_`]/g, '').trim();
@@ -159,6 +167,51 @@ function landedIn(dir) {
   return out;
 }
 
+// The questions of the client's record in the repository that holds this file: { rel, states }
+// with a state per id, or null when the repository keeps no record.
+function clientRecord(file) {
+  let dir = path.dirname(path.resolve(file));
+  while (!fs.existsSync(path.join(dir, '.git'))) {
+    const up = path.dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+  let rel = CLIENT_QUESTIONS;
+  try {
+    const own = JSON.parse(fs.readFileSync(path.join(dir, CLIENT_CONFIG), 'utf8'));
+    if (typeof own.questions === 'string' && own.questions.trim()) rel = own.questions.trim();
+  } catch (_) { /* the default place */ }
+  let text;
+  try { text = fs.readFileSync(path.join(dir, rel), 'utf8'); } catch (_) { return null; }
+  const states = new Map();
+  let at = null;
+  for (const line of text.split(/\r?\n/)) {
+    const h = line.match(new RegExp('^## (' + CLIENT_ID + ')\\s*$'));
+    if (h) { at = h[1]; states.set(at, ''); continue; }
+    const s = line.match(/^State:\s*(\S*)/);
+    if (at && s && !states.get(at)) states.set(at, s[1].toLowerCase());
+  }
+  return { rel, states };
+}
+
+// What the decisions of a spec owe the client's record, as a list of sentences.
+function clientProblems(text, record) {
+  if (!record) return [];
+  const bad = [];
+  const cite = new RegExp('(?<![A-Za-z0-9-])' + CLIENT_ID + '(?![A-Za-z0-9])', 'g');
+  for (const d of parseDecisions(text)) {
+    const ids = [...new Set([d.decision, d.answer, d.criteria].join(' ').match(cite) || [])].filter((id) => record.states.has(id));
+    if (d.by === 'client') {
+      if (!ids.length) bad.push('decision ' + d.id + ' waits on the client and cites no question of ' + record.rel + ': find it there, or open it with what this spec takes meanwhile, and write its id in the row');
+      for (const id of ids.filter((x) => record.states.get(x) === 'answered')) bad.push('decision ' + d.id + ' waits on ' + id + ', which the client already answered: it is a fact now, not something to wait on. Write their answer and take `client` off the row');
+    }
+    if (d.by === 'owner') {
+      for (const id of ids.filter((x) => record.states.get(x) === 'open')) bad.push('decision ' + d.id + ' is the owner\'s answer to ' + id + ', which ' + record.rel + ' still has open: record the owner\'s answer there with `decide`');
+    }
+  }
+  return bad;
+}
+
 // Why the criteria of this text cannot be used by a later step, or null when they can.
 // The ID of the phase the spec names, or null. A `Phase:` line that names none is a problem.
 function phaseOf(text) {
@@ -246,7 +299,7 @@ function spec(o) {
   if (o.status) return { code: s.kind === 'approved' ? 0 : 1, lines: ['Spec: ' + s.kind.toUpperCase() + ' - ' + s.why + '.'] };
   if (o.command !== 'check' && o.command !== 'approve') return stop('unknown command "' + o.command + '". Use check, approve or --status.');
 
-  const bad = problems(text, o.maxLines);
+  const bad = problems(text, o.maxLines).concat(clientProblems(text, clientRecord(file)));
   if (bad.length) return { code: 1, lines: ['The spec cannot be approved as it is:'].concat(bad.map((b) => '  - ' + b), ['Spec: NOT READY - ' + bad.length + ' problem(s). Fix the spec, not the check.']) };
   const criteria = parseCriteria(text);
   const walked = criteria.filter(isWalked);
@@ -269,4 +322,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { MARK, WALK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, phaseOf, landedOf, markLanded, landedIn, refusal, problems };
+module.exports = { MARK, WALK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, phaseOf, landedOf, markLanded, landedIn, refusal, problems, clientRecord, clientProblems };

@@ -164,6 +164,37 @@ test('the client confirms a part of a question with its file, and the question s
   assert.strictEqual(client(dir, 'check').code, 0);
 });
 
+test('a question says which spec built on it, and the list names what landed without the client\'s word', () => {
+  const spec = (landed) => ['# Reject a transfer', '', 'Spec: approved 2026-12-20 22:09 · criteria 2546169e0c09', ...(landed ? ['Landed: 2026-12-21 · https://example.invalid/pr/7'] : []), '',
+    '<!-- bstack:decisions -->', '| ID | Decision | Answer | By | Criteria |', '|---|---|---|---|---|',
+    '| D2 | How the reason is written | Free text, not the list of Q-001 | owner | C1 |',
+    '| D5 | Whole or per product | Whole (star of **Q-001**) | client | C1 |',
+    '| D6 | Who rejects | Who can accept, Q-002 | client | C7 |', '', '## Notes', '', 'Q-003 is cited here and not in a row.', ''].join('\n');
+  const dir = repo({ '.claude/bstack-web.json': JSON.stringify({ specs: 'docs/specs' }), 'docs/specs/23-reject.md': spec(false) });
+  for (const q of ['Whole or per product?', 'Who rejects?', 'Does the sender hear of it?']) client(dir, 'ask', q, '--meanwhile', 'yes');
+  client(dir, 'decide', 'Q-001', 'Whole, with a free text reason', '--date', '2026-12-20');
+  const shown = client(dir, 'show', 'Q-001', 'Q-003').out;
+  assert.match(shown, /\n\nCited by docs\/specs\/23-reject\.md D2 \(owner\), D5 \(client\), not landed yet\n/);
+  assert.doesNotMatch(shown.split('## Q-003')[1], /Cited by/);
+  assert.strictEqual(client(dir, 'list', '--built').out.split('\n').length, 1);
+
+  write(dir, { 'docs/specs/23-reject.md': spec(true) });
+  const built = client(dir, 'list', '--built', '--date', '2026-12-22').out.split('\n');
+  assert.deepStrictEqual(built.slice(0, -1).map((l) => l.split('  ').slice(0, 2).join('|')), ['Q-001|decided, built in 23-reject (2026-12-21)', 'Q-002|open, never asked, built in 23-reject (2026-12-21)']);
+  assert.match(built[built.length - 1], /; 2 built on without the client's word \(--built\)\./);
+  const conf = client(dir, 'confirm', 'Q-002', 'who receives', '--source', SHOT).out;
+  assert.match(conf, /\nCited by docs\/specs\/23-reject\.md D6 \(client\), landed 2026-12-21\n/);
+  const a = client(dir, 'answer', 'Q-001', 'Per product', '--source', SHOT).out;
+  assert.match(a, /Cited by docs\/specs\/23-reject\.md D2 \(owner\), D5 \(client\), landed 2026-12-21\nSomething was built on what this question had before/);
+  assert.doesNotMatch(client(dir, 'list', '--built').out, /Q-001/);
+});
+
+test('without the folder of specs, nothing is cited', () => {
+  const dir = repo({ 'docs/specs/23-reject.md': '<!-- bstack:decisions -->\n| D5 | x | Q-001 | client | C1 |\n' });
+  client(dir, 'ask', 'Whole?', '--meanwhile', 'yes');
+  assert.doesNotMatch(client(dir, 'show', 'Q-001').out, /Cited by/);
+});
+
 test('a file that keeps ids of its own keeps them', () => {
   const dir = repo({
     'docs/client/said.md': '# Inventario\n\n## REQ-CLI-01\nFrom: 2026-12-20-whatsapp.png\n> uno\n\n## REQ-CLI-01c\nFrom: 2026-12-20-whatsapp.png\n> uno c\n\n## REQ-CLI-275\nFrom: 2026-12-20-whatsapp.png\n> ultimo\n',

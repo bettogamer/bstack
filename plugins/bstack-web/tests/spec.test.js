@@ -330,3 +330,51 @@ test('a spec may name the phase of the plan it builds, and a Phase line that nam
   assert.ok(specs.problems(base + 'Phase: the third\n').some((b) => /`Phase:` line names no phase/.test(b)));
   assert.ok(!specs.problems(base + 'Phase: P3\n').some((b) => /Phase/.test(b)));
 });
+
+// A repository that keeps the client's record, with a spec in it.
+function clientRepo(questions, config) {
+  const root = tmp('bstack-web-spec-client-');
+  fs.mkdirSync(path.join(root, '.git'));
+  const rel = config && config.questions ? config.questions : 'docs/client/questions.md';
+  if (config) { fs.mkdirSync(path.join(root, '.claude')); fs.writeFileSync(path.join(root, '.claude', 'bstack-client.json'), JSON.stringify(config)); }
+  fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+  fs.writeFileSync(path.join(root, rel), '# What is still not known\n\n' + questions.map(([id, s]) => '## ' + id + '\nState: ' + s + '\nQuestion: q\n').join('\n'));
+  fs.mkdirSync(path.join(root, 'docs', 'specs'), { recursive: true });
+  return root;
+}
+const withRows = (rows) => GOOD.replace('| D3 | Name of the downloaded file | The date first | agent | internal |', rows.join('\n'));
+
+test('with a client record, a client row cites a question that is still waiting', () => {
+  const root = clientRepo([['Q-001', 'open'], ['Q-002', 'answered'], ['Q-003', 'decided']]);
+  const file = path.join(root, 'docs', 'specs', 'export.md');
+  const check = (rows) => { fs.writeFileSync(file, withRows(rows)); return go(file, 'check'); };
+
+  assert.strictEqual(check(['| D3 | Whole or per product | Whole (Q-001, taken meanwhile) | client | C1 |', '| D4 | Who rejects | Who receives, Q-003 | client | C2 |']).code, 0);
+  const none = check(['| D3 | Whole or per product | Whole, the star of the record | client | C1 |']);
+  assert.strictEqual(none.code, 1);
+  assert.match(none.lines.join('\n'), /D3 waits on the client and cites no question of docs\/client\/questions\.md/);
+  assert.match(check(['| D3 | Whole or per product | Whole, see Q-999 | client | C1 |']).lines.join('\n'), /D3 waits on the client and cites no question/);
+  const answered = check(['| D3 | Whole or per product | Whole (Q-002) | client | C1 |']);
+  assert.match(answered.lines.join('\n'), /D3 waits on Q-002, which the client already answered/);
+});
+
+test('with a client record, an owner row that answers a question finds it no longer open', () => {
+  const root = clientRepo([['AMB-256', 'open'], ['AMB-257', 'decided']], { questions: 'discovery/questions.md' });
+  const file = path.join(root, 'docs', 'specs', 'export.md');
+  fs.writeFileSync(file, withRows(['| D3 | What the reason is | Free text, not the list of AMB-256 | owner | C1 |']));
+  const r = go(file, 'approve');
+  assert.strictEqual(r.code, 1);
+  assert.match(r.lines.join('\n'), /D3 is the owner's answer to AMB-256, which discovery\/questions\.md still has open/);
+  assert.match(read(file), /^Spec: draft$/m);
+  fs.writeFileSync(file, withRows(['| D3 | What happens to the order | It stays served, not as AMB-257 said | owner | C1 |']));
+  assert.strictEqual(go(file, 'approve').code, 0);
+});
+
+test('without a client record nothing about the client is asked of a spec', () => {
+  const root = tmp('bstack-web-spec-noclient-');
+  fs.mkdirSync(path.join(root, '.git'));
+  const file = path.join(root, 'export.md');
+  fs.writeFileSync(file, withRows(['| D3 | Whole or per product | Whole, the star | client | C1 |']));
+  assert.strictEqual(go(file, 'check').code, 0);
+  assert.strictEqual(specs.clientRecord(file), null);
+});
