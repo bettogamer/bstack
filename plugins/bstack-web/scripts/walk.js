@@ -20,6 +20,8 @@
 // file, each with an ID (C1, C2, AC-3...). The file may live in another repository. When it is
 // a spec (scripts/spec.js), it must be approved and unchanged since, and only the criteria it
 // says are proven by a walk are walked.
+// What does not stop the change is kept by scripts/notes.js until someone answers it: the
+// record of a walk is replaced by the next one.
 // Exit code: 0 for PASS and NOTES (and for a start or a waiver that worked), 1 for anything else.
 
 const fs = require('fs');
@@ -27,6 +29,7 @@ const path = require('path');
 const checks = require('./check.js');
 const specs = require('./spec.js');
 const builds = require('./build.js');
+const notes = require('./notes.js');
 
 const { MARK, parseCriteria } = specs;
 const RESULTS = ['met', 'not-met', 'n/a'];
@@ -215,23 +218,31 @@ function record(root, o) {
     const design = readJson(run.design);
     const wrong = designHoles(design, report, run);
     if (wrong.length) return { code: 1, lines: ['The design reading cannot be counted:'].concat(wrong.map((b) => '  - ' + b), ['Verdict: NOT RECORDED - ' + wrong.length + ' hole(s) in the design reading. Send them to the same design reader; the walker has nothing to redo.']) };
-    read = (Array.isArray(design.findings) ? design.findings : []).map((f) => ({ class: f.class, text: String(f.text).trim() + (f.inferred ? ' (read in the code, not seen)' : ''), from: 'design-reader' }));
+    read = (Array.isArray(design.findings) ? design.findings : []).map((f) => ({ class: f.class, evidence: f.evidence, text: String(f.text).trim() + (f.inferred ? ' (read in the code, not seen)' : ''), from: 'design-reader' }));
   }
   const findings = walked.concat(read);
   const defects = findings.filter((f) => f.class === 'defect');
   const verdict = notMet.length || defects.length ? 'fail' : (findings.length || na.length ? 'notes' : 'pass');
   const now = o.now || new Date();
+  let kept;
+  let earlier;
+  try {
+    kept = notes.keep(root, findings, run.evidence, now.toISOString());
+    earlier = notes.open(notes.read(root), notes.branchOf(root)).filter((n) => !kept.includes(n.id));
+  } catch (e) { return blocked(e.message + ' Nothing was recorded.'); }
   writeJson(stampFile(root), {
     verdict, tree, at: now.toISOString(), criteriaFile: run.criteriaFile, spec: run.spec || 'none', evidence: run.evidence,
     met: report.criteria.filter((c) => c.result === 'met').map((c) => c.id), notMet: notMet.map((c) => c.id), na: na.map((c) => c.id),
-    findings: findings.map((f) => Object.assign({ class: f.class, text: String(f.text).trim() }, f.from ? { from: f.from } : {})),
+    findings: findings.map((f, i) => Object.assign({ class: f.class, text: String(f.text).trim() }, f.from ? { from: f.from } : {}, kept[i] ? { note: kept[i] } : {})),
     designRead: Boolean(run.design) && notMet.length === 0 && !walked.some((f) => f.class === 'defect'),
   });
 
   const lines = [];
   for (const c of notMet) lines.push('  not met  ' + c.id + '  ' + (c.note ? String(c.note).trim() : c.text || ''));
   for (const c of na) lines.push('  n/a      ' + c.id + '  ' + String(c.note).trim());
-  for (const f of findings) lines.push('  ' + (f.class + '   ').slice(0, 9) + String(f.text).trim());
+  for (const [i, f] of findings.entries()) lines.push('  ' + (f.class + '   ').slice(0, 9) + (kept[i] ? kept[i] + '  ' : '') + String(f.text).trim());
+  if (earlier.length) lines.push('Notes of earlier walks of this branch still without an answer (`notes.js answer`: fixed, stays, or the same as a new one):');
+  for (const n of earlier) lines.push('  ' + (n.class + '   ').slice(0, 9) + n.id + '  ' + n.text);
   const count = report.criteria.length - notMet.length - na.length + ' of ' + report.criteria.length + ' criteria met on ' + run.viewports.join(' and ');
   if (verdict === 'fail') {
     lines.push('Verdict: FAIL - ' + count + '; ' + notMet.length + ' not met, ' + defects.length + ' defect(s). Each one goes back to be fixed with a test that fails first; then the check runs again and a NEW walker walks the new code. No pull request on this code.');

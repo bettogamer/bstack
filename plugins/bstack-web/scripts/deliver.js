@@ -29,6 +29,7 @@ const specs = require('./spec.js');
 const builds = require('./build.js');
 const reviews = require('./review.js');
 const walks = require('./walk.js');
+const notes = require('./notes.js');
 
 const NEVER = ['main', 'master', 'production', 'prod', 'release', 'HEAD'];
 const MAX_OWN = 25;
@@ -142,8 +143,12 @@ function gather(root) {
   const noWalk = fix && !criteria.some((c) => specs.isWalked({ proof: c.proof || undefined }));
   const walk = walks.stampCovers(root, head);
   if (!noWalk && !walk.ok) bad.push('the walk: ' + walk.why);
+  // The notes of every walk of this branch, not only of the last one: its record is all that is
+  // left of a walk, and the next walk replaces it.
+  let kept = [];
+  try { kept = notes.read(root); } catch (e) { bad.push(e.message); }
   const findings = reviewStamp.folder ? readJson(path.join(reviewStamp.folder, 'findings.json')) : null;
-  return { bad, head, branch, run, fix, noWalk, axes, criteria, decisions, check, review: reviewStamp, findings: Array.isArray(findings) ? findings : [], walk: noWalk ? {} : walks.readStamp(root) || {} };
+  return { bad, head, branch, kept, run, fix, noWalk, axes, criteria, decisions, check, review: reviewStamp, findings: Array.isArray(findings) ? findings : [], walk: noWalk ? {} : walks.readStamp(root) || {} };
 }
 
 // The page: what waits for the owner, the agent's drawing, the evidence, the door.
@@ -154,7 +159,10 @@ function page(g, own) {
   for (const d of g.decisions.filter((x) => x.by === 'client')) yours.push('- Waiting for the client, ' + d.id + ': ' + one(d.decision) + ' → taken meanwhile: ' + one(d.answer));
   for (const f of g.findings.filter((x) => x.answer === 'owner')) yours.push('- Review finding left for you, ' + f.id + ' [' + f.weight + '] ' + (f.where || '') + ': ' + one(f.text) + ' → ' + one(f.note));
   if (g.walk.verdict === 'waived') yours.push('- Nobody walked the application: ' + one(g.walk.note));
-  for (const f of g.walk.findings || []) yours.push('- Seen on the walk (' + f.class + '): ' + one(f.text));
+  const answered = new Set(g.kept.filter((n) => n.answer).map((n) => n.id));
+  const last = (g.walk.findings || []).filter((f) => !(f.note && answered.has(f.note)));
+  for (const f of last) yours.push('- Seen on the walk' + (f.note ? ', ' + f.note : '') + ' (' + f.class + '): ' + one(f.text));
+  for (const n of notes.open(g.kept, g.branch)) if (!last.some((f) => f.note === n.id)) yours.push('- Seen on an earlier walk, ' + n.id + ' (' + n.class + '): ' + one(n.text));
   for (const id of g.walk.na || []) yours.push('- Not walked, ' + id + ': the walker could not reach it');
   const covered = g.criteria.filter((c) => slices[c.id] && slices[c.id].covered);
   for (const c of covered) yours.push('- ' + c.id + ' has a test nobody saw fail: it passed on the code of ' + slices[c.id].covered.by);

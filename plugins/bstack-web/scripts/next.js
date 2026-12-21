@@ -32,6 +32,7 @@ const specs = require('./spec.js');
 const builds = require('./build.js');
 const reviews = require('./review.js');
 const walks = require('./walk.js');
+const notes = require('./notes.js');
 const delivers = require('./deliver.js');
 const plans = require('./lib/plan.js');
 
@@ -337,11 +338,28 @@ function model(place, next) {
   return ['Model: ' + whose + '. If this session is on another, say so before starting. A session that stops before this step ends with one line for the owner: "Next session: ' + step + ', on ' + m + '".'];
 }
 
+// What the walks noted and nobody answered, of any change, so that it is not found again by
+// another reader two changes later.
+function withNotes(o, r) {
+  if (r.code !== 0) return r;
+  let said = null;
+  try {
+    const place = locate(o.repo);
+    const left = place && place.product ? notes.open(notes.read(place.product)) : [];
+    if (left.length) said = 'Notes: ' + left.length + ' of the walks without an answer (' + ids(left) + '). `notes.js` lists them; each one is fixed or the owner says it stays.';
+  } catch (e) { said = 'Notes: UNKNOWN - ' + e.message; }
+  if (!said) return r;
+  // Before the `Also:` lines: the hook of the session shows only the first lines.
+  const i = r.lines.findIndex((l) => l.startsWith('Also:'));
+  const at = i === -1 ? r.lines.length : i;
+  return Object.assign({}, r, { lines: r.lines.slice(0, at).concat([said], r.lines.slice(at)) });
+}
+
 // A phase that landed and that the owner has not judged is said before anything else, whatever
 // the step that comes next: a session opened for something else ends without asking, and the
 // phase stays `built` with nobody waiting for it.
 function next(o) {
-  const r = route(o);
+  const r = withNotes(o, route(o));
   if (r.code !== 0) return r;
   let plan = null;
   try { const place = locate(o.repo); plan = place && place.product ? planOf(place, place.product) : null; } catch (_) { plan = null; }

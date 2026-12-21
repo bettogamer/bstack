@@ -20,6 +20,15 @@ not redo the steps the lines above it show as done. When it says nothing is next
 owner asks, say where the change stands in two lines and stop. When what the script says and
 what the owner asks differ, tell them what the records say before doing either.
 
+## Notes of the walks nobody answered
+
+A line starting with `Notes:` counts what the walks saw that did not stop a change and that
+nobody answered, of any change. It does not come before the next step. When nothing is under
+way, or the owner asks what is left, list them (`scripts/notes.js`) and ask together, for each
+one, whether it is fixed or stays, with your recommendation. The ones to fix that share a cause
+go in one `fix`; then `notes.js answer <ID> --fixed <commit>`. The ones that stay are
+`--stays "<their reason>"`.
+
 ## A change in a worktree, and a build that waits
 
 Every copy of the product made with `git worktree` keeps its own records, and the script reads

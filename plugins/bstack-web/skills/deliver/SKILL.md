@@ -69,7 +69,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" watch --repo <product repository
 In the background: it waits for the checks. Then:
 
 - **READY**: one message to the owner with the link and the "For you" part of the page, word
-  for word. Then stop. Green checks do not ask for a merge.
+  for word. Then stop. Green checks do not ask for a merge. What the owner answers to a note of
+  the walk is recorded when they say it (`notes.js answer`, in the `walk` skill): "leave it" is
+  `--stays` with their words; "fix it" stays open until the commit is in.
 - **RED**: read the log of the failed check. If the change caused it, it goes back to `build`
   as a slice (a test that fails for it, the fix, green), then check, walk and `open` again. If
   it is in something the change does not touch, `watch --rerun` gives it one new run; a second

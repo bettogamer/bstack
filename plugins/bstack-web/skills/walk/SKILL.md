@@ -72,10 +72,24 @@ Do not edit the report. What the script answers decides what you do:
   work: report it.
 - **PASS** or **NOTES**: go on.
 
+Every `design` and `decision` finding is kept as a note with an ID (`N3`), also those of a walk
+that failed, until it is answered. A new walk replaces the record of the last one, not its notes:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/notes.js" --repo <product repository>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/notes.js" answer <ID> --fixed <commit> | --stays "<reason>" | --same <ID> --repo <product repository>
+```
+
+When `record` lists notes of earlier walks, compare them with the new ones: one that says the
+same as an older note is `--same`, and one a commit of this change fixed is `--fixed`. That a
+reader did not repeat a note does not mean it was fixed: look at the code. `--stays` is the
+owner's answer and never yours.
+
 ## 6. Report
 
 To the owner, in this order: the verdict line; decisions that are theirs (the `decision`
-findings), each with your recommendation; the other notes; what was not run; the evidence
+findings), each with your recommendation; the other notes, with their IDs, those of earlier
+walks included; what was not run; the evidence
 folder. If the walker named gaps in the recipe, fix the recipe now and say so.
 
 ## When there is no recipe

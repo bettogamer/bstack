@@ -666,3 +666,12 @@ test('between a build left here and a change in a worktree, the plan says which 
   assert.match(nextLine(r), /^Next: review/);
   assert.ok(r.lines.includes('Also: "feat" holds a closed build of P2 (' + t.spec + ') that waits: the plan puts P3 before it.'), r.lines.join('\n'));
 });
+
+test('the notes nobody answered are said whatever the step, and stop being said when answered', () => {
+  const notes = require('../scripts/notes.js');
+  const t = setup();
+  notes.keep(t.product, [{ class: 'design', text: 'the domain breaks' }], '/w1', '2026-12-19T10:20:00.000Z');
+  assert.ok(at(t.home).lines.some((l) => /^Notes: 1 of the walks without an answer \(N1\)/.test(l)), at(t.home).lines.join('\n'));
+  notes.notes(notes.parseArgs(['answer', 'N1', '--stays', 'fine', '--repo', t.product]));
+  assert.ok(!at(t.home).lines.some((l) => l.startsWith('Notes:')));
+});

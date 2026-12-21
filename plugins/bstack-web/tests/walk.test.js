@@ -324,3 +324,24 @@ test('a walk that fails on its own is recorded without a design reading', () => 
   assert.match(verdict(go(root, { command: 'record' })), /^Verdict: FAIL - 1 of 2 criteria met/);
   assert.strictEqual(walks.readStamp(root).designRead, false);
 });
+
+test('a note the next walk does not repeat is not lost: it is said until it is answered', () => {
+  const root = makeRepo();
+  const file = criteriaFile();
+  go(root, { command: 'start', criteria: file, now: new Date(Date.now() - 5000) });
+  fill(root);
+  read(root, (design) => { design.findings.push({ class: 'defect', text: 'the focus is lost', evidence: 'app.ts:1' }, { class: 'design', text: 'the domain breaks', evidence: 'C1-phone.png' }); });
+  const failed = go(root, { command: 'record', now: new Date('2026-12-21T10:00:00Z') });
+  assert.match(verdict(failed), /^Verdict: FAIL/);
+  assert.match(failed.lines.join('\n'), /design {3}N1 {2}the domain breaks/);
+
+  go(root, { command: 'start', criteria: file });
+  fill(root);
+  const again = go(root, { command: 'record' });
+  assert.match(again.lines.join('\n'), /earlier walks of this branch still without an answer.*\n {2}design {3}N1 {2}the domain breaks/);
+  assert.match(verdict(again), /^Verdict: PASS/);
+
+  const notes = require('../scripts/notes.js');
+  assert.strictEqual(notes.notes(notes.parseArgs(['answer', 'N1', '--stays', 'the owner reads it well', '--repo', root])).code, 0);
+  assert.doesNotMatch(go(root, { command: 'record' }).lines.join('\n'), /N1/);
+});

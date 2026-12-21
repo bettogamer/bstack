@@ -342,3 +342,23 @@ test('the script runs from the command line', () => {
   assert.match(r.stdout, /## For you[\s\S]*Deliver: DRY RUN/);
   assert.strictEqual(cli('nonsense').status, 1);
 });
+
+test('the page carries the open notes of every walk of the branch, and not the answered ones nor those of another branch', () => {
+  const notes = require('../scripts/notes.js');
+  const t = setup();
+  const at = '2026-12-19T10:20:00.000Z';
+  notes.keep(t.root, [{ class: 'design', text: 'the domain breaks' }, { class: 'design', text: 'already fixed' }], '/w1', at);
+  notes.keep(t.root, [{ class: 'decision', text: 'which order?' }], '/w2', at);
+  const list = JSON.parse(fs.readFileSync(notes.file(t.root), 'utf8'));
+  list.push(Object.assign({}, list[0], { id: 'N4', branch: 'other', text: 'from another change' }));
+  writeJson(notes.file(t.root), list);
+  notes.notes(notes.parseArgs(['answer', 'N2', '--fixed', 'HEAD', '--repo', t.root]));
+  stamps(t, { verdict: 'notes', tree: checks.headTree(t.root), at, evidence: '/w2', met: ['C1', 'C2', 'C3'], notMet: [], na: [], findings: [{ class: 'design', text: 'already fixed', note: 'N2' }, { class: 'decision', text: 'which order?', note: 'N3' }] });
+  const g = fakeGh(t);
+  const r = go(t, g, ...openArgs(t));
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.match(g.s.body, /Seen on the walk, N3 \(decision\): which order\?/);
+  assert.match(g.s.body, /Seen on an earlier walk, N1 \(design\): the domain breaks/);
+  assert.doesNotMatch(g.s.body, /already fixed|from another change/);
+  assert.strictEqual(g.s.body.match(/N3/g).length, 1);
+});
