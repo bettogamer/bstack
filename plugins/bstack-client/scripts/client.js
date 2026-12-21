@@ -11,8 +11,10 @@
 //   client.js answer <id> "<what the client answered>" --source <evidence file> [--date <day they answered>]
 //   client.js decide <id> ["<what the owner decided>"] [--date <day>]
 //   client.js note <id> "<what happened>" [--date <day>]
-//   client.js asked <id> [<id> ...] --in <file sent to the client>
-//   client.js list [--open | --decided | --unasked | --all]
+//   client.js confirm <id> "<the part the client confirmed>" --source <evidence file> [--date <day>]
+//       the question keeps its state; when every part is confirmed, it is answered
+//   client.js asked <id> [<id> ...] --in <file sent to the client> [--date <day it was sent>]
+//   client.js list [--open | --decided | --unasked | --waiting | --all] [--date <today>]
 //   client.js show <id> [<id> ...]
 //   client.js find <word> [<word> ...]
 //   client.js check                          exit 1 when something does not agree
@@ -28,7 +30,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 
-const USAGE = 'usage: client.js said --from <file in the evidence folder> "<literal>"... [--note "<text>"] | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> [--date <day>] | decide <id> ["<answer>"] [--date <day>] | note <id> "<text>" [--date <day>] | asked <id>... --in <file> | list [--open|--decided|--unasked|--all] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>]   (a day is YYYY-MM-DD)';
+const USAGE = 'usage: client.js said --from <file in the evidence folder> "<literal>"... [--note "<text>"] | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> [--date <day>] | decide <id> ["<answer>"] [--date <day>] | note <id> "<text>" [--date <day>] | confirm <id> "<part>" --source <file> [--date <day>] | asked <id>... --in <file> [--date <day>] | list [--open|--decided|--unasked|--waiting|--all] [--date <today>] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>]   (a day is YYYY-MM-DD)';
 const CONFIG = '.claude/bstack-client.json';
 const DEFAULTS = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
 const NEW_ID = { said: { prefix: 'SAID', width: 3 }, questions: { prefix: 'Q', width: 3 } };
@@ -40,6 +42,7 @@ const FIELD = new RegExp(`^(${FIELDS.join('|')}):\\s*(.*)$`);
 const HISTORY = /^- (\d{4}-\d\d-\d\d): (.*)$/;
 const STATES = ['open', 'answered', 'decided'];
 const DAY = /^\d{4}-\d\d-\d\d$/;
+const CONFIRMED = 'confirmed by the client: ';
 
 function config(repo) {
   let own = {};
@@ -126,6 +129,11 @@ const one = (text) => String(text || '').replace(/\s+/g, ' ').trim();
 const short = (text, max = 150) => (text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text);
 const idsOf = (text) => String(text || '').split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
 const all = (book) => [...book.said.blocks, ...book.questions.blocks];
+// Where a question was sent, and the day, as `file · day, file · day`; an entry written before
+// days were kept has only the file.
+const asked = (b) => String(b.fields.Asked || '').split(',').map(one).filter(Boolean).map((x) => { const [file, day] = x.split(' · ').map(one); return { file, day: DAY.test(day || '') ? day : null }; });
+const confirmed = (b) => b.history.filter((h) => h.text.startsWith(CONFIRMED)).length;
+const days = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 
 // A file of the evidence folder, named from the repository or from that folder. Null when it
 // is not there: an answer nobody can open proves nothing.
@@ -180,7 +188,7 @@ function problems(book, also) {
       else if (!evidence(book, file)) list.push(`${b.id}: answered from ${file}, which is not in ${book.cfg.evidence}/`);
     }
     for (const id of idsOf(f.About)) if (!defined.has(id)) list.push(`${b.id}: is about ${id}, which does not exist`);
-    for (const file of String(f.Asked || '').split(',').map(one).filter(Boolean)) {
+    for (const { file } of asked(b)) {
       if (!fs.existsSync(path.join(book.repo, file))) list.push(`${b.id}: asked in ${file}, which does not exist`);
     }
   }
@@ -210,7 +218,7 @@ function parseArgs(argv) {
       const v = argv[++i];
       if (v === undefined) throw new Error(`${a} needs a value`);
       if (a === '--also') opts.also.push(path.resolve(v)); else opts[a.slice(2)] = v;
-    } else if (['--open', '--decided', '--unasked', '--all'].includes(a)) opts.flags.add(a.slice(2));
+    } else if (['--open', '--decided', '--unasked', '--waiting', '--all'].includes(a)) opts.flags.add(a.slice(2));
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else opts.words.push(a);
   }
@@ -314,6 +322,21 @@ function cmdNote(opts, book) {
   return { code: 0, out: `${hit.b.id}: noted.` };
 }
 
+function cmdConfirm(opts, book) {
+  const text = one(opts.words[2]);
+  if (!text || opts.words.length > 3) return { code: 2, out: 'confirm takes the id and, in quotes, the part the client confirmed.\n' + USAGE };
+  const { b, error } = question(book, opts.words[1]);
+  if (error) return { code: 1, out: error };
+  if (b.fields.State === 'answered') return { code: 1, out: `${b.id} is already answered by the client: ${b.fields.Answer}\nWhat they say now about it is a note, or a new question.` };
+  if (!opts.source) return { code: 2, out: `confirm needs --source: the file in ${book.cfg.evidence}/ where the client confirms it.` };
+  const source = evidence(book, opts.source);
+  if (!source) return { code: 1, out: `${opts.source} is not a file in ${book.cfg.evidence}/. Save what the client sent there first.` };
+  b.history.push({ date: opts.date || today(), text: `${CONFIRMED}${text} (${source})` });
+  write(book, 'questions');
+  const n = confirmed(b);
+  return { code: 0, out: `${b.id}  ${b.fields.State}, ${n} ${n === 1 ? 'part' : 'parts'} confirmed  ${short(text)}\nIt keeps its state. When the client has confirmed every part, close it with answer and the same file.` };
+}
+
 function cmdAsked(opts, book) {
   const ids = opts.words.slice(1);
   if (!ids.length || !opts.in) return { code: 2, out: 'asked takes the ids and --in, the file that was sent to the client.\n' + USAGE };
@@ -322,13 +345,14 @@ function cmdAsked(opts, book) {
   const found = ids.map((id) => question(book, id));
   const bad = found.find((q) => q.error);
   if (bad) return { code: 1, out: bad.error };
+  const day = opts.date || today();
   for (const { b } of found) {
-    const was = String(b.fields.Asked || '').split(',').map(one).filter(Boolean);
-    if (!was.includes(file)) was.push(file);
-    b.fields.Asked = was.join(', ');
+    const was = asked(b);
+    if (!was.some((a) => a.file === file)) was.push({ file, day });
+    b.fields.Asked = was.map((a) => (a.day ? `${a.file} · ${a.day}` : a.file)).join(', ');
   }
   write(book, 'questions');
-  return { code: 0, out: `${ids.length} marked as asked in ${file}.` };
+  return { code: 0, out: `${ids.length} marked as asked in ${file} on ${day}.` };
 }
 
 function cmdList(opts, book) {
@@ -340,12 +364,22 @@ function cmdList(opts, book) {
   if (opts.flags.has('decided')) rows = by('decided');
   if (opts.flags.has('unasked')) rows = unasked;
   if (opts.flags.has('all')) rows = q;
+  const now = opts.date || today();
+  const last = (b) => asked(b).pop();
   const order = new Map(q.map((b, i) => [b.id, i]));
   rows.sort((a, b) => order.get(a.id) - order.get(b.id));
+  if (opts.flags.has('waiting')) {
+    const age = (b) => { const a = last(b); return a && a.day ? days(a.day, now) : -1; };
+    rows = rows.filter((b) => last(b)).sort((a, b) => age(b) - age(a));
+  }
   const lines = rows.map((b) => {
     const f = b.fields;
     const tail = f.State === 'open' ? (f.Meanwhile ? ` → meanwhile: ${short(f.Meanwhile, 90)}` : '') : ` → ${short(f.Answer || '', 90)}`;
-    const mark = f.State === 'open' && !f.Asked ? ', never asked' : '';
+    const a = f.State !== 'answered' && last(b);
+    const n = f.State !== 'answered' && confirmed(b);
+    let mark = f.State === 'open' && !f.Asked ? ', never asked' : '';
+    if (a) { const d = a.day ? days(a.day, now) : null; mark += d === null ? `, asked in ${a.file}` : `, asked ${d} ${d === 1 ? 'day' : 'days'} ago in ${a.file}`; }
+    if (n) mark += `, ${n} ${n === 1 ? 'part' : 'parts'} confirmed`;
     return `${b.id}  ${f.State || '?'}${mark}  ${short(f.Question || '', 130)}${tail}`;
   });
   const odd = q.length - by('open').length - by('answered').length - by('decided').length;
@@ -379,7 +413,7 @@ function cmdCheck(opts, book) {
   return { code: 1, out: [`Client record: ${size}; ${list.length} ${list.length === 1 ? 'thing does' : 'things do'} not agree.`, ...list.map((l) => '  ' + l)].join('\n') };
 }
 
-const COMMANDS = { said: cmdSaid, ask: cmdAsk, answer: cmdAnswer, decide: cmdDecide, note: cmdNote, asked: cmdAsked, list: cmdList, show: cmdShow, find: cmdFind, check: cmdCheck };
+const COMMANDS = { said: cmdSaid, ask: cmdAsk, answer: cmdAnswer, decide: cmdDecide, note: cmdNote, confirm: cmdConfirm, asked: cmdAsked, list: cmdList, show: cmdShow, find: cmdFind, check: cmdCheck };
 
 function run(argv) {
   let opts;

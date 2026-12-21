@@ -11,7 +11,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.17.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, a decision record keeper, five skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.10.0 (two hooks, three skills, three agents) |
 | `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, a fifth reads the screens that walk captured for what would stop or mislead the person using them, a script delivers it as a pull request the owner merges, and another reads the records of all of it to say which step comes next. | v0.12.2 (seven scripts, two hooks, seven skills, five agents) |
-| `bstack-client` | Projects with a client: what the client said is kept word for word, what they did not say is a question with the answer taken meanwhile, and a question closes only with the file that proves the answer. | v0.2.0 (the record and its script, one skill) |
+| `bstack-client` | Projects with a client: what the client said is kept word for word, what they did not say is a question with the answer taken meanwhile, and a question closes only with the file that proves the answer. | v0.3.0 (the record and its script, two skills) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
@@ -234,9 +234,9 @@ node plugins/bstack-web/scripts/deliver.js watch [--rerun] | merge [--method mer
 node plugins/bstack-web/scripts/next.js [--repo <dir>]
 ```
 
-## What's inside bstack-client (v0.2.0)
+## What's inside bstack-client (v0.3.0)
 
-For a project that has a client: someone outside who says what they want in messages, calls and files, and who answers late. It works next to any other layer. So far it is the record, the script that keeps it, and the skill for when something arrives from the client; the one for asking them is not written yet.
+For a project that has a client: someone outside who says what they want in messages, calls and files, and who answers late. It works next to any other layer. It is the record, the script that keeps it, a skill for when something arrives from the client, and one for asking them.
 
 Three things are kept apart. **Evidence** is what the client sent, saved as it came in a folder (`docs/client/`), with the day in its name, and never edited. **Said** is a sentence of the client, word for word, with the file it comes from. A **question** is something the client did not say and that has to be known; it carries the answer taken meanwhile, and one of three states: `open`, `answered` (the client did, and a file proves it) or `decided` (the owner closed it without the client, who may still say otherwise).
 
@@ -262,12 +262,15 @@ No entry is written by hand and nothing is counted by hand: `scripts/client.js` 
 | `client.js answer <id> "<answer>" --source <file>` | Closes a question with what the client answered. Refuses without a file of the evidence folder, and says what had been taken meanwhile or decided, so that a different answer is seen as a new change. |
 | `client.js decide <id> ["<answer>"]` | The owner closes it without the client. It stays in the list. Refuses over an answer of the client. |
 | `client.js note <id> "<text>"` | Adds a dated line under an entry: what happened later goes under it, not inside it. |
-| `client.js asked <id>... --in <file>` | Marks the questions that went out in a file sent to the client. |
-| `client.js list [--open\|--decided\|--unasked\|--all]` | One line per question that still depends on the client, and the counts: open, never asked, decided without the client, answered. |
+| `client.js confirm <id> "<part>" --source <file>` | The client confirmed one part of a question, with the file that shows it. The question keeps its state until every part is confirmed and it is answered. |
+| `client.js asked <id>... --in <file> [--date <day>]` | Marks the questions that went out in a file sent to the client, and the day it went. |
+| `client.js list [--open\|--decided\|--unasked\|--waiting\|--all]` | One line per question that still depends on the client, and the counts: open, never asked, decided without the client, answered. Each says how many days ago it was sent and how many of its parts were confirmed; `--waiting` gives what was sent and not answered, the longest waiting first. |
 | `client.js show <id>...` / `find <word>...` | One entry whole, or the entries that have every word, without opening the files. |
 | `client.js check [--also <dir>]` | Exit 1 when an id is defined twice, a state is not one of the three, an answer or a sentence points at a file that is not there, or a file of the repository (or of another one, with `--also`) cites an id that does not exist. |
 
 **`intake`** is the procedure for when something arrives: a message, a capture, an audio, an answer, or what the owner heard in a call. It runs in the session, with no agent, because the owner usually tells in the conversation what the capture does not show. The file is saved as it came; each thing the client asks for, states or asks about is written in their words; what it answers is closed with its file, and what it only touches is noted; what they left unsaid becomes a question with the answer taken meanwhile. The closing message opens with every place where the client went against something: an answer different from what had been decided, a request that a decision had ruled out, or something they said before. The agent never opens the two files of the record: the script finds, shows and writes.
+
+**`questionnaire`** writes what goes out to ask the client: ten closed questions at most, because a short one comes back the same day and a long one does not come back. It first settles who it goes to and what they know, then takes from the record what a change waits for, what was never asked, and what was decided without the client. An open question is closed options with the answer taken meanwhile marked ⭐ and why in one line, and always «Otro»; what was decided goes in a grid, one row per part as the product does it today, so that the client confirms parts. Every question and row carries its ids in a comment, so the answer finds its way back through `intake`. The owner sends it; only then are its questions marked as asked, with the day.
 
 A project says where its files live in `.claude/bstack-client.json` (`evidence`, `said`, `questions`); without it they are `docs/client/`, `docs/client/said.md` and `docs/client/questions.md`. A file that already keeps ids of its own (`REQ-CLI-275`, `AMB-259`) keeps them: the next id follows the last entry.
 

@@ -84,7 +84,15 @@ client.js said --from <file> "<literal>" --note "<who, day and hours; what it po
 For each new entry, look for what the record already has on its subject, then `show` the
 ones that matter. Then search the project's documents (the specification, the decisions, the
 plans) for the same words: a decision that rules a request out is often written there and
-not in the record. Four cases:
+not in the record.
+
+When it is the answer to a questionnaire, open the questionnaire that was sent (`show` names
+it in the `Asked` line): every question and every row of a grid carries its ids in a
+comment. A marked option answers its question; a row marked «Está bien así» confirms its
+part; a row with «Cambiar», or an «Otro» with words, is something the client said: an entry of
+step 4 first, and, when it goes against what was taken or decided, the closing message.
+
+Five cases:
 
 - **It answers a question whole** (open or decided; the client saying yes to what the owner
   had decided for them is an answer too): `client.js answer <id> "<what they
@@ -92,9 +100,12 @@ not in the record. Four cases:
   (what was taken meanwhile, or what the owner had decided) and the lines under the entry,
   where a later decision may be. Keep for the closing message every one where the client
   says otherwise.
-- **It answers part of one, or adds to it**: `client.js note <id> "<what it settles and what
-  it leaves, and the entry it comes from>"`. The state does not change, and no second
-  question is opened for the same doubt.
+- **It confirms part of one** (a row of a grid, a yes to one piece of what was taken or
+  decided): `client.js confirm <id> "<the part>" --source <file> --date <the day>`. When
+  every part is confirmed, close it with `answer` and the same file.
+- **It adds to one, or settles part of it otherwise**: `client.js note <id> "<what it settles
+  and what it leaves, and the entry it comes from>"`. The state does not change, and no
+  second question is opened for the same doubt.
 - **It asks for something a decision had ruled out**, even one the client was never asked
   about: `note` on that decision, and it opens the closing message. A decision that has no
   entry in the record (it lives in a document) is named in the note of the new entry, with

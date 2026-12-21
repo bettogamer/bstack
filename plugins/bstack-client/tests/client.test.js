@@ -107,14 +107,61 @@ test('the list counts from the entries and says which open question nobody asked
   client(dir, 'decide', 'Q-002');
   client(dir, 'answer', 'Q-003', 'no', '--source', SHOT);
   assert.match(client(dir, 'asked', 'Q-001', '--in', 'nope.md').out, /not a file of this repository/);
-  assert.strictEqual(client(dir, 'asked', 'Q-001', 'Q-002', '--in', 'docs/client/questionnaire-1.md').code, 0);
-  client(dir, 'asked', 'Q-001', '--in', 'docs/client/questionnaire-1.md');
-  assert.match(read(dir, 'docs/client/questions.md'), /Asked: docs\/client\/questionnaire-1\.md\n/);
+  assert.strictEqual(client(dir, 'asked', 'Q-001', 'Q-002', '--in', 'docs/client/questionnaire-1.md', '--date', '2026-12-11').code, 0);
+  client(dir, 'asked', 'Q-001', '--in', 'docs/client/questionnaire-1.md', '--date', '2026-12-12');
+  assert.match(read(dir, 'docs/client/questions.md'), /Asked: docs\/client\/questionnaire-1\.md · 2026-12-11\n/);
   const all = client(dir, 'list').out.split('\n');
-  assert.deepStrictEqual(all.map((l) => l.split('  ').slice(0, 2).join('|')), ['Q-001|open', 'Q-002|decided', 'Q-004|open, never asked', '2 open (1 never asked), 1 decided without the client, 1 answered. 0 things said.']);
+  assert.deepStrictEqual(all.map((l) => l.split('  ').slice(0, 2).join('|').replace(/, asked \d+ days? ago in \S+/, '')), ['Q-001|open', 'Q-002|decided', 'Q-004|open, never asked', '2 open (1 never asked), 1 decided without the client, 1 answered. 0 things said.']);
   assert.deepStrictEqual(client(dir, 'list', '--unasked').out.split('\n').slice(0, -1).map((l) => l.slice(0, 5)), ['Q-004']);
   assert.strictEqual(client(dir, 'list', '--all').out.split('\n').length, 5);
   assert.strictEqual(client(dir, 'list', 'extra').code, 2);
+});
+
+test('what was sent says the day, and the list says how long it has waited', () => {
+  const dir = repo({ 'docs/questionnaires/2026-12-11-jhon.md': '# 1', 'docs/questionnaires/2026-12-18-danitza.md': '# 2' });
+  for (const q of ['One?', 'Two?', 'Three?']) client(dir, 'ask', q, '--meanwhile', 'yes');
+  client(dir, 'decide', 'Q-003');
+  client(dir, 'asked', 'Q-001', 'Q-003', '--in', 'docs/questionnaires/2026-12-11-jhon.md', '--date', '2026-12-11');
+  client(dir, 'asked', 'Q-001', '--in', 'docs/questionnaires/2026-12-18-danitza.md', '--date', '2026-12-18');
+  assert.match(read(dir, 'docs/client/questions.md'), /Asked: docs\/questionnaires\/2026-12-11-jhon\.md · 2026-12-11, docs\/questionnaires\/2026-12-18-danitza\.md · 2026-12-18\n/);
+  const l = client(dir, 'list', '--date', '2026-12-21').out.split('\n');
+  assert.match(l[0], /^Q-001 {2}open, asked 3 days ago in docs\/questionnaires\/2026-12-18-danitza\.md {2}One\?/);
+  assert.match(l[1], /^Q-002 {2}open, never asked {2}Two\?/);
+  assert.match(l[2], /^Q-003 {2}decided, asked 10 days ago in docs\/questionnaires\/2026-12-11-jhon\.md {2}Three\?/);
+  const w = client(dir, 'list', '--waiting', '--date', '2026-12-21').out.split('\n');
+  assert.deepStrictEqual(w.slice(0, -1).map((x) => x.slice(0, 5)), ['Q-003', 'Q-001']);
+  assert.strictEqual(client(dir, 'check').code, 0);
+  write(dir, { 'docs/client/questions.md': read(dir, 'docs/client/questions.md').replace('2026-12-18-danitza.md', 'gone.md') });
+  assert.match(client(dir, 'check').out, /Q-001: asked in docs\/questionnaires\/gone\.md, which does not exist/);
+});
+
+test('an entry asked before days were kept still reads, with no days', () => {
+  const dir = repo({ 'docs/client/questions.md': '# Q\n\n## Q-001\nState: open\nQuestion: a?\nMeanwhile: b\nAsked: docs/client/2026-12-20-whatsapp.png\n\n## Q-002\nState: open\nQuestion: c?\nMeanwhile: d\nAsked: docs/client/2026-12-20-whatsapp.png · 2026-12-20\n' });
+  assert.match(client(dir, 'list').out, /^Q-001 {2}open, asked in docs\/client\/2026-12-20-whatsapp\.png {2}a\?/);
+  assert.deepStrictEqual(client(dir, 'list', '--waiting').out.split('\n').slice(0, 2).map((l) => l.slice(0, 5)), ['Q-002', 'Q-001']);
+  assert.strictEqual(client(dir, 'check').code, 0);
+});
+
+test('the client confirms a part of a question with its file, and the question stays as it was', () => {
+  const dir = repo();
+  client(dir, 'ask', 'How is an order rejected?', '--meanwhile', 'With a reason; the branch sees it');
+  client(dir, 'decide', 'Q-001', '--date', '2026-12-10');
+  assert.match(client(dir, 'confirm', 'Q-001', 'With a reason').out, /needs --source/);
+  assert.strictEqual(client(dir, 'confirm', 'Q-001', 'With a reason', '--source', 'nope.png').code, 1);
+  const r = client(dir, 'confirm', 'Q-001', 'With a reason', '--source', SHOT, '--date', '2026-12-20');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.out, /^Q-001  decided, 1 part confirmed/);
+  assert.match(r.out, /answer/);
+  client(dir, 'confirm', 'Q-001', 'The branch sees it', '--source', SHOT, '--date', '2026-12-20');
+  const text = read(dir, 'docs/client/questions.md');
+  assert.match(text, /State: decided\n/);
+  assert.match(text, /\n- 2026-12-20: confirmed by the client: With a reason \(2026-12-20-whatsapp\.png\)\n- 2026-12-20: confirmed by the client: The branch sees it \(2026-12-20-whatsapp\.png\)\n$/);
+  assert.match(client(dir, 'list').out, /^Q-001 {2}decided, 2 parts confirmed {2}/);
+  client(dir, 'answer', 'Q-001', 'With a reason; the branch sees it', '--source', SHOT);
+  const no = client(dir, 'confirm', 'Q-001', 'x', '--source', SHOT);
+  assert.strictEqual(no.code, 1);
+  assert.match(no.out, /already answered/);
+  assert.strictEqual(client(dir, 'check').code, 0);
 });
 
 test('a file that keeps ids of its own keeps them', () => {
@@ -194,5 +241,5 @@ test('reading an entry and writing it back changes nothing', () => {
 });
 
 test('anything else is the usage', () => {
-  for (const args of [[], ['open'], ['said'], ['ask'], ['list', '--everything'], ['show'], ['find']]) assert.strictEqual(run(args).code, 2, args.join(' '));
+  for (const args of [[], ['open'], ['said'], ['ask'], ['confirm'], ['list', '--everything'], ['show'], ['find']]) assert.strictEqual(run(args).code, 2, args.join(' '));
 });
