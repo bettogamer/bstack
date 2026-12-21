@@ -30,10 +30,20 @@ test('what the client said is written word for word, with its file and the next 
   const r = client(dir, 'said', '--from', SHOT, 'Podria.haber. La.opcion de rechazar el traspaso?', 'Por favor\nagregar el codigo', '--note', 'Traspasos');
   assert.strictEqual(r.code, 0, r.out);
   assert.match(r.out, /^SAID-001 {2}Podria\.haber\./);
-  assert.match(r.out, /SAID-002 {2}Por favor agregar el codigo/);
+  assert.match(r.out, /SAID-002 {2}Por favor \/ agregar el codigo/);
+  assert.doesNotMatch(r.out, /does not start with the day/);
   assert.strictEqual(read(dir, 'docs/client/said.md'),
     '# What the client said\n\n## SAID-001\nFrom: 2026-12-20-whatsapp.png\n> Podria.haber. La.opcion de rechazar el traspaso?\n\nTraspasos\n\n'
     + '## SAID-002\nFrom: 2026-12-20-whatsapp.png\n> Por favor\n> agregar el codigo\n\nTraspasos\n');
+});
+
+test('the words are shown back as they were written, and a file with no day in its name is told', () => {
+  const dir = repo({ 'docs/client/capture.png': 'x', 'docs/client/2026-12-18a20-chat.png': 'x' });
+  const r = client(dir, 'said', '--from', 'capture.png', 'hay los precios  se pdoria');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.out, /^SAID-001 {2}hay los precios {2}se pdoria/);
+  assert.match(r.out, /capture\.png does not start with the day/);
+  assert.match(client(dir, 'said', '--from', '2026-12-18a20-chat.png', 'ok').out, /SAID-002/);
 });
 
 test('nothing is said without a file of the evidence folder', () => {

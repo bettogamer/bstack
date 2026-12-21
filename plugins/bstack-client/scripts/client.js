@@ -6,8 +6,9 @@
 // client means, and what is worth asking, is the skills'.
 //
 //   client.js said --from <evidence file> "<literal>" ["<literal>" ...] [--note "<reading>"]
+//       each literal is one entry; messages that make one request are one literal, a line each
 //   client.js ask "<question>" --meanwhile "<answer taken meanwhile>" [--about <id>,<id>]
-//   client.js answer <id> "<what the client answered>" --source <evidence file> [--date <day>]
+//   client.js answer <id> "<what the client answered>" --source <evidence file> [--date <day they answered>]
 //   client.js decide <id> ["<what the owner decided>"] [--date <day>]
 //   client.js note <id> "<what happened>" [--date <day>]
 //   client.js asked <id> [<id> ...] --in <file sent to the client>
@@ -27,7 +28,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 
-const USAGE = 'usage: client.js said --from <file> "<literal>"... | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> | decide <id> ["<answer>"] | note <id> "<text>" | asked <id>... --in <file> | list [--open|--decided|--unasked|--all] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>] [--date <YYYY-MM-DD>]';
+const USAGE = 'usage: client.js said --from <file in the evidence folder> "<literal>"... [--note "<text>"] | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> [--date <day>] | decide <id> ["<answer>"] [--date <day>] | note <id> "<text>" [--date <day>] | asked <id>... --in <file> | list [--open|--decided|--unasked|--all] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>]   (a day is YYYY-MM-DD)';
 const CONFIG = '.claude/bstack-client.json';
 const DEFAULTS = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
 const NEW_ID = { said: { prefix: 'SAID', width: 3 }, questions: { prefix: 'Q', width: 3 } };
@@ -239,10 +240,11 @@ function cmdSaid(opts, book) {
   texts.forEach((text, n) => {
     const b = { id: id(n), fields: { From: from }, twice: [], quote: text.split('\n'), history: [], notes: opts.note ? [one(opts.note)] : [] };
     book.said.blocks.push(b);
-    out.push(`${b.id}  ${short(one(text))}`);
+    out.push(`${b.id}  ${short(text.split('\n').map((l) => l.trim()).filter(Boolean).join(' / '))}`);
   });
   write(book, 'said');
   out.push(`${texts.length} written in ${book.said.rel}, from ${from}. What they leave unsaid is a question: ask.`);
+  if (!/^\d{4}-\d\d-\d\d(?!\d)/.test(path.basename(from))) out.push(`The name of ${from} does not start with the day the client sent it (YYYY-MM-DD): nobody will know when this was said.`);
   return { code: 0, out: out.join('\n') };
 }
 
