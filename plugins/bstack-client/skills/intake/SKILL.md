@@ -79,6 +79,12 @@ client.js said --from <file> "<literal>" --note "<who, day and hours; what it po
   note.
 - The words are never corrected. Your reading is in the note and says it is yours.
 
+`said` gives back the words it wrote. **Open the file again and compare them letter by
+letter**, enlarging the part of a capture that has the text: a typo of the client gets fixed
+without noticing while it is copied. One that differs is put right with
+`client.js correct <id> "<the whole literal as the file has it>"`, which keeps what it said
+before. It is only for words copied wrong: what the client says later is a new entry.
+
 ## 5. What it touches of what is already known
 
 For each new entry, look for what the record already has on its subject, then `show` the
@@ -122,6 +128,11 @@ reporte"), look at the product, then at its documents. If it does, say where you
 the note. If it does not, or you could not find out, it goes in the closing message as
 something to verify before anyone tells them yes. It is not a question for the client.
 
+Look at the product **as it was when they wrote**, not as it is today: what was published
+after their message is not what they were looking at. Take the day and hour from where the
+project keeps its releases (the history of the production branch, the log of deploys). When
+you cannot find it out, say so in the note instead of giving a date.
+
 The same for what the owner told the client in the conversation: when the documents say
 otherwise, it goes in the closing message, with the two, and in a `note` on the entry it
 surrounds (the owner's words and where the document says otherwise), so it is still there
@@ -156,13 +167,14 @@ counts as waiting from that day.
 
 ## 8. Close
 
-`check` again: fix every line that was not there in step 1. Then tell the owner, in this
-order and short:
+`check` again: fix every line that was not there in step 1. Then tell the owner, short. If
+they asked something when they passed it ("¿ya te lo había enviado?"), answer that first, in
+a line or two. Then, in this order:
 
 1. What you could not know and need from them (a day, who someone is).
 2. **Every place where the client went against something**: an answer different from what
-   was taken meanwhile or decided, a request that a decision had ruled out, something they
-   said before. When a spec that landed cites the question, name it and its row: what was
+   was taken meanwhile or decided, a request that a decision had ruled out (also when it is
+   only one of the ways to read what they wrote), something they said before. When a spec that landed cites the question, name it and its row: what was
    built on it is a new change, and the owner decides.
 3. What the client takes for granted and has to be verified.
 4. Each file saved; each thing said, with its id and one line; each question answered or

@@ -7,6 +7,8 @@
 //
 //   client.js said --from <evidence file> "<literal>" ["<literal>" ...] [--note "<reading>"]
 //       each literal is one entry; messages that make one request are one literal, a line each
+//   client.js correct <id> "<literal>"
+//       the words were copied wrong from the file: the entry gets the right ones and keeps the old
 //   client.js ask "<question>" --meanwhile "<answer taken meanwhile>" [--about <id>,<id>]
 //   client.js answer <id> "<what the client answered>" --source <evidence file> [--date <day they answered>]
 //   client.js decide <id> ["<what the owner decided>"] [--date <day>]
@@ -35,7 +37,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 
-const USAGE = 'usage: client.js said --from <file in the evidence folder> "<literal>"... [--note "<text>"] | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> [--date <day>] | decide <id> ["<answer>"] [--date <day>] | note <id> "<text>" [--date <day>] | confirm <id> "<part>" --source <file> [--date <day>] | asked <id>... --in <file> [--date <day>] | list [--open|--decided|--unasked|--waiting|--built|--all] [--date <today>] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>]   (a day is YYYY-MM-DD)';
+const USAGE = 'usage: client.js said --from <file in the evidence folder> "<literal>"... [--note "<text>"] | correct <id> "<literal>" | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> [--date <day>] | decide <id> ["<answer>"] [--date <day>] | note <id> "<text>" [--date <day>] | confirm <id> "<part>" --source <file> [--date <day>] | asked <id>... --in <file> [--date <day>] | list [--open|--decided|--unasked|--waiting|--built|--all] [--date <today>] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>]   (a day is YYYY-MM-DD)';
 const CONFIG = '.claude/bstack-client.json';
 const DEFAULTS = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
 const NEW_ID = { said: { prefix: 'SAID', width: 3 }, questions: { prefix: 'Q', width: 3 } };
@@ -296,12 +298,31 @@ function cmdSaid(opts, book) {
   texts.forEach((text, n) => {
     const b = { id: id(n), fields: { From: from }, twice: [], quote: text.split('\n'), history: [], notes: opts.note ? [one(opts.note)] : [] };
     book.said.blocks.push(b);
-    out.push(`${b.id}  ${short(text.split('\n').map((l) => l.trim()).filter(Boolean).join(' / '))}`);
+    out.push(b.id, ...b.quote.map((l) => `> ${l}`));
   });
   write(book, 'said');
   out.push(`${texts.length} written in ${book.said.rel}, from ${from}. What they leave unsaid is a question: ask.`);
+  out.push(`Open ${from} again and compare these words with it letter by letter, typos included. One that differs: correct <id> "<literal>".`);
   if (!/^\d{4}-\d\d-\d\d(?!\d)/.test(path.basename(from))) out.push(`The name of ${from} does not start with the day the client sent it (YYYY-MM-DD): nobody will know when this was said.`);
   return { code: 0, out: out.join('\n') };
+}
+
+// The words of an entry were copied wrong. What the client wrote did not change, so the file has
+// to be there to compare with, and the words it had stay under it.
+function cmdCorrect(opts, book) {
+  const hit = find(book, opts.words[1]);
+  const text = String(opts.words[2] || '').replace(/\r\n/g, '\n').trim();
+  if (!hit) return { code: 1, out: `${opts.words[1] || 'that id'} does not exist.` };
+  if (hit.kind !== 'said') return { code: 1, out: `${hit.b.id} is a question, not something the client said.` };
+  if (!text || opts.words.length > 3) return { code: 2, out: 'correct takes the id and, in quotes, the whole literal exactly as the file has it.\n' + USAGE };
+  const from = hit.b.fields.From && evidence(book, hit.b.fields.From);
+  if (!from) return { code: 1, out: `${hit.b.id} has no file in ${book.cfg.evidence}/ to compare its words with.` };
+  const was = hit.b.quote.join('\n').trim();
+  if (was === text) return { code: 1, out: `${hit.b.id} already has those words.` };
+  hit.b.quote = text.split('\n');
+  hit.b.history.push({ date: today(), text: `copied wrong from the file, it was: «${was.split('\n').map(one).filter(Boolean).join(' / ')}»` });
+  write(book, 'said');
+  return { code: 0, out: [hit.b.id, ...hit.b.quote.map((l) => `> ${l}`), `Corrected; the words it had stay under it. Only what ${from} shows goes here: something the client said later is a new entry.`].join('\n') };
 }
 
 function cmdAsk(opts, book) {
@@ -477,7 +498,7 @@ function cmdCheck(opts, book) {
   return { code: 1, out: [`Client record: ${size}; ${list.length} ${list.length === 1 ? 'thing does' : 'things do'} not agree.`, ...list.map((l) => '  ' + l)].join('\n') };
 }
 
-const COMMANDS = { said: cmdSaid, ask: cmdAsk, answer: cmdAnswer, decide: cmdDecide, note: cmdNote, confirm: cmdConfirm, asked: cmdAsked, list: cmdList, show: cmdShow, find: cmdFind, check: cmdCheck };
+const COMMANDS = { said: cmdSaid, correct: cmdCorrect, ask: cmdAsk, answer: cmdAnswer, decide: cmdDecide, note: cmdNote, confirm: cmdConfirm, asked: cmdAsked, list: cmdList, show: cmdShow, find: cmdFind, check: cmdCheck };
 
 function run(argv) {
   let opts;

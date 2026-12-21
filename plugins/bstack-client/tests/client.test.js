@@ -29,8 +29,8 @@ test('what the client said is written word for word, with its file and the next 
   const dir = repo();
   const r = client(dir, 'said', '--from', SHOT, 'Podria.haber. La.opcion de rechazar el traspaso?', 'Por favor\nagregar el codigo', '--note', 'Traspasos');
   assert.strictEqual(r.code, 0, r.out);
-  assert.match(r.out, /^SAID-001 {2}Podria\.haber\./);
-  assert.match(r.out, /SAID-002 {2}Por favor \/ agregar el codigo/);
+  assert.match(r.out, /^SAID-001\n> Podria\.haber\. La\.opcion de rechazar el traspaso\?\n/);
+  assert.match(r.out, /SAID-002\n> Por favor\n> agregar el codigo\n/);
   assert.doesNotMatch(r.out, /does not start with the day/);
   assert.strictEqual(read(dir, 'docs/client/said.md'),
     '# What the client said\n\n## SAID-001\nFrom: 2026-12-20-whatsapp.png\n> Podria.haber. La.opcion de rechazar el traspaso?\n\nTraspasos\n\n'
@@ -41,9 +41,42 @@ test('the words are shown back as they were written, and a file with no day in i
   const dir = repo({ 'docs/client/capture.png': 'x', 'docs/client/2026-12-18a20-chat.png': 'x' });
   const r = client(dir, 'said', '--from', 'capture.png', 'hay los precios  se pdoria');
   assert.strictEqual(r.code, 0, r.out);
-  assert.match(r.out, /^SAID-001 {2}hay los precios {2}se pdoria/);
+  assert.match(r.out, /^SAID-001\n> hay los precios {2}se pdoria\n/);
   assert.match(r.out, /capture\.png does not start with the day/);
   assert.match(client(dir, 'said', '--from', '2026-12-18a20-chat.png', 'ok').out, /SAID-002/);
+});
+
+test('said gives the words back whole, however long, and says to compare them with the file', () => {
+  const dir = repo();
+  const long = 'solo porias aumentarle un mensjae '.repeat(12).trim();
+  const r = client(dir, 'said', '--from', SHOT, long);
+  assert.ok(r.out.includes(`> ${long}\n`), r.out);
+  assert.match(r.out, /Open 2026-12-20-whatsapp\.png again and compare/);
+});
+
+test('words copied wrong are put right, and the ones it had stay under the entry', () => {
+  const dir = repo();
+  client(dir, 'said', '--from', SHOT, 'hola\nun mensaje de confirmacion', '--note', 'Jhon, 10:08');
+  const r = client(dir, 'correct', 'SAID-001', 'un mensjae de confirmacion');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.out, /^SAID-001\n> un mensjae de confirmacion\n/);
+  assert.match(read(dir, 'docs/client/said.md'),
+    /## SAID-001\nFrom: 2026-12-20-whatsapp\.png\n> un mensjae de confirmacion\n\nJhon, 10:08\n\n- \d{4}-\d\d-\d\d: copied wrong from the file, it was: «hola \/ un mensaje de confirmacion»\n$/);
+  assert.strictEqual(client(dir, 'check').code, 0);
+});
+
+test('correct refuses a question, the same words, no words, an unknown id and an entry whose file is gone', () => {
+  const dir = repo();
+  client(dir, 'said', '--from', SHOT, 'un mensaje');
+  client(dir, 'ask', 'Which screen?', '--meanwhile', 'The new one');
+  const before = read(dir, 'docs/client/said.md');
+  assert.match(client(dir, 'correct', 'Q-001', 'x').out, /is a question/);
+  assert.match(client(dir, 'correct', 'SAID-001', 'un mensaje').out, /already has those words/);
+  assert.strictEqual(client(dir, 'correct', 'SAID-001').code, 2);
+  assert.match(client(dir, 'correct', 'SAID-009', 'x').out, /does not exist/);
+  fs.unlinkSync(path.join(dir, 'docs/client', SHOT));
+  assert.match(client(dir, 'correct', 'SAID-001', 'un mensjae').out, /has no file/);
+  assert.strictEqual(read(dir, 'docs/client/said.md'), before);
 });
 
 test('nothing is said without a file of the evidence folder', () => {
@@ -200,7 +233,7 @@ test('a file that keeps ids of its own keeps them', () => {
     'docs/client/said.md': '# Inventario\n\n## REQ-CLI-01\nFrom: 2026-12-20-whatsapp.png\n> uno\n\n## REQ-CLI-01c\nFrom: 2026-12-20-whatsapp.png\n> uno c\n\n## REQ-CLI-275\nFrom: 2026-12-20-whatsapp.png\n> ultimo\n',
     'docs/client/questions.md': '# Dudas\n\n## AMB-001\nState: open\nQuestion: ¿Qué es pilotaje?\nMeanwhile: Un gasto\n',
   });
-  assert.match(client(dir, 'said', '--from', SHOT, 'otro').out, /^REQ-CLI-276 /);
+  assert.match(client(dir, 'said', '--from', SHOT, 'otro').out, /^REQ-CLI-276\n/);
   assert.match(client(dir, 'ask', '¿Y esto?', '--meanwhile', 'sí', '--about', 'REQ-CLI-01c, AMB-001').out, /^AMB-002 /);
   assert.match(read(dir, 'docs/client/said.md'), /^# Inventario\n\n## REQ-CLI-01\n/);
   assert.strictEqual(client(dir, 'check').code, 0);

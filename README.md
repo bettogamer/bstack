@@ -11,7 +11,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.17.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, a decision record keeper, five skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.10.0 (two hooks, three skills, three agents) |
 | `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, a fifth reads the screens that walk captured for what would stop or mislead the person using them, a script delivers it as a pull request the owner merges, and another reads the records of all of it to say which step comes next. | v0.15.1 (seven scripts, two hooks, seven skills, six agents) |
-| `bstack-client` | Projects with a client: what the client said is kept word for word, what they did not say is a question with the answer taken meanwhile, and a question closes only with the file that proves the answer. | v0.4.1 (the record and its script, two skills, the bridge with `define`) |
+| `bstack-client` | Projects with a client: what the client said is kept word for word, what they did not say is a question with the answer taken meanwhile, and a question closes only with the file that proves the answer. | v0.5.0 (the record and its script, two skills, the bridge with `define`) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
 Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer. A piece that turns out to be general moves to the core once a second platform needs it.
@@ -234,7 +234,7 @@ node plugins/bstack-web/scripts/deliver.js watch [--rerun] | merge [--method mer
 node plugins/bstack-web/scripts/next.js [--repo <dir>]
 ```
 
-## What's inside bstack-client (v0.4.1)
+## What's inside bstack-client (v0.5.0)
 
 For a project that has a client: someone outside who says what they want in messages, calls and files, and who answers late. It works next to any other layer. It is the record, the script that keeps it, a skill for when something arrives from the client, and one for asking them.
 
@@ -257,7 +257,8 @@ No entry is written by hand and nothing is counted by hand: `scripts/client.js` 
 
 | Command | What it does |
 |---|---|
-| `client.js said --from <file> "<literal>"...` | Writes each sentence of the client as it was written, with the next id; messages that make one request are one literal, a line each. Refuses a file that is not in the evidence folder, and says when its name does not start with a day. |
+| `client.js said --from <file> "<literal>"...` | Writes each sentence of the client as it was written, with the next id; messages that make one request are one literal, a line each. Refuses a file that is not in the evidence folder, gives the words back whole to compare them with the file, and says when its name does not start with a day. |
+| `client.js correct <id> "<literal>"` | Puts right words that were copied wrong from the file, and keeps under the entry the ones it had. Refuses a question, and an entry whose file is not there. |
 | `client.js ask "<question>" --meanwhile "<answer>" [--about <ids>]` | Opens a question. Refuses one with no answer taken meanwhile. |
 | `client.js answer <id> "<answer>" --source <file>` | Closes a question with what the client answered. Refuses without a file of the evidence folder, and says what had been taken meanwhile or decided, so that a different answer is seen as a new change. |
 | `client.js decide <id> ["<answer>"]` | The owner closes it without the client. It stays in the list. Refuses over an answer of the client. |
