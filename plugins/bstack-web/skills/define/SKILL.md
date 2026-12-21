@@ -135,7 +135,8 @@ them by hand.
 - A question the client already answered is a fact (the first row of the table): their
   answer goes into the spec, and the row is not `client`.
 - When the owner answers here a question the record has open, the row is `owner` and cites
-  the id, and `decide <id> "<answer>"` records it. When the owner settles only part of it,
+  the id, and `client.js decide <id> "<the owner's answer>" --date <day>` records it, with the
+  day the owner answered, not the day you write. When the owner settles only part of it,
   the answer names both: the owner's part, and what is taken meanwhile for the rest. When it
   is not what the record took meanwhile, the row says so.
 

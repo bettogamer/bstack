@@ -10,7 +10,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 |---|---|---|
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.17.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, a decision record keeper, five skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.10.0 (two hooks, three skills, three agents) |
-| `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, a fifth reads the screens that walk captured for what would stop or mislead the person using them, a script delivers it as a pull request the owner merges, and another reads the records of all of it to say which step comes next. | v0.15.0 (seven scripts, two hooks, seven skills, six agents) |
+| `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, a fifth reads the screens that walk captured for what would stop or mislead the person using them, a script delivers it as a pull request the owner merges, and another reads the records of all of it to say which step comes next. | v0.15.1 (seven scripts, two hooks, seven skills, six agents) |
 | `bstack-client` | Projects with a client: what the client said is kept word for word, what they did not say is a question with the answer taken meanwhile, and a question closes only with the file that proves the answer. | v0.4.0 (the record and its script, two skills, the bridge with `define`) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
@@ -182,7 +182,7 @@ Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copie
 
 An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
 
-## What's inside bstack-web (v0.15.0)
+## What's inside bstack-web (v0.15.1)
 
 Lives in `plugins/bstack-web/`. It only acts in a git repository whose root `package.json` declares a `check` or a `check:full` script.
 
