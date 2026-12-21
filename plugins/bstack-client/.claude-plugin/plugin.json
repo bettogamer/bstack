@@ -1,5 +1,5 @@
 {
   "name": "bstack-client",
   "description": "The bstack layer for a project with a client: what the client said is kept word for word, what they did not say is a question with the answer taken meanwhile, and a question closes only with the file that proves the answer.",
-  "version": "0.4.0"
+  "version": "0.4.1"
 }

@@ -123,7 +123,9 @@ the note. If it does not, or you could not find out, it goes in the closing mess
 something to verify before anyone tells them yes. It is not a question for the client.
 
 The same for what the owner told the client in the conversation: when the documents say
-otherwise, it goes in the closing message, with the two.
+otherwise, it goes in the closing message, with the two, and in a `note` on the entry it
+surrounds (the owner's words and where the document says otherwise), so it is still there
+after this session.
 
 ## 7. What they did not say
 
@@ -146,6 +148,11 @@ client.js ask "<what they did not say>" --meanwhile "<the answer you would build
 - `--about` names the entries it comes from and the questions it is related to, separated by
   commas.
 - How to build it (a table, a library) is not for the client.
+
+A question the owner asked the client in the conversation about what the product does, that
+the client left unanswered, is already asked: `find` it, or open it with `ask` in the owner's
+words, and then `client.js asked <id> --in <file> --date <the day the owner asked>`, so it
+counts as waiting from that day.
 
 ## 8. Close
 
