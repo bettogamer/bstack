@@ -63,6 +63,16 @@ function fill(root, change) {
   }
   if (change) change(report, r);
   fs.writeFileSync(r.report, JSON.stringify(report));
+  // The design reading of those screens, with nothing found, unless the test writes its own.
+  if (r.design && !fs.existsSync(r.design)) read(root);
+}
+// Writes the design reading of the open walk: every image opened, one file read, then `change`.
+function read(root, change) {
+  const r = run(root);
+  const report = JSON.parse(fs.readFileSync(r.report, 'utf8'));
+  const design = { opened: report.criteria.flatMap((c) => Object.values(c.evidence)).filter(Boolean), read: ['src/export.tsx'], findings: [] };
+  if (change) change(design, r);
+  fs.writeFileSync(r.design, JSON.stringify(design));
 }
 
 test('criteria are read from a list or a table under the marker, and only until the next heading', () => {
@@ -246,4 +256,43 @@ test('the hook reads the owner\'s prompt from the transcript, and the script run
   const r = spawnSync(process.execPath, [SCRIPT, '--status', '--repo', root], { encoding: 'utf8' });
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /^Verdict: NOT VERIFIED - no walk has been recorded/);
+});
+
+test('a walk that would pass is not recorded until its screens were read for design, and what the reader found counts for the verdict', () => {
+  const root = makeRepo();
+  const file = criteriaFile();
+  go(root, { command: 'start', criteria: file });
+  fill(root);
+  fs.rmSync(run(root).design);
+  const asked = go(root, { command: 'record' });
+  assert.strictEqual(asked.code, 1);
+  assert.match(verdict(asked), /^Verdict: NOT RECORDED - the walk is whole and nobody has read its screens for design yet\. Launch the design reader.*design\.json/);
+  assert.strictEqual(walks.readStamp(root), null, 'nothing is stamped before the reading');
+
+  read(root, (design) => { design.opened.pop(); design.read = []; design.findings.push({ class: 'defect', text: 'Enter in a quantity accepts the whole transfer' }); });
+  const holed = go(root, { command: 'record' });
+  assert.match(holed.lines.join('\n'), /"opened" does not name C2-desktop\.png/);
+  assert.match(holed.lines.join('\n'), /"read" is empty/);
+  assert.match(holed.lines.join('\n'), /finding 1 has no evidence/);
+  assert.match(verdict(holed), /^Verdict: NOT RECORDED - 3 hole\(s\) in the design reading\. Send them to the same design reader/);
+
+  read(root, (design) => { design.findings.push({ class: 'defect', text: 'Enter in a quantity accepts the whole transfer', evidence: 'src/accept.tsx:468', inferred: true }); });
+  const failed = go(root, { command: 'record' });
+  assert.match(failed.lines.join('\n'), /defect {3}Enter in a quantity accepts the whole transfer \(read in the code, not seen\)/);
+  assert.match(verdict(failed), /^Verdict: FAIL - 2 of 2 criteria met.*1 defect/);
+  assert.strictEqual(walks.readStamp(root).findings[0].from, 'design-reader');
+
+  go(root, { command: 'start', criteria: file });
+  fill(root);
+  read(root, (design) => { design.findings.push({ class: 'design', text: 'a shortfall is drawn in the red of an error', evidence: 'C1-phone.png' }); });
+  assert.match(verdict(go(root, { command: 'record' })), /^Verdict: NOTES - 2 of 2/);
+});
+
+test('a walk that fails on its own is recorded without a design reading', () => {
+  const root = makeRepo();
+  go(root, { command: 'start', criteria: criteriaFile() });
+  fill(root, (report) => { report.criteria[0].result = 'not-met'; report.criteria[0].note = 'nothing downloads'; });
+  fs.rmSync(run(root).design);
+  assert.match(verdict(go(root, { command: 'record' })), /^Verdict: FAIL - 1 of 2 criteria met/);
+  assert.strictEqual(walks.readStamp(root).designRead, false);
 });

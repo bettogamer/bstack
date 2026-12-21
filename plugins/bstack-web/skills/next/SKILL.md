@@ -85,9 +85,9 @@ the records say.
 
 ## Models
 
-The five agents of this layer name their own model. When `.claude/bstack-web.json` of the
-project names another under `models` for an agent (`builder`, `walker`, `standards-reviewer`,
-`spec-reviewer`, `bug-hunter`), pass that one when you launch it.
+The six agents of this layer name their own model. When `.claude/bstack-web.json` of the
+project names another under `models` for an agent (`builder`, `walker`, `design-reader`,
+`standards-reviewer`, `spec-reviewer`, `bug-hunter`), pass that one when you launch it.
 
 A line starting with `Model:` names the model the session of `define` or of `build` runs on:
 `fable` to define and `opus` to build, unless the project names another under `models`. When

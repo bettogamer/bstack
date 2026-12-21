@@ -7,7 +7,9 @@ description: The procedure for proving that a web change works before it goes to
 
 Green tests say the code does what its author thought of. A walk says the application does what
 was agreed. The walk is done by the **walker** agent, in a clean context, and its verdict is
-written by a script from what the walk left on disk. You coordinate: you never walk the
+written by a script from what the walk left on disk. A walk that stops nothing is then read
+for design by the **design-reader** agent, from the screens the walker captured and their code,
+and what it finds counts for the verdict. You coordinate: you never walk the
 application yourself in a session that wrote or fixed the code, and you never choose the verdict.
 
 ```
@@ -60,7 +62,11 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/walk.js" record --repo <product repository>
 
 Do not edit the report. What the script answers decides what you do:
 
-- **NOT RECORDED**: send the list of holes to the same walker and record again.
+- **NOT RECORDED**, holes in the report: send the list to the same walker and record again.
+- **NOT RECORDED**, nobody has read the screens for design: the walk is whole. Launch the
+  `bstack-web:design-reader` agent with the four paths the script names and nothing else, then
+  record again. Holes in its reading go back to the same reader. Its model follows the same
+  rule as the walker's.
 - **BLOCKED**: the environment, not the change. Tell the owner what blocks and stop.
 - **FAIL**: do what it says, from step 3. After two rounds of fixes, a third FAIL stops the
   work: report it.

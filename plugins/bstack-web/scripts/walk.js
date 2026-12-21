@@ -7,6 +7,9 @@
 // and when the walk is over it reads the report, refuses one with holes in it, DERIVES the
 // verdict from what the report says, and stamps the code that was walked. The agent never
 // chooses "pass".
+// A walk that would pass is not recorded until the screens it captured were read for design by a
+// second agent (the design reader): its findings count for the verdict like the walker's. A fix
+// is recorded without that reading.
 //
 //   node walk.js start --criteria <file.md> [--repo <dir>] [--viewports phone,desktop]
 //   node walk.js record [--repo <dir>]
@@ -30,6 +33,7 @@ const RESULTS = ['met', 'not-met', 'n/a'];
 const CLASSES = ['defect', 'design', 'decision'];
 const GOOD = ['pass', 'notes', 'waived'];
 const DEFAULT_VIEWPORTS = ['phone', 'desktop'];
+const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
 
 function dir(root) {
   const d = checks.stampFile(root);
@@ -99,7 +103,7 @@ function start(root, o) {
     findings: [],
     notRun: [],
   });
-  writeJson(runFile(root), { tree, startedAt: now.toISOString(), criteriaFile: file, spec: spec.kind, criteria, viewports, evidence, report });
+  writeJson(runFile(root), { tree, startedAt: now.toISOString(), criteriaFile: file, spec: spec.kind, criteria, viewports, evidence, report, design: fix ? null : path.join(evidence, 'design.json') });
 
   const lines = ['Walk opened for the code as it is now (' + tree.slice(0, 8) + ').', 'Criteria (' + criteria.length + '), each on ' + viewports.join(' and ') + ':'];
   for (const c of criteria) lines.push('  ' + c.id + '  ' + c.text);
@@ -148,6 +152,26 @@ function holes(report, run) {
   return bad;
 }
 
+// What is wrong with the design reading, as a list of sentences. Empty when it can be counted.
+function designHoles(design, report, run) {
+  const bad = [];
+  if (!design || typeof design !== 'object') return ['the design reading is not valid JSON'];
+  const opened = new Set((Array.isArray(design.opened) ? design.opened : []).map((f) => path.resolve(run.evidence, String(f))));
+  const images = new Set();
+  for (const c of report.criteria) for (const v of run.viewports) {
+    const named = c.evidence && c.evidence[v];
+    if (named && IMAGE.test(String(named))) images.add(path.resolve(run.evidence, String(named)));
+  }
+  for (const file of images) if (!opened.has(file)) bad.push('"opened" does not name ' + path.relative(run.evidence, file) + ': every image of the walk is looked at, an overlap shows nowhere else');
+  if (!Array.isArray(design.read) || design.read.filter((f) => typeof f === 'string' && f.trim()).length === 0) bad.push('"read" is empty: the code that draws the screens was not read');
+  for (const [i, f] of (Array.isArray(design.findings) ? design.findings : []).entries()) {
+    if (!f || !CLASSES.includes(f.class)) bad.push('finding ' + (i + 1) + ' has no class (defect, design or decision)');
+    else if (!f.text || !String(f.text).trim()) bad.push('finding ' + (i + 1) + ' has no text');
+    else if (!f.evidence || !String(f.evidence).trim()) bad.push('finding ' + (i + 1) + ' has no evidence (an image of the walk, or file:line)');
+  }
+  return bad;
+}
+
 function record(root, o) {
   const run = readJson(runFile(root));
   if (!run) return blocked('no walk is open in ' + root + '. Open one with `start --criteria <file.md>`.');
@@ -165,14 +189,29 @@ function record(root, o) {
 
   const notMet = report.criteria.filter((c) => c.result === 'not-met');
   const na = report.criteria.filter((c) => c.result === 'n/a');
-  const findings = Array.isArray(report.findings) ? report.findings : [];
+  const walked = Array.isArray(report.findings) ? report.findings : [];
+  let read = [];
+  // The reading is asked for only when the walk itself stops nothing: a change that goes back
+  // to be fixed is read after the fix, on the code that stays.
+  if (run.design && notMet.length === 0 && !walked.some((f) => f.class === 'defect')) {
+    if (!fs.existsSync(run.design)) {
+      return { code: 1, lines: ['Verdict: NOT RECORDED - the walk is whole and nobody has read its screens for design yet. Launch the design reader with the product repository (' + root + '), ' +
+        'the evidence folder (' + run.evidence + '), the report of the walk (' + run.report + ') and the file to write (' + run.design + '). Then record again.'] };
+    }
+    const design = readJson(run.design);
+    const wrong = designHoles(design, report, run);
+    if (wrong.length) return { code: 1, lines: ['The design reading cannot be counted:'].concat(wrong.map((b) => '  - ' + b), ['Verdict: NOT RECORDED - ' + wrong.length + ' hole(s) in the design reading. Send them to the same design reader; the walker has nothing to redo.']) };
+    read = (Array.isArray(design.findings) ? design.findings : []).map((f) => ({ class: f.class, text: String(f.text).trim() + (f.inferred ? ' (read in the code, not seen)' : ''), from: 'design-reader' }));
+  }
+  const findings = walked.concat(read);
   const defects = findings.filter((f) => f.class === 'defect');
   const verdict = notMet.length || defects.length ? 'fail' : (findings.length || na.length ? 'notes' : 'pass');
   const now = o.now || new Date();
   writeJson(stampFile(root), {
     verdict, tree, at: now.toISOString(), criteriaFile: run.criteriaFile, spec: run.spec || 'none', evidence: run.evidence,
     met: report.criteria.filter((c) => c.result === 'met').map((c) => c.id), notMet: notMet.map((c) => c.id), na: na.map((c) => c.id),
-    findings: findings.map((f) => ({ class: f.class, text: String(f.text).trim() })),
+    findings: findings.map((f) => Object.assign({ class: f.class, text: String(f.text).trim() }, f.from ? { from: f.from } : {})),
+    designRead: Boolean(run.design) && notMet.length === 0 && !walked.some((f) => f.class === 'defect'),
   });
 
   const lines = [];
@@ -220,4 +259,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { MARK, walk, parseArgs, parseCriteria, holes, stampCovers, readStamp, stampFile, runFile };
+module.exports = { MARK, walk, parseArgs, parseCriteria, holes, designHoles, stampCovers, readStamp, stampFile, runFile };
