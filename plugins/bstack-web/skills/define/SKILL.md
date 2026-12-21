@@ -113,7 +113,8 @@ Start from `${CLAUDE_SKILL_DIR}/spec-template.md`, in the place the recipe names
 - **Decisions** carry every answer of the owner and every choice you made alone. A decision
   that changed nothing a user can tell is `internal`. One that changes what is stored, what is
   refused or what a user ends up seeing is not internal: it has a criterion, and if it is on
-  the "never yours" list of step 3 it is not yours either.
+  the "never yours" list of step 3 it is not yours either. One that will outlive this change
+  gets its record, by the `adr` skill of the core: it holds the bar, and most do not pass it.
 - **Out** names what was asked or expected and is not in this change, and where it goes.
 
 ```
@@ -124,8 +125,8 @@ Fix what it names.
 
 ## 6. Show it and stop
 
-In one message: the criteria as written, what stays out, and the decisions you took alone, each
-in a line. Nothing about how you will build it. Ask the owner to approve or to change it, and
+In one message: the criteria as written, what stays out, the decisions you took alone and the
+decision records you wrote, each in a line. Nothing about how you will build it. Ask the owner to approve or to change it, and
 end the turn. Do not build, do not open a branch, do not commit the draft or anything else, do
 not start the next step.
 

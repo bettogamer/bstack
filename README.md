@@ -8,7 +8,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.16.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, four skills) |
+| `bstack` | The core: what holds in any project, whatever the language or platform. | v0.17.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, a decision record keeper, five skills) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.10.0 (two hooks, three skills, three agents) |
 | `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, a script delivers it as a pull request the owner merges, and another reads the records of all of it to say which step comes next. | v0.12.2 (seven scripts, two hooks, seven skills, five agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
@@ -17,7 +17,7 @@ Each new piece goes where it belongs: general pieces in the core, platform-speci
 
 bstack is written in English, but it does not change the language you work in: Claude keeps answering in the language you write to it.
 
-## What's inside the core (v0.16.0)
+## What's inside the core (v0.17.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -125,6 +125,31 @@ In a web project a phase is one change of bstack-web: `define` starts from the c
 
 The `investigate` skill (`/bstack:investigate`, and Claude reaches for it when you ask how something works, why it is the way it is, or to find something out) is the procedure for answering a question without changing anything. It sends each kind of question where its answer is kept: how it works today, to the code and the code running; why, to the commits, specs and decisions; what is in the data, to the data; something outside, to the source that owns the fact. The answer comes first, every claim says where it comes from, and each is marked `read`, `ran` or `inferred`. It writes no file unless asked, and when the answer turns up a bug or a change it names the route and does not start it. It has no script: nothing here can be checked by one.
 
+### Decision records
+
+The `adr` skill (`/bstack:adr`, and Claude reaches for it when a decision that will last is taken, or when `plan` or `define` send it a row of their decisions table) records **why**, for the few decisions that outlive the change they were taken in. A plan and a spec already hold everything decided in one change, and `AGENTS.md` holds the rule in force; the record holds the reason someone would otherwise have to guess. The bar is three conditions at once: hard to reverse, surprising without context, and a real trade-off. A rule of how to work is not a record, and neither is a decision that only matters inside its change. It needs no approval of its own, because it writes down a decision already taken: the message that asks for the signature or the approval names the records written.
+
+A record is a title, one line and a paragraph:
+
+```md
+# 0003 - Own accounts and sessions, no Supabase Auth
+
+Decided: 2026-12-19 · owner · h1 D5
+
+We use the Postgres of Supabase and not its Auth: <one to three sentences with the context and the why>.
+```
+
+`scripts/adr.js` does what can be done by a machine:
+
+```
+node scripts/adr.js list                         # the decisions that hold, one line each
+node scripts/adr.js new "<title>" --from "h1 D5" # the next number, in the folder the repository uses
+node scripts/adr.js supersede 3 --by 7           # marks the old one and lists every place that cites it
+node scripts/adr.js check                        # exit 1 when something does not agree
+```
+
+A repository that already keeps records keeps its folder (`docs/adr`, `docs/decisions`, what `.adr-dir` says), its numbering and its own shape: `new` writes the title the way the last record does and says which record to copy the sections from. When a decision changes, the new record names what is dropped and the old one stays, opened by a `Superseded by` line the script writes, so a citation by number still resolves; a decision that changes in part is rewritten whole. `check` fails a title whose number is not the file's, a repeated number, a record with nothing under its title, a dead link between records, an index that misses a record, and every `ADR-NNNN` cited anywhere in the repository that does not exist or was superseded, naming the one that holds. `--also <dir>` reads the citations of another repository, as a product kept apart from its documents needs. `plan` reads `list` before asking, so a milestone does not decide again what is on record.
+
 ## What's inside bstack-wow (v0.10.0)
 
 Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.toc` file.
@@ -156,7 +181,7 @@ Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copie
 
 An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
 
-## What's inside bstack-web (v0.12.2)
+## What's inside bstack-web (v0.12.3)
 
 Lives in `plugins/bstack-web/`. It only acts in a git repository whose root `package.json` declares a `check` or a `check:full` script.
 

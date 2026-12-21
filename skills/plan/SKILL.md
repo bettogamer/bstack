@@ -19,8 +19,8 @@ session, except a prototype (step 4).
 
 ## 1. Read before asking
 
-Read `AGENTS.md`, the code the idea touches, and what `phase.js status` says. Never ask the
-owner something the code, the docs or a search can answer.
+Read `AGENTS.md`, the code the idea touches, `phase.js status` and the decisions on record
+(`adr.js list`, same folder). Never ask the owner what these, the docs or a search can answer.
 
 ## 2. Attack the premise
 
@@ -78,8 +78,10 @@ holds. Leave its logs and test scripts behind.
 ## 7. Check, and ask for the signature
 
 `phase.js check`. Fix what it lists and run it again until it passes. A decision without an
-answer is the owner's: ask, and leave the row empty until they answer. Then commit the plan,
-show the owner the phases table and the out-of-scope list, ask them to sign, and end the turn.
+answer is the owner's: ask, and leave the row empty until they answer. A decision that will
+outlive this milestone gets its record, by the `adr` skill: most rows do not pass its bar. Then
+commit the plan, show the owner the phases table, the out-of-scope list and the records you
+wrote, ask them to sign, and end the turn.
 
 When the owner says they sign: `phase.js sign`, and commit. Do not open the first phase in
 this session.
