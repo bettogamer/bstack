@@ -30,7 +30,7 @@ there is none, write it first (last section).
 On a branch of its own, named as the recipe says:
 
 ```
-node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" start --spec <spec file> --repo <product repository>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" start --spec <spec file> --project <the repository the session is in> --repo <product repository>
 ```
 
 When it answers that another change is under way in this checkout, do not delete or edit its
@@ -55,8 +55,8 @@ repository, the path of the recipe, the path of the spec, the ID of its criterio
 path of `build.js` (`${CLAUDE_PLUGIN_ROOT}/scripts/build.js`, resolved), and the output of
 `git log --oneline <base>..HEAD`. Nothing else: no code pasted, no summary of the
 design. What the earlier slices decided is in their commits.
-When `.claude/bstack-web.json` of the project names a model for `builder` under `models`, pass that
-model in the launch; otherwise the agent runs on the one it names itself.
+When `start` printed a `Launch:` line, launch the builder on the model it names. When it printed
+a `Language:` line, give the builder that line too, as it is.
 
 When it comes back, read its report and `git show --stat HEAD`, and run `--status`:
 
