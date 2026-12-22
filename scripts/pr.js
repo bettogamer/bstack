@@ -18,6 +18,10 @@
 // A fix (scripts/build.js fix) is delivered the same way with less behind it: the quick check,
 // one reader, and a walk only when something of it is seen in the application. Its page opens
 // with what the owner asked and how it was understood, since nobody approved a spec.
+// A change the owner proved in the game (the `pg` driver of proof.js) was seen working before
+// its merge, on the code that landed: `landed` writes that proof as the verdict of the phase its
+// spec builds, and nobody asks the owner to look at it again. A change an agent walked still
+// waits for the owner's look after the merge.
 // Every command takes --repo <dir>. Exit code: 0 when the command did what it was asked.
 
 const fs = require('fs');
@@ -30,6 +34,8 @@ const builds = require('./build.js');
 const reviews = require('./review.js');
 const walks = require('./proof.js');
 const notes = require('./notes.js');
+const phases = require('./phase.js');
+const config = require('./lib/config.js');
 
 const NEVER = ['main', 'master', 'production', 'prod', 'release', 'HEAD'];
 const MAX_OWN = 25;
@@ -330,6 +336,31 @@ function merge(root, o, gh) {
   return { code: 0, lines: ['PR: MERGED - ' + d.url + ' into "' + d.base + '" of ' + d.repo + '. Run `landed`.'] };
 }
 
+// Writes the proof in the game of a change that landed as the verdict of its phase, and says so
+// in one line. null when it does not apply: the change was walked by an agent or waived, its spec
+// builds no phase, no plan holds that phase, or the phase already has its verdict.
+function phaseVerdict(root, d, now) {
+  const stamp = walks.readStamp(root);
+  if (!d.specFile || !stamp || stamp.driver !== 'pg' || stamp.verdict !== 'pass' || !checks.sameCode(root, stamp.tree, d.tree)) return null;
+  let id = null;
+  try { id = specs.phaseOf(fs.readFileSync(d.specFile, 'utf8')); } catch (_) { id = null; }
+  if (!id) return null;
+  for (const repo of [config.repoOf(path.dirname(d.specFile)), root].filter((r, i, all) => r && all.indexOf(r) === i)) {
+    let file;
+    try { file = phases.findPlan(repo); } catch (_) { continue; }
+    const plan = phases.parsePlan(fs.readFileSync(file, 'utf8'));
+    const phase = plan.phases.find((p) => p.id === id);
+    if (!phase || plan.errors.length) continue;
+    if (phase.state !== 'planned' && phase.state !== 'built') return null;
+    const on = (stamp.clients || []).join(', ') || '-';
+    const date = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    const row = { date, phase: id, client: on, verdict: 'pass - proven in the game before the merge (' + stamp.script.id + ')', commit: String(d.sha).slice(0, 7) };
+    fs.writeFileSync(file, phases.withVerdictRow(plan, phases.withState(plan, id, 'verified'), row).join(plan.eol));
+    return 'Plan: ' + id + ' is verified in ' + file + '. The owner proved it in the game on ' + on + ' before the merge, on the code that landed, and that proof is its verdict: commit the plan, and do not ask them to look at this phase again.';
+  }
+  return null;
+}
+
 function landed(root, o, gh) {
   const what = 'NOT LANDED';
   const got = current(root, what);
@@ -351,6 +382,8 @@ function landed(root, o, gh) {
   const lines = ['PR: LANDED - ' + d.url + ' is in "' + baseRef + '" as ' + commit.slice(0, 8) + '.'];
   if (marked) lines.push('Spec: ' + d.specFile + ' now carries a `Landed:` line. Commit it where the spec lives: that line is how every other copy of the project knows this change is in.');
   if (marked === null) lines.push('Spec: ' + d.specFile + ' could not be marked as landed (it cannot be read, or has no `Spec:` line). Until it carries a `Landed:` line, `next.js` offers it again.');
+  const verdict = phaseVerdict(root, d, now);
+  if (verdict) lines.push(verdict);
   if (o.mirror) {
     const ok = git(root, ['fetch', '--quiet', o.mirror, d.base]).status === 0;
     const n = ok ? Number(gitOut(root, ['rev-list', '--count', o.mirror + '/' + d.base + '..' + baseRef]) || 0) : null;

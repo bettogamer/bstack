@@ -18,6 +18,8 @@ const reviews = require('../scripts/review.js');
 const nexts = require('../scripts/next.js');
 const builds = require('../scripts/build.js');
 const specs = require('../scripts/spec.js');
+const delivers = require('../scripts/pr.js');
+const phases = require('../scripts/phase.js');
 const pg = require('../tech/wow/proof.js');
 const gate = require('./lib/gate.js');
 
@@ -481,4 +483,52 @@ test('after a FAIL in the game the change goes back to the build, and a new proo
   assert.ok(r.lines.some((l) => /^Next: build-from-spec - the proof of this code in the game ended in FAIL\. .* a new proof, with a new script\.$/.test(l)), r.lines.join('\n'));
   const again = go(root, { command: 'start', criteria: file, now: new Date('2026-12-22T16:00:00.000Z') });
   assert.ok(again.lines.some((l) => l.startsWith('Script id:              proof-20261222-160000 ')));
+});
+
+// ---- the proof in the game as the verdict of a phase -------------------------------------------
+
+const PLAN = ['# Milestone', '', 'Signed: 2026-12-20', '', '<!-- bstack:phases -->', '| ID | Phase | State | Shows |', '|----|-------|-------|-------|',
+  '| P1 | Add a quest from its menu | planned | Right click on a quest, "Add to Spotter" |', '| P2 | Remove it | planned | The same menu removes it |', ''].join('\n');
+
+// An addon whose change of P1 was proven in the game with `verdict`, delivered and merged.
+function merged(stampOf) {
+  const bare = tmp('bstack-ingame-remote-');
+  sh(bare, ['init', '-q', '--bare', '-b', 'main']);
+  const root = makeAddon();
+  sh(root, ['remote', 'add', 'origin', bare]);
+  const file = specIn(root, SPEC.replace('Spec: draft', 'Spec: draft\nPhase: P1'));
+  fs.writeFileSync(path.join(root, 'docs', 'plan.md'), PLAN);
+  assert.strictEqual(spec(file, 'approve').code, 0);
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-qm', 'feat: add a quest from its menu']);
+  const sha = sh(root, ['rev-parse', 'HEAD']);
+  const tree = checks.headTree(root);
+  fs.writeFileSync(walks.stampFile(root), JSON.stringify(stampOf(tree)));
+  sh(root, ['push', '-q', 'origin', 'HEAD:main']);
+  fs.writeFileSync(delivers.file(root), JSON.stringify({ state: 'merged', branch: 'p1-add-a-quest', kind: 'change', specFile: file, remote: 'origin', base: 'main', repo: 'acme/addon', number: 3, url: 'https://github.com/acme/addon/pull/3', sha, tree, at: '2026-12-22T22:00:00.000Z' }));
+  const gh = () => ({ status: 0, out: JSON.stringify({ number: 3, state: 'MERGED', url: 'https://github.com/acme/addon/pull/3', headRefOid: sha, mergedAt: 'now', mergeCommit: { oid: sha } }), err: '' });
+  const r = delivers.deliver(Object.assign(delivers.parseArgs(['--repo', root, 'landed']), { now: new Date(2026, 11, 22, 23, 0) }), gh);
+  return { root, sha, r, plan: () => phases.parsePlan(fs.readFileSync(path.join(root, 'docs', 'plan.md'), 'utf8')) };
+}
+
+test('a change the owner proved in the game lands with its phase verified: nobody asks them to look again', () => {
+  const t = merged((tree) => ({ verdict: 'pass', tree, at: '2026-12-22T21:05:00.000Z', driver: 'pg', clients: ['forever'], script: { id: ID, title: 'P1: add a quest' }, met: ['C1'], notMet: [], na: [] }));
+  assert.strictEqual(t.r.code, 0, t.r.lines.join('\n'));
+  assert.ok(t.r.lines.some((l) => /^Plan: P1 is verified in .*plan\.md\. The owner proved it in the game on forever before the merge, .* do not ask them to look at this phase again\.$/.test(l)), t.r.lines.join('\n'));
+  const plan = t.plan();
+  assert.deepStrictEqual(plan.phases.map((p) => p.state), ['verified', 'planned']);
+  assert.deepStrictEqual(plan.verdicts, [{ date: '2026-12-22', phase: 'P1', client: 'forever', verdict: 'pass - proven in the game before the merge (' + ID + ')', commit: t.sha.slice(0, 7) }]);
+});
+
+test('a change nobody proved in the game leaves its phase for the owner to judge', () => {
+  // The owner waived the proof: nothing was seen working.
+  let t = merged((tree) => ({ verdict: 'waived', tree, at: '2026-12-22T21:05:00.000Z', note: 'only a text' }));
+  assert.ok(!t.r.lines.some((l) => l.startsWith('Plan:')));
+  assert.deepStrictEqual(t.plan().phases.map((p) => p.state), ['planned', 'planned']);
+  // A walk by an agent is not the owner's look.
+  t = merged((tree) => ({ verdict: 'pass', tree, at: '2026-12-22T21:05:00.000Z', met: ['C1'], notMet: [], na: [] }));
+  assert.deepStrictEqual(t.plan().phases.map((p) => p.state), ['planned', 'planned']);
+  // A proof of other code than the code that landed.
+  t = merged(() => ({ verdict: 'pass', tree: '4b825dc642cb6eb9a060e54bf8d69288fbee4904', at: '2026-12-22T21:05:00.000Z', driver: 'pg', clients: ['forever'], script: { id: ID, title: 'x' } }));
+  assert.deepStrictEqual(t.plan().phases.map((p) => p.state), ['planned', 'planned']);
 });
