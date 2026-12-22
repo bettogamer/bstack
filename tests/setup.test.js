@@ -177,3 +177,48 @@ test('the script runs from the command line and exits with its code', () => {
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /^Setup: NOT WRITTEN - .* is not inside a git repository\./);
 });
+
+// Spotter, 2026-12-22: these four things are all its files say about how it is proven in the game.
+const ADDON = {
+  'Addon/Addon.toc': '## Interface: 1\n## Title: Addon\n', 'Addon/core/Config.lua': '', 'Addon/dev/PGPull.lua': 'local PULL = {}\n',
+  'scripts/deploy-local.ps1': 'param(\n    [ValidateSet("retail", "forever", "both")]\n    [string]$Flavor\n)\n',
+  'AGENTS.md': '5. The verdict is one line of the reader:\n   `powershell -NoProfile -ExecutionPolicy Bypass -File ../ProvingGrounds/scripts/read-pg.ps1 -Flavor forever -Brief -Addon Addon -Script <id>`\n',
+};
+const PROOF = {
+  driver: 'pg', script: 'Addon/dev/PGPull.lua', clients: ['forever', 'retail'],
+  deploy: 'powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-local.ps1 -Flavor {client}',
+  reader: 'powershell -NoProfile -ExecutionPolicy Bypass -File ../ProvingGrounds/scripts/read-pg.ps1 -Flavor {client} -Brief -Addon Addon -Script {script}',
+};
+
+test('an addon registered in ProvingGrounds says how it is proven from its own files', () => {
+  const addon = repo(ADDON);
+  const r = go(addon, '--code-language', 'en');
+  assert.deepStrictEqual(r.file.proof, PROOF);
+  assert.match(line(r, 'Proof:'), /^Proof: pg, the owner walks a script in the game/);
+  assert.match(line(r, '  clients'), /forever, retail \(seen: .*\)\. A proof runs on forever unless it is told another\.$/);
+  assert.ok(!line(r, 'Not seen'), 'nothing is left to ask about the proof');
+  assert.ok(!/proof-<app>/.test(line(r, 'Recipes:')), 'its proof needs no recipe');
+  go(addon, '--code-language', 'en', '--write');
+  assert.deepStrictEqual(config.proof(addon), PROOF);
+  // What the file says wins over what is seen, and a flag wins over both.
+  fs.writeFileSync(path.join(addon, '.claude', 'bstack.json'), JSON.stringify({ proof: Object.assign({}, PROOF, { clients: ['retail'] }), check: { command: 'make check' } }));
+  let again = go(addon);
+  assert.deepStrictEqual(again.file.proof.clients, ['retail']);
+  assert.deepStrictEqual(again.file.check, { command: 'make check' });
+  again = go(addon, '--proof-clients', 'forever,retail', '--proof-deploy', 'copy {client}');
+  assert.deepStrictEqual(again.file.proof.clients, ['forever', 'retail']);
+  assert.strictEqual(again.file.proof.deploy, 'copy {client}');
+});
+
+test('an addon that ProvingGrounds does not know is told what a proof in the game needs', () => {
+  const addon = repo({ 'Addon/Addon.toc': '## Interface: 1\n## Title: Addon\n', 'Addon/core/Config.lua': '' });
+  const r = go(addon, '--code-language', 'en');
+  assert.deepStrictEqual(r.file.proof, { driver: 'pg' });
+  assert.match(line(r, '  script'), /NOT SEEN - no script file of ProvingGrounds .*--proof-script <file>\.$/);
+  assert.match(line(r, '  reader'), /NOT SEEN - .*--proof-reader "<command>"/);
+  assert.match(line(r, 'Not seen'), /^Not seen \(4\): the script file ProvingGrounds loads: --proof-script <file>; the clients of the game/);
+  // A web project is asked nothing about a proof: its technology says it.
+  const web = go(repo(Object.assign({ 'package.json': WEB }, ENGLISH)));
+  assert.strictEqual(web.file.proof, undefined);
+  assert.ok(!web.lines.some((l) => l.startsWith('Proof:')));
+});

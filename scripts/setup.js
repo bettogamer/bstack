@@ -7,6 +7,8 @@
 //   node setup.js [--repo <dir>]                       says what it sees and what it would write
 //   node setup.js --write [--repo <dir>]               writes the file and removes the two of before
 //       [--product <dir>] [--specs <dir>] [--code-language en] [--screen-languages es,en]
+//       an addon, proven in the game:  [--proof-script <file>] [--proof-clients forever,retail]
+//                                      [--proof-deploy "<command with {client}>"] [--proof-reader "<command with {client} and {script}>"]
 //   node setup.js models [--repo <dir>]                the model of every session and agent, and who names it
 //   node setup.js models --user spec=opus builder=     writes in the file of the person (an empty value removes)
 //   node setup.js models --project builder=sonnet      writes in the file of the project
@@ -24,14 +26,19 @@ const checks = require('./check.js');
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 
-const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
-const ORDER = ['product', 'specs', 'language', 'client', 'fix', 'design', 'models'];
+const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
+const ORDER = ['product', 'specs', 'language', 'client', 'check', 'proof', 'fix', 'design', 'models'];
 const STEPS = [['spec', 'define'], ['build'], ['review'], ['proof', 'walk'], ['pr', 'deliver'], ['screen-review']];
 const CODE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|go|rs|java|kt|swift|lua|php|cs|sql)$/;
 const NOT_OURS = /(^|\/)(node_modules|vendor|libs|dist|build|\.claude|test-results)\//;
 const SHELLS = /(^|\/)(index\.html|app\.html|layout\.[jt]sx?|_document\.[jt]sx?|__root\.[jt]sx?|root\.[jt]sx?|app\.vue|\+layout\.svelte)$/i;
 const LOCALE_FILE = /(^|\/)([a-z]{2})(?:[-_][A-Za-z]{2})?\.(json|ya?ml|po|arb)$/;
 const LOCALE_DIR = /(^|\/)(?:locales?|i18n|messages|lang|translations)\/([a-z]{2})(?:[-_][A-Za-z]{2})?\//;
+// The script file ProvingGrounds loads, by the name of its template, and the script that copies
+// an addon into the game.
+const PG_SCRIPT = /(^|\/)PGPull\.lua$/;
+const DEPLOY_SCRIPT = /(^|\/)scripts\/deploy(?:[-_]local)?\.ps1$/i;
+const POWERSHELL = 'powershell -NoProfile -ExecutionPolicy Bypass -File ';
 const SAMPLE = 40;
 const ENOUGH = 5;
 // Words that show the language of the names of a project. The Spanish ones were chosen after
@@ -49,7 +56,7 @@ const unix = (p) => p.split(path.sep).join('/');
 const refused = (why) => ({ code: 1, lines: ['Setup: NOT WRITTEN - ' + why] });
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, user: false, project: false, sets: [], unknown: [] };
+  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
@@ -58,6 +65,10 @@ function parseArgs(argv) {
     else if (a === '--specs') o.specs = argv[++i];
     else if (a === '--code-language') o.code = argv[++i];
     else if (a === '--screen-languages') o.screens = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
+    else if (a === '--proof-script') o.proofScript = argv[++i];
+    else if (a === '--proof-clients') o.proofClients = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
+    else if (a === '--proof-deploy') o.proofDeploy = argv[++i];
+    else if (a === '--proof-reader') o.proofReader = argv[++i];
     else if (a === '--user') o.user = true;
     else if (a === '--project') o.project = true;
     else if (a.startsWith('--')) o.unknown.push(a);
@@ -138,12 +149,47 @@ function kind(root) {
   return null;
 }
 
-function recipes(here) {
+// What the files of an addon say about how it is proven in the game: the script file
+// ProvingGrounds loads, the script that deploys, and the line of AGENTS.md that names the reader
+// of the bench. { script, clients, deploy, reader, from: { clients, deploy, reader } }; a thing
+// it did not see is null, and `clients` an empty list.
+function addonProof(root, files) {
+  const read = (f) => { try { return fs.readFileSync(path.join(root, f), 'utf8'); } catch (_) { return ''; } };
+  const out = { script: files.find((f) => PG_SCRIPT.test(f) && !NOT_OURS.test('/' + f)) || null, clients: [], deploy: null, reader: null, from: {} };
+  let first = null;
+  for (const doc of ['AGENTS.md', 'CLAUDE.md']) {
+    for (const line of read(doc).split(/\r?\n/)) {
+      const file = line.match(/-File\s+([^\s`]*read-pg\.ps1)/);
+      const addon = line.match(/-Addon\s+([A-Za-z0-9_]+)/);
+      if (!file || !addon) continue;
+      out.reader = POWERSHELL + file[1] + ' -Flavor {client} -Brief -Addon ' + addon[1] + ' -Script {script}';
+      out.from.reader = 'the line of ' + doc + ' that names read-pg.ps1';
+      first = ((line.match(/-Flavor\s+([A-Za-z]+)/) || [])[1] || '').toLowerCase() || null;
+      break;
+    }
+    if (out.reader) break;
+  }
+  const deploy = files.find((f) => DEPLOY_SCRIPT.test(f));
+  if (deploy) {
+    const text = read(deploy);
+    out.deploy = POWERSHELL + deploy + (/\$Flavor\b/.test(text) ? ' -Flavor {client}' : '');
+    out.from.deploy = deploy;
+    // The clients it can copy to: the values its `-Flavor` takes. `both` is two of them, not a third.
+    out.clients = ((text.match(/ValidateSet\(([^)]*)\)/) || [])[1] || '').split(',').map((s) => s.replace(/["'\s]/g, '').toLowerCase()).filter((s) => s && s !== 'both');
+    if (out.clients.length) out.from.clients = 'the values `-Flavor` takes in ' + deploy;
+  }
+  // The client the reader is asked about comes first: it is the one the project proves on.
+  if (first) { out.clients = [first].concat(out.clients.filter((c) => c !== first)); out.from.clients = (out.from.clients ? out.from.clients + ', and ' : '') + 'the client ' + out.from.reader + ' asks about, first'; }
+  return out;
+}
+
+// `skip` names the steps this project needs no recipe for.
+function recipes(here, skip = []) {
   let names = [];
   try { names = fs.readdirSync(path.join(here, '.claude', 'skills')); } catch (_) { names = []; }
   const found = [];
   const missing = [];
-  for (const [now, old] of STEPS) {
+  for (const [now, old] of STEPS.filter(([s]) => !skip.includes(s))) {
     const hit = names.find((n) => n.startsWith(now + '-')) || (old && names.find((n) => n.startsWith(old + '-')));
     if (hit) found.push(hit + (hit.startsWith(now + '-') ? '' : ' (a name of before; it still works)'));
     else missing.push(now + '-<app>');
@@ -173,7 +219,7 @@ function look(o) {
   if (productNamed && path.resolve(product) !== here) file.product = productNamed;
   const files = tracked(product);
   const what = kind(product);
-  lines.push('Product: ' + product + (what ? ' - ' + what : ' - ' + tech.NEITHER + ': no step of bstack can run its checks'));
+  lines.push('Product: ' + product + (what ? ' - ' + what : ' - ' + tech.NEITHER + ': ' + tech.NO_ROUTE));
   if (!what && !productNamed) unseen.push('where the code is, if it is another repository: --product <dir>');
 
   // The specs.
@@ -217,8 +263,39 @@ function look(o) {
     lines.push('Client: none (no record in ' + paths.evidence + ').');
   }
 
+  // How a change is proven, where the technology cannot say all of it: an addon is proven by the
+  // owner in the game, and the script only knows which file, which clients and which commands.
+  const hadProof = isObject(had.proof) ? had.proof : {};
+  const told = filled(o.proofScript) || (o.proofClients && o.proofClients.length) || filled(o.proofDeploy) || filled(o.proofReader);
+  if (tech.of(product) === tech.WOW || told) {
+    const seen = tech.of(product) === tech.WOW ? addonProof(product, files) : { script: null, clients: [], deploy: null, reader: null, from: {} };
+    const proof = { driver: filled(hadProof.driver) ? hadProof.driver.trim() : tech.DRIVERS[tech.WOW] };
+    const how = {};
+    const pick = (key, flag, was, saw, from) => {
+      if (flag) { proof[key] = flag; how[key] = 'told'; } else if (was) { proof[key] = was; how[key] = 'the file says so'; } else if (saw) { proof[key] = saw; how[key] = 'seen: ' + from; }
+    };
+    pick('script', filled(o.proofScript) ? o.proofScript.trim() : null, filled(hadProof.script) ? hadProof.script.trim() : null, seen.script, 'the script file of ProvingGrounds');
+    pick('clients', o.proofClients && o.proofClients.length ? o.proofClients : null, Array.isArray(hadProof.clients) && hadProof.clients.some(filled) ? hadProof.clients.filter(filled).map((c) => c.trim()) : null, seen.clients.length ? seen.clients : null, seen.from.clients);
+    pick('deploy', filled(o.proofDeploy) ? o.proofDeploy.trim() : null, filled(hadProof.deploy) ? hadProof.deploy.trim() : null, seen.deploy, seen.from.deploy);
+    pick('reader', filled(o.proofReader) ? o.proofReader.trim() : null, filled(hadProof.reader) ? hadProof.reader.trim() : null, seen.reader, seen.from.reader);
+    for (const k of Object.keys(hadProof)) if (!(k in proof)) proof[k] = hadProof[k];
+    file.proof = proof;
+    lines.push('Proof: ' + proof.driver + (proof.driver === tech.DRIVERS[tech.WOW] ? ', the owner walks a script in the game and the reader of ProvingGrounds gives the verdict' : '') + '. Paths and commands are from the root of the product.');
+    if (proof.script) lines.push('  script   ' + proof.script + ' (' + how.script + ')');
+    else { lines.push('  script   NOT SEEN - no script file of ProvingGrounds (a `PGPull.lua`, copied from its template and named in the .toc). A proof in the game needs one: --proof-script <file>.'); unseen.push('the script file ProvingGrounds loads: --proof-script <file>'); }
+    if (proof.clients) lines.push('  clients  ' + proof.clients.join(', ') + ' (' + how.clients + '). A proof runs on ' + proof.clients[0] + ' unless it is told another.');
+    else { lines.push('  clients  NOT SEEN - which clients of the game the addon is proven on, the usual one first: --proof-clients <name,name>.'); unseen.push('the clients of the game, the usual one first: --proof-clients <name,name>'); }
+    if (proof.deploy) lines.push('  deploy   ' + proof.deploy + ' (' + how.deploy + ')');
+    else { lines.push('  deploy   NOT SEEN - the command that copies the addon into one client, with {client} where its name goes: --proof-deploy "<command>".'); unseen.push('the command that deploys to a client: --proof-deploy "<command with {client}>"'); }
+    if (proof.reader) lines.push('  reader   ' + proof.reader + ' (' + how.reader + ')');
+    else { lines.push('  reader   NOT SEEN - the command that reads the verdict of one script from one client, with {client} and {script}: --proof-reader "<command>". The AGENTS.md of an addon registered in ProvingGrounds names it.'); unseen.push('the command that reads the verdict of a script: --proof-reader "<command with {client} and {script}>"'); }
+  } else if (had.proof !== undefined) {
+    file.proof = had.proof;
+    lines.push('Proof: ' + JSON.stringify(had.proof) + ' (kept)');
+  }
+
   // What only the owner writes: kept as it is.
-  for (const k of ['fix', 'design']) if (had[k] !== undefined) { file[k] = had[k]; lines.push(k[0].toUpperCase() + k.slice(1) + ': ' + JSON.stringify(had[k]) + ' (kept)'); }
+  for (const k of ['check', 'fix', 'design']) if (had[k] !== undefined) { file[k] = had[k]; lines.push(k[0].toUpperCase() + k.slice(1) + ': ' + JSON.stringify(had[k]) + ' (kept)'); }
 
   // The models: one equal to the default is left out, so that the file of the person and a
   // later default still reach this project.
@@ -246,7 +323,8 @@ function look(o) {
   for (const k of other) file[k] = had[k];
   if (other.length) lines.push('Kept as written, though no script reads it: ' + other.join(', ') + '.');
 
-  const r = recipes(here);
+  // An addon proven with ProvingGrounds says how in the file itself: its proof needs no recipe.
+  const r = recipes(here, file.proof && file.proof.driver === tech.DRIVERS[tech.WOW] ? ['proof'] : []);
   lines.push('Recipes: ' + (r.found.length ? r.found.join(', ') : 'none') + (r.missing.length ? '. Not written yet: ' + r.missing.join(', ') + '; each step writes its own the first time it runs' : '') + '.');
 
   const ordered = {};
@@ -349,4 +427,4 @@ if (require.main === module) {
   process.exit(r.code);
 }
 
-module.exports = { run, setup, look, models, parseArgs, codeLanguage, screenLanguages, ownNames, recipes, kind };
+module.exports = { run, setup, look, models, parseArgs, codeLanguage, screenLanguages, ownNames, recipes, kind, addonProof };

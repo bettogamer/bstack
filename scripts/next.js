@@ -395,7 +395,7 @@ function route(o) {
   if (!place) return { code: 1, flight: false, lines: ['Next: UNKNOWN - ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
   if (!place.product) return { code: 1, flight: false, lines: ['Next: UNKNOWN - the product named in ' + path.join(place.here, place.config) + ' (' + place.productNamed + ') is not a git repository.'] };
   const product = place.product;
-  if (!tech.of(product)) return { code: 0, flight: false, lines: ['Next: NONE - ' + product + ' is ' + tech.NEITHER + ': no step of bstack can run its checks.' + (place.productNamed ? '' : ' If the product is another repository, `setup.js --product <dir> --write` names it in ' + place.config + '.')] };
+  if (!tech.of(product)) return { code: 0, flight: false, lines: ['Next: NONE - ' + product + ' is ' + tech.NEITHER + ': ' + tech.NO_ROUTE + '.' + (place.productNamed ? '' : ' If the product is another repository, `setup.js --product <dir> --write` names it in ' + place.config + '.')] };
 
   const branch = branchOf(product);
   const sha = git(product, ['rev-parse', 'HEAD']);

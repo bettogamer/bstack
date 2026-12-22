@@ -12,6 +12,9 @@
 //   web:    [--script <name>]
 //   addon:  [--only luac,luacheck,taintlint,tests] [file.lua ...]
 //
+// A project that names another command (`check.command` in its .claude/bstack.json) has that one
+// check, whatever its technology: it is run through the shell at the root of the repository, and
+// --quick runs the same.
 // Web: without --script it runs `check:full`. A project that only has `check` gets that one run
 // and a PARTIAL verdict: green, but not a stamp the gate accepts. --quick runs `check` on purpose:
 // its stamp is enough to close a fix (scripts/build.js), whose pull request runs the full check
@@ -29,6 +32,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 const tech = require('./lib/tech.js');
+const config = require('./lib/config.js');
 
 const { FULL, QUICK, scripts } = tech;
 // What the stamp of an addon names: the chain of tech/wow/check.js, which is its full check.
@@ -144,15 +148,39 @@ function parseArgs(argv) {
 function check(opts, run) {
   const root = repoRoot(path.resolve(opts.repo));
   if (!root) return { code: 1, lines: ['Verdict: BLOCKED - ' + path.resolve(opts.repo) + ' is not inside a git repository.'] };
+  const home = config.home(root);
+  const command = config.checkCommand(home);
   // A package.json that declares no check is still asked first: what it lacks is said by name.
   const kind = scripts(root) !== null ? tech.WEB : tech.of(root);
-  if (kind === null) return { code: 1, lines: ['Verdict: BLOCKED - ' + root + ' has no package.json and no .toc of its own: nothing here says what a check is.'] };
+  if (!command && kind === null) return { code: 1, lines: ['Verdict: BLOCKED - ' + root + ' has no package.json and no .toc of its own, and ' + config.project(home).named + ' names no `check.command`: nothing here says what a check is.'] };
 
   if (opts.status) {
     const cover = stampCovers(root, workingTree(root));
     return { code: cover.ok ? 0 : 1, lines: ['Verdict: ' + (cover.ok ? 'PASS - ' : 'NOT CHECKED - ') + cover.why + '.'] };
   }
+  if (command) return commandCheck(root, opts, command, config.project(home).named, run || shellRun);
   return kind === tech.WOW ? addonCheck(root, opts, run) : webCheck(root, opts, run || spawnRun);
+}
+
+// The command the project names. It is the one check of the project: full, and quick too.
+function commandCheck(root, opts, command, named, run) {
+  const out = [];
+  const tree = workingTree(root);
+  const started = Date.now();
+  const r = run(command, [], root);
+  const seconds = Math.round((Date.now() - started) / 1000);
+  if (r.status !== 0) {
+    out.push(tail(String(r.output || ''), opts.maxLines || MAX_LINES));
+    out.push('Verdict: FAIL - `' + command + '` (the check ' + named + ' names) exited with ' + r.status + ' after ' + seconds + ' s. Nothing was recorded. Fix it and run the check again; do not open a pull request.');
+    return { code: 1, lines: out };
+  }
+  if (tree === null) {
+    out.push('Verdict: PASS, NOT RECORDED - `' + command + '` is green (' + seconds + ' s) but git could not describe the code, so no stamp was written. Commit the code and run the check again: the stamp names the commit it was green on.');
+    return { code: 1, lines: out };
+  }
+  writeStamp(root, { script: command, full: true, tree, at: new Date().toISOString(), seconds });
+  out.push('Verdict: PASS - `' + command + '` (the check ' + named + ' names) is green (' + seconds + ' s) for the code as it is now. Any edit after this needs a new run.');
+  return { code: 0, lines: out };
 }
 
 // The chain of an addon. One check: whole it stamps, a part of it does not.
@@ -229,6 +257,12 @@ function webCheck(root, opts, run) {
 
 function spawnRun(command, args, root) {
   const r = spawnSync(bin(command), args, { cwd: root, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 256 * 1024 * 1024 });
+  if (r.error) return { status: 127, output: String(r.error.message) };
+  return { status: r.status === null ? 1 : r.status, output: (r.stdout || '') + (r.stderr || '') };
+}
+
+function shellRun(command, _args, root) {
+  const r = spawnSync(command, { cwd: root, encoding: 'utf8', shell: true, maxBuffer: 256 * 1024 * 1024 });
   if (r.error) return { status: 127, output: String(r.error.message) };
   return { status: r.status === null ? 1 : r.status, output: (r.stdout || '') + (r.stderr || '') };
 }

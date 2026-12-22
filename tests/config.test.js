@@ -145,3 +145,16 @@ test('the file of the person is the one of the environment, then the folder of C
   assert.strictEqual(config.userFile({}), path.join(os.homedir(), '.claude', 'bstack.json'));
   assert.strictEqual(config.userFileNamed({}), '~/.claude/bstack.json');
 });
+
+test('a project names another command for its check, and how its changes are proven', () => {
+  const none = project({ '.claude/bstack.json': {} });
+  assert.strictEqual(config.checkCommand(none), null);
+  assert.deepStrictEqual(config.proof(none), { driver: null, script: null, clients: [], deploy: null, reader: null });
+  const addon = project({ '.claude/bstack.json': { check: { command: ' make check ' }, proof: { driver: 'pg', script: 'Addon/dev/PGPull.lua', clients: ['forever', '', 'retail'], deploy: 'deploy {client}', reader: 'read {client} {script}' } } });
+  assert.strictEqual(config.checkCommand(addon), 'make check');
+  assert.deepStrictEqual(config.proof(addon), { driver: 'pg', script: 'Addon/dev/PGPull.lua', clients: ['forever', 'retail'], deploy: 'deploy {client}', reader: 'read {client} {script}' });
+  // What is not the shape it should be is as if nobody had written it.
+  const odd = project({ '.claude/bstack.json': { check: 'make', proof: ['pg'] } });
+  assert.strictEqual(config.checkCommand(odd), null);
+  assert.strictEqual(config.proof(odd).driver, null);
+});

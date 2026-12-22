@@ -7,11 +7,13 @@
 //   web   the package.json at its root declares a check    its `check:full` script                  `browser`: an agent walks the application
 //   wow   it has a .toc of its own (an addon)              luac, luacheck, taintlint and the tests  `pg`: the owner walks a script in the game
 //
-// A repository that is neither has no step that can run its checks: `next.js` says so, and the
-// rules of a pull request say nothing there.
+// The project can say either one itself in `.claude/bstack.json` (lib/config.js): `check.command`
+// and `proof.driver`. A repository that is neither web nor an addon has no route: `next.js` says
+// so, and the rules of a pull request say nothing there.
 
 const fs = require('fs');
 const path = require('path');
+const config = require('./config.js');
 
 const WEB = 'web';
 const WOW = 'wow';
@@ -20,6 +22,7 @@ const QUICK = 'check';
 const DRIVERS = { [WEB]: 'browser', [WOW]: 'pg' };
 const WORDS = { [WEB]: 'a web project', [WOW]: 'a World of Warcraft addon' };
 const NEITHER = 'neither a web project (its package.json declares no check) nor an addon (it has no .toc of its own)';
+const NO_ROUTE = 'bstack knows how to check and prove a change only in those two';
 // Folders whose .toc is not of this repository, or is not an addon that ships.
 const NOT_OURS = new Set(['libs', 'lib', 'vendor', 'related-addons', 'related-addon', 'dist', 'build', 'node_modules', 'tests', 'test', 'spec', 'scripts', 'tools', 'docs']);
 const DEPTH = 2;
@@ -67,4 +70,10 @@ function of(root) {
   return tocs(root).length ? WOW : null;
 }
 
-module.exports = { WEB, WOW, FULL, QUICK, DRIVERS, WORDS, NEITHER, scripts, isWeb, tocs, of };
+// How a change of the product in `root` is proven: what the project wrote in `home` (the
+// repository that holds its file), or what its technology says. null when neither says it.
+function driver(root, home) {
+  return config.proof(home || root).driver || DRIVERS[of(root)] || null;
+}
+
+module.exports = { WEB, WOW, FULL, QUICK, DRIVERS, WORDS, NEITHER, NO_ROUTE, scripts, isWeb, tocs, of, driver };

@@ -73,7 +73,7 @@ test('next.js answers in an addon as it does in a web project, and says which tw
   assert.strictEqual(r.code, 0);
   assert.match(r.lines[0], /^Next: NONE - no change is under way in /);
   const docs = nexts.next({ repo: repo({}) });
-  assert.match(docs.lines[0], /^Next: NONE - .* is neither a web project \(its package\.json declares no check\) nor an addon \(it has no \.toc of its own\): no step of bstack can run its checks\./);
+  assert.match(docs.lines[0], /^Next: NONE - .* is neither a web project \(its package\.json declares no check\) nor an addon \(it has no \.toc of its own\): bstack knows how to check and prove a change only in those two\./);
 });
 
 test('the rules of a pull request run in an addon that is set up, and say nothing in one that is not', () => {
@@ -83,4 +83,15 @@ test('the rules of a pull request run in an addon that is set up, and say nothin
   assert.strictEqual(hit.rule, 'check-before-pr');
   assert.strictEqual(gate.evaluate('gh pr create --title x --body y', repo({ 'Addon/Addon.toc': TOC })), null);
   assert.strictEqual(gate.evaluate('gh pr create --title x --body y', repo({ '.claude/bstack.json': '{}\n' })), null);
+});
+
+test('the driver of a proof is the one the project names, or the one of its technology', () => {
+  const addon = repo({ 'Addon/Addon.toc': TOC });
+  assert.strictEqual(tech.driver(addon), 'pg');
+  const web = repo({ 'package.json': pkg({ check: 'x' }) });
+  assert.strictEqual(tech.driver(web), 'browser');
+  assert.strictEqual(tech.driver(repo({})), null);
+  // The file may be in another repository than the product: the one sessions open in.
+  const home = repo({ '.claude/bstack.json': JSON.stringify({ proof: { driver: 'pg' } }) });
+  assert.strictEqual(tech.driver(web, home), 'pg');
 });

@@ -97,7 +97,7 @@ test('asking for the quick check in a project that has the full one is partial t
 });
 
 test('no package.json, no script and no repository are blocked, never a pass', () => {
-  assert.match(verdict(run(makeRepo(null))), /^Verdict: BLOCKED - .* has no package\.json and no \.toc of its own: nothing here says what a check is\.$/);
+  assert.match(verdict(run(makeRepo(null))), /^Verdict: BLOCKED - .* has no package\.json and no \.toc of its own, and \.claude\/bstack\.json names no `check\.command`: nothing here says what a check is\.$/);
   assert.match(verdict(run(makeRepo({ build: 'x' }))), /^Verdict: BLOCKED - package\.json declares no "check"/);
   const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-bare-')));
   assert.match(verdict(run(bare)), /^Verdict: BLOCKED - .*not inside a git repository/);
@@ -245,4 +245,22 @@ test('a commit that touches only recipes or the Markdown of docs leaves the chec
   write('README.md', '# App\n');
   assert.strictEqual(checks.stampCovers(root, checks.workingTree(root)).ok, false);
   assert.strictEqual(checks.sameCode(root, checked, null), false);
+});
+
+test('a project that names its own check command has that one check, full and quick', () => {
+  const root = makeRepo({ check: 'x', 'check:full': 'y' });
+  fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), JSON.stringify({ check: { command: 'make check' } }));
+  const calls = [];
+  let r = run(root, {}, (cmd, args) => { calls.push([cmd, args.join(' ')]); return green(); });
+  assert.strictEqual(r.code, 0);
+  assert.match(verdict(r), /^Verdict: PASS - `make check` \(the check \.claude\/bstack\.json names\) is green/);
+  assert.deepStrictEqual(calls, [['make check', '']]);
+  assert.strictEqual(checks.readStamp(root).script, 'make check');
+  assert.strictEqual(checks.stampCovers(root, checks.workingTree(root)).ok, true);
+  r = run(root, { quick: true }, red);
+  assert.match(verdict(r), /^Verdict: FAIL - `make check` \(the check \.claude\/bstack\.json names\) exited with 1/);
+  // In a repository of no technology the command is all that says what a check is.
+  const bare = makeRepo(null);
+  fs.writeFileSync(path.join(bare, '.claude', 'bstack.json'), JSON.stringify({ check: { command: 'make check' } }));
+  assert.match(verdict(run(bare)), /^Verdict: PASS - `make check`/);
 });

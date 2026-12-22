@@ -10,9 +10,18 @@
 //   { "product": "../shop", "specs": "docs/specs",
 //     "language": { "code": "en", "screens": ["es"] },
 //     "client": { "evidence": "docs/client", "said": "docs/client/said.md", "questions": "docs/client/questions.md" },
+//     "check": { "command": "make check" },
+//     "proof": { "driver": "pg", "script": "Addon/dev/PGPull.lua", "clients": ["forever", "retail"],
+//                "deploy": "<command with {client}>", "reader": "<command with {client} and {script}>" },
 //     "fix": { "maxLines": 60, "never": ["**/migrations/**"] },
 //     "design": { "screens": ["apps/web/src/**"] },
 //     "models": { "spec": "opus", "builder": "sonnet" } }
+//
+// `check` and `proof` are the two things a technology gives a step (lib/tech.js), said by the
+// project: another command for its full check, and how its changes are proven. A web project
+// needs neither. An addon names under `proof` the script file ProvingGrounds loads, the clients
+// of the game it is proven on (the first is the one a proof runs on unless told otherwise), the
+// command that deploys to one and the command that reads the verdict of a script from one.
 //
 // Models come in three layers and the last one that names a model wins: the default (of a
 // session, here; of an agent, the `model:` of its own file), the file of the person
@@ -96,6 +105,21 @@ function languageLine(dir) {
   if (l.code) parts.push('the code is written in ' + l.code + ' (files, folders, functions, types, commands, routes, tables and columns)');
   if (l.screens.length) parts.push('what a person reads on a screen is in ' + l.screens.join(', '));
   return 'Language: ' + parts.join('; ') + '. The project says so in ' + project(dir).named + '.';
+}
+
+// The command the project names as its full check, or null: its technology says it then.
+function checkCommand(dir) {
+  const c = project(dir).values.check;
+  return isObject(c) && filled(c.command) ? c.command.trim() : null;
+}
+
+// How the project says its changes are proven: { driver, script, clients, deploy, reader }.
+// A key the project does not name is null, and `clients` is an empty list.
+function proof(dir) {
+  const p = project(dir).values.proof;
+  const own = isObject(p) ? p : {};
+  const word = (k) => (filled(own[k]) ? own[k].trim() : null);
+  return { driver: word('driver'), script: word('script'), clients: Array.isArray(own.clients) ? own.clients.filter(filled).map((c) => c.trim()) : [], deploy: word('deploy'), reader: word('reader') };
 }
 
 function userFile(env = process.env) {
@@ -223,4 +247,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, BEFORE, CLIENT, LADDER, INHERIT, SESSIONS, readJson, before, project, setUp, client, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home };
+module.exports = { FILE, BEFORE, CLIENT, LADDER, INHERIT, SESSIONS, readJson, before, project, setUp, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home };
