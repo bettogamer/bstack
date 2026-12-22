@@ -97,7 +97,7 @@ test('asking for the quick check in a project that has the full one is partial t
 });
 
 test('no package.json, no script and no repository are blocked, never a pass', () => {
-  assert.match(verdict(run(makeRepo(null))), /^Verdict: BLOCKED - no package\.json/);
+  assert.match(verdict(run(makeRepo(null))), /^Verdict: BLOCKED - .* has no package\.json and no \.toc of its own: nothing here says what a check is\.$/);
   assert.match(verdict(run(makeRepo({ build: 'x' }))), /^Verdict: BLOCKED - package\.json declares no "check"/);
   const bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-bare-')));
   assert.match(verdict(run(bare)), /^Verdict: BLOCKED - .*not inside a git repository/);

@@ -1,18 +1,27 @@
 #!/usr/bin/env node
 'use strict';
-// bstack · runs the project's own check command and stamps the result.
-// The project decides what a full check is: the `check:full` script of its package.json (lint,
-// types, unit, build, integration, end-to-end: whatever it has). This script adds nothing to
-// that chain. It runs it, shows only the tail of a failure, and when the run is green it records
-// WHICH CODE was checked, so that the pull request gate can tell a checked tree from an unchecked one.
+// bstack · runs the check of the project and stamps the result.
+// The technology of the project says what a full check is (lib/tech.js). In a web project it is
+// the `check:full` script of its package.json (lint, types, unit, build, integration, end-to-end:
+// whatever it has). In an addon it is the chain of tech/wow/check.js: `luac -p`, luacheck,
+// taintlint and the tests. This script adds nothing to either. It runs it, shows only what
+// failed, and when the run is green it records WHICH CODE was checked, so that the pull request
+// gate can tell a checked tree from an unchecked one.
 //
-//   node check.js [--repo <dir>] [--script <name>] [--quick] [--max-lines 40] [--status]
+//   node check.js [--repo <dir>] [--quick] [--max-lines <n>] [--status]
+//   web:    [--script <name>]
+//   addon:  [--only luac,luacheck,taintlint,tests] [file.lua ...]
 //
-// Without --script it runs `check:full`. A project that only has `check` gets that one run and
-// a PARTIAL verdict: green, but not a stamp the gate accepts. --quick runs `check` on purpose:
+// Web: without --script it runs `check:full`. A project that only has `check` gets that one run
+// and a PARTIAL verdict: green, but not a stamp the gate accepts. --quick runs `check` on purpose:
 // its stamp is enough to close a fix (scripts/build.js), whose pull request runs the full check
-// before anything is merged, and for nothing else. --status runs nothing and says whether the
-// code as it is now carries a stamp. Exit code: 0 for PASS, 1 for anything else.
+// before anything is merged, and for nothing else.
+// Addon: there is one check, and it takes seconds, so --quick runs the same chain and its stamp
+// is a full one. With files, luac and luacheck look at those files alone; with --only, only those
+// stages run. Either is a part of the check: it says so, and it leaves no stamp.
+// --status runs nothing and says whether the code as it is now carries a stamp.
+// Exit code: 0 for PASS (and for a part of the chain that was asked for and is green), 1 for
+// anything else.
 
 const fs = require('fs');
 const os = require('os');
@@ -22,6 +31,9 @@ const { bin } = require('./lib/bin.js');
 const tech = require('./lib/tech.js');
 
 const { FULL, QUICK, scripts } = tech;
+// What the stamp of an addon names: the chain of tech/wow/check.js, which is its full check.
+const CHAIN = 'chain';
+const MAX_LINES = 40;
 
 function git(root, args, env) {
   const r = spawnSync(bin('git'), args, { cwd: root, encoding: 'utf8', env: env || process.env });
@@ -103,38 +115,82 @@ function writeStamp(root, stamp) {
 function stampCovers(root, tree, quick) {
   const stamp = readStamp(root);
   if (!stamp) return { ok: false, why: 'no check has been recorded for this repository' };
-  if (stamp.script !== FULL && !(quick && stamp.script === QUICK)) return { ok: false, why: 'the last recorded check ran "' + stamp.script + '", not "' + FULL + '"' };
+  if (!(stamp.full === true || stamp.script === FULL) && !(quick && stamp.script === QUICK)) return { ok: false, why: 'the last recorded check ran "' + stamp.script + '", not "' + FULL + '"' };
   if (!sameCode(root, stamp.tree, tree)) return { ok: false, why: 'the code changed after the last green check (' + String(stamp.at).slice(0, 16) + ')' };
   return { ok: true, why: 'green ' + stamp.script + ' recorded ' + String(stamp.at).slice(0, 16) };
 }
 
 const tail = (text, n) => { const lines = text.replace(/\s+$/, '').split('\n'); return lines.slice(-n).join('\n'); };
 
+// `maxLines` is null when nobody gave it: each technology has its own number. A word that is not
+// an option is a file, for the technologies that check one file (an addon).
 function parseArgs(argv) {
-  const o = { repo: process.cwd(), script: null, quick: false, maxLines: 40, status: false };
+  const o = { repo: process.cwd(), script: null, quick: false, maxLines: null, status: false, only: null, files: [] };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--repo') o.repo = argv[++i];
     else if (argv[i] === '--script') o.script = argv[++i];
-    else if (argv[i] === '--max-lines') o.maxLines = Math.max(1, parseInt(argv[++i], 10) || 40);
+    else if (argv[i] === '--max-lines') o.maxLines = Math.max(1, parseInt(argv[++i], 10) || 0) || null;
+    else if (argv[i] === '--only') o.only = String(argv[++i] || '').split(',').map((s) => s.trim()).filter(Boolean);
     else if (argv[i] === '--quick') o.quick = true;
     else if (argv[i] === '--status') o.status = true;
+    else if (!argv[i].startsWith('--')) o.files.push(path.resolve(argv[i]));
   }
   return o;
 }
 
-// Runs the check. `run(command, args, root)` is injectable so that tests do not need pnpm.
+// Runs the check of the repository `opts.repo` is in. `run` is injectable so that tests need
+// neither pnpm nor Lua: `run(command, args, root)` gives { status, output } in a web project and
+// { status, missing, lines } in an addon.
 function check(opts, run) {
-  const out = [];
   const root = repoRoot(path.resolve(opts.repo));
   if (!root) return { code: 1, lines: ['Verdict: BLOCKED - ' + path.resolve(opts.repo) + ' is not inside a git repository.'] };
-  const declared = scripts(root);
-  if (declared === null) return { code: 1, lines: ['Verdict: BLOCKED - no package.json at ' + root + '.'] };
+  // A package.json that declares no check is still asked first: what it lacks is said by name.
+  const kind = scripts(root) !== null ? tech.WEB : tech.of(root);
+  if (kind === null) return { code: 1, lines: ['Verdict: BLOCKED - ' + root + ' has no package.json and no .toc of its own: nothing here says what a check is.'] };
 
   if (opts.status) {
     const cover = stampCovers(root, workingTree(root));
     return { code: cover.ok ? 0 : 1, lines: ['Verdict: ' + (cover.ok ? 'PASS - ' : 'NOT CHECKED - ') + cover.why + '.'] };
   }
+  return kind === tech.WOW ? addonCheck(root, opts, run) : webCheck(root, opts, run || spawnRun);
+}
 
+// The chain of an addon. One check: whole it stamps, a part of it does not.
+function addonCheck(root, opts, run) {
+  const wow = require('../tech/wow/check.js');
+  const tree = workingTree(root);
+  const started = Date.now();
+  const { results, partial } = wow.chain(root, { only: opts.only, files: opts.files }, run ? { run } : {});
+  const seconds = Math.round((Date.now() - started) / 1000);
+  const out = [wow.report(results, opts.maxLines || wow.MAX_LINES), ''];
+  const s = wow.summary(results);
+  const skipped = s.skipped.length ? ' (skipped: ' + s.skipped.join(', ') + ')' : '';
+  if (s.failed.length) {
+    out.push('Verdict: FAIL - ' + s.failed.join(', ') + ' failed. Nothing was recorded. Fix the lines above and run the check again; do not commit.');
+    return { code: 1, lines: out };
+  }
+  if (s.blocked.length) {
+    out.push('Verdict: BLOCKED - ' + s.blocked.join('; ') + '. Nothing was recorded. Tell the owner which tool is missing; this is not a pass.');
+    return { code: 1, lines: out };
+  }
+  if (partial) {
+    out.push('Verdict: PARTIAL - the part of the chain that ran is green' + skipped + '. It leaves no stamp: run it whole, with no arguments, before a commit and before a proof.');
+    return { code: 0, lines: out };
+  }
+  if (tree === null) {
+    out.push('Verdict: PASS, NOT RECORDED - the chain is green (' + seconds + ' s) but git could not describe the code, so no stamp was written. Commit the code and run the check again: the stamp names the commit it was green on.');
+    return { code: 1, lines: out };
+  }
+  writeStamp(root, { script: CHAIN, full: true, tree, at: new Date().toISOString(), seconds });
+  out.push('Verdict: PASS - the chain is green (' + seconds + ' s) for the code as it is now' + skipped + '. Any edit after this needs a new run. It says the code parses, lints clean and passes its tests, not that the addon works in the game.');
+  return { code: 0, lines: out };
+}
+
+// The check of a web project: a script of its package.json.
+function webCheck(root, opts, run) {
+  const out = [];
+  const declared = scripts(root);
+  const maxLines = opts.maxLines || MAX_LINES;
   const script = opts.quick ? QUICK : opts.script || (typeof declared[FULL] === 'string' ? FULL : QUICK);
   if (opts.quick && typeof declared[QUICK] !== 'string') {
     return { code: 1, lines: ['Verdict: BLOCKED - package.json declares no "' + QUICK + '" script, so this project has no quick check. Run the full one.'] };
@@ -149,7 +205,7 @@ function check(opts, run) {
   const seconds = Math.round((Date.now() - started) / 1000);
   // The code that was checked is the code as it was when the run started.
   if (r.status !== 0) {
-    out.push(tail(String(r.output || ''), opts.maxLines));
+    out.push(tail(String(r.output || ''), maxLines));
     out.push('Verdict: FAIL - "' + pm + ' run ' + script + '" exited with ' + r.status + ' after ' + seconds + ' s. Nothing was recorded. Fix it and run the check again; do not open a pull request.');
     return { code: 1, lines: out };
   }
@@ -178,9 +234,9 @@ function spawnRun(command, args, root) {
 }
 
 if (require.main === module) {
-  const result = check(parseArgs(process.argv.slice(2)), spawnRun);
+  const result = check(parseArgs(process.argv.slice(2)));
   process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
   process.exit(result.code);
 }
 
-module.exports = { FULL, QUICK, check, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, readStamp, writeStamp, stampCovers, stampFile };
+module.exports = { FULL, QUICK, CHAIN, check, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, readStamp, writeStamp, stampCovers, stampFile };
