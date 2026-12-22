@@ -216,3 +216,11 @@ test('next reads a fix in progress and names the step', () => {
   assert.ok(at().some((l) => /proof\s+NOT NEEDED/.test(l)));
   assert.match(next(), /fix \(step 7\)/);
 });
+
+test('opening a fix names the file of what the technology adds to one', () => {
+  const root = setup();
+  const r = open(root);
+  const line = r.lines.find((l) => l.startsWith('Knowledge: '));
+  assert.match(line, /^Knowledge: .*tech[\\/]web[\\/]fix\.md - what a web project adds to a fix\. Read it before the reproduction\.$/);
+  assert.ok(fs.existsSync(line.slice('Knowledge: '.length).split(' - ')[0]));
+});

@@ -462,6 +462,10 @@ test('a fix of an addon names `owner` for what only the game shows, and `walk` i
   assert.strictEqual(r.code, 0, r.lines.join('\n'));
   assert.ok(r.lines.includes('  F1  [owner]  owner'));
   assert.ok(r.lines.some((l) => /^No criterion names a test, .* the owner in the game is the only proof\./.test(l)));
+  // What an addon adds to a fix is named, so that reading it does not hang on memory.
+  const knowledge = r.lines.find((l) => l.startsWith('Knowledge: '));
+  assert.match(knowledge, /tech[\\/]wow[\\/]fix\.md - what a World of Warcraft addon adds to a fix\. Read it before the reproduction\.$/);
+  assert.match(fs.readFileSync(knowledge.slice('Knowledge: '.length).split(' - ')[0], 'utf8'), /bstack:wow-api-researcher/);
 });
 
 test('after a FAIL in the game the change goes back to the build, and a new proof gets a new id', () => {

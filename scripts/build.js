@@ -27,6 +27,8 @@
 // a fix: up to 60 lines of product code, tests apart, and no path the project says a fix never
 // touches (`fix` in .claude/bstack.json of --project: { "maxLines": 60, "never": ["**/migrations/**"] }).
 // 26 fixes of the pilot project: 13 lines of product code at the median, 7 minutes each.
+// What a technology adds to a fix (how its errors read, how a fault is reproduced there) is a
+// file under tech/: `fix` prints its path, so that reading it does not hang on memory.
 //
 // A criterion proven only in the running product needs no test here: the acceptance-tester walks it
 // in the application, or the owner proves it in the game. Exit code: 0 when the command did what it was asked, 1 otherwise. `--status`
@@ -49,6 +51,8 @@ const RECENT_DAYS = 7;
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 // A file that is a test or belongs to one: it does not count towards the size of a fix.
+// What each technology adds to a fix, read by whoever makes one.
+const knowledge = (kind) => path.join(__dirname, '..', 'tech', kind, 'fix.md');
 const TEST_FILE = /(?:^|\/)(?:e2e|tests?|__tests__|__mocks__|__snapshots__|fixtures)\/|\.(?:test|spec)\.[a-z]+$|\.snap$/i;
 
 function git(root, args) {
@@ -266,6 +270,8 @@ function fix(root, o) {
   lines.push(criteria.some(needsTest)
     ? 'Now the reproduction, before any fix: `red --criterion <ID> -- <command that runs only it>`. It has to fail the way the owner saw it fail.'
     : 'No criterion names a test, so nothing here will be seen failing: the ' + (inGame ? 'owner in the game' : 'walk') + ' is the only proof. Say so if a test could reproduce it.');
+  const kind = tech.of(root);
+  if (kind && fs.existsSync(knowledge(kind))) lines.push('Knowledge: ' + knowledge(kind) + ' - what ' + tech.WORDS[kind] + ' adds to a fix. Read it before the reproduction.');
   lines.push.apply(lines, config.forWork(config.home(root, o.project), []));
   return { code: 0, lines };
 }
