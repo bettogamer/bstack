@@ -1,6 +1,6 @@
 ---
 name: write-spec
-description: Use when the owner brings a feature, a change or a request to build, says "define", "definamos", "abre la feature" or "spec", or when a review or a walk is refused because the spec is a draft or was edited. The procedure for agreeing what a web change is before anything is built. It ends in one short spec the owner approves, with the acceptance criteria that the review and the walk will hold the code to.
+description: Use when the owner brings a feature, a change or a request to build, says "define", "definamos", "abre la feature" or "spec", or when a review or a walk is refused because the spec is a draft or was edited. The procedure for agreeing what a change is before anything is built. It ends in one short spec the owner approves, with the acceptance criteria that the review and the walk will hold the code to.
 ---
 
 # Define
@@ -149,6 +149,10 @@ lands, the record lists the question as built on without the client's word, for 
 
 ## 4. Ask in rounds
 
+Before the first round, say in one paragraph what you understood the change to be: who gets
+what, and the smallest cut of it they can see working. Then ask, in that same message; the
+owner corrects the paragraph or answers the questions.
+
 A round is every question that does not depend on the answer to another open one, up to four,
 asked together with AskUserQuestion. Each one stands alone, gives a concrete example with real
 values, and puts your recommended option first with its reason. A question whose options
@@ -165,8 +169,11 @@ Start from `${CLAUDE_SKILL_DIR}/spec-template.md`, in the place the recipe names
   what they do, what they then see, with the values. Every rule the interview settled that a
   user can tell becomes a criterion or part of one; the role that must not be able to do it gets
   its own.
-- **Proven by** is `walk` when it is seen in the running application. When it cannot be seen
-  there (what happens when the thousandth row fails), it is the level of the test that proves it.
+- **Proven by** says who proves it. Seen in the running product: `walk` where an agent can
+  walk it (a web application), `owner` where only a person can (an addon, in the game);
+  `spec.js` refuses the word the project does not use. When it cannot be seen there (what
+  happens when the thousandth row fails), it is the level of the test that proves it. A
+  criterion of the owner costs their time: what code can check is given to a test.
 - **Decisions** carry every answer of the owner and every choice you made alone. A decision
   that changed nothing a user can tell is `internal`. One that changes what is stored, what is
   refused or what a user ends up seeing is not internal: it has a criterion, and if it is on
