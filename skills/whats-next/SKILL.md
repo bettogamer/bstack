@@ -1,5 +1,5 @@
 ---
-name: next
+name: whats-next
 description: Says which step of the web ritual comes next and opens it, from the records of the change and not from memory, and says which route a new piece of work takes. Use when the owner says "continua", "sigamos", "retomemos", "go on" or "next" without naming a step, asks where things stand or what comes next ("en qué nos quedamos", "qué sigue", "cuál es el estado"), or brings work without saying how to do it.
 ---
 

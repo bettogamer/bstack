@@ -197,7 +197,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/spec.js" approve --spec <spec file>
 
 Now commit the spec, and with it whatever the interview made you correct in the sources.
 
-The build goes in another session. Run the `next` script (the `next` skill says how) and end
+The build goes in another session. Run the `next` script (the `whats-next` skill says how) and end
 with the one line its `Model:` line gives for the owner, such as "Next session: build, on
 opus": they change the model before they open it.
 

@@ -465,8 +465,8 @@ function route(o) {
   }
   // No change and no spec: the plan says which phase comes next, or what it waits for.
   if (fromPlan) return end({ code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan], model(place, fromPlan)) });
-  if (plan) return end({ code: 0, flight: false, lines: planLines.concat(['Next: NONE - no change is under way in ' + product + ' and the plan asks for nothing. New work starts at the table of the `next` skill.']) });
-  return end({ code: 0, flight: false, lines: ['Next: NONE - no change is under way in ' + product + (place.specsDir ? ' and no spec is waiting in ' + place.specsDir : '') + '. New work starts at the table of the `next` skill.'] });
+  if (plan) return end({ code: 0, flight: false, lines: planLines.concat(['Next: NONE - no change is under way in ' + product + ' and the plan asks for nothing. New work starts at the table of the `whats-next` skill.']) });
+  return end({ code: 0, flight: false, lines: ['Next: NONE - no change is under way in ' + product + (place.specsDir ? ' and no spec is waiting in ' + place.specsDir : '') + '. New work starts at the table of the `whats-next` skill.'] });
 }
 
 if (require.main === module) {

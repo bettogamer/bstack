@@ -17,7 +17,7 @@ owner which they meant unless the readings would send you to different places fo
 If the question takes for granted something that is not so, say that first.
 
 Where the work stands and what comes next is not answered here: the repository's own tracker
-says it (`phase.js status`; in a web project, the `next` skill).
+says it (`phase.js status`; in a web project, the `whats-next` skill).
 
 ## 2. Go where that kind of answer is kept
 

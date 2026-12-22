@@ -2,6 +2,10 @@
   "base": "32bc858",
   "moves": [
     [
+      "plugins/bstack-web/skills/next/",
+      "skills/whats-next/"
+    ],
+    [
       "plugins/bstack-web/skills/deliver/",
       "skills/open-pr/"
     ],
@@ -510,6 +514,51 @@
       "re": "`deliver`",
       "to": "`open-pr`",
       "why": "48 §6."
+    },
+    {
+      "in": "^skills/whats-next/SKILL\\.md$",
+      "re": "^name: next$",
+      "flags": "m",
+      "to": "name: whats-next",
+      "why": "48 §6."
+    },
+    {
+      "re": "`next`(?= skill)",
+      "to": "`whats-next`",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=skill `)next(?=`)",
+      "to": "whats-next",
+      "why": "48 §6."
+    },
+    {
+      "re": "Next: next\\b(?!-)",
+      "to": "Next: whats-next",
+      "why": "The line names the skill to open."
+    },
+    {
+      "re": "say\\('next (?=[(-])",
+      "to": "say('whats-next ",
+      "why": "The same line, where next.js builds it."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "'skills', 'next', 'SKILL\\.md'",
+      "to": "'skills', 'whats-next', 'SKILL.md'",
+      "why": "Where the router is now."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "\\['next', 'adr'",
+      "to": "['whats-next', 'adr'",
+      "why": "The router does not name itself."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "`next`(?! script)",
+      "to": "`whats-next`",
+      "why": "What the test says when it fails."
     }
   ],
   "gone": [
@@ -554,6 +603,12 @@
       "re": "`deliver`(?= skill)|(?<=\\b[Tt]he )deliver(?= (and fix )?skills?\\b)|(?<=skill `)deliver(?=`)|Next: deliver\\b(?!-)|^name: deliver$|skills/deliver/|deliver(\\\\?)\\.js(?!on)|Deliver: |row\\('delivery'|(?<!\\(`)deliver-<app>|`deliver`",
       "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: the record deliver.json and deliver-body.md, and the verb in prose."
+    },
+    {
+      "name": "the skill next",
+      "re": "`next`(?= skill)|(?<=skill `)next(?=`)|Next: next\\b(?!-)|^name: next$|skills/next/|'skills', 'next'",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: next.js and \"the `next` script\", which is that file."
     }
   ]
 }
