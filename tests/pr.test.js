@@ -11,7 +11,7 @@ const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
 const walks = require('../scripts/proof.js');
 const delivers = require('../scripts/pr.js');
-const gate = require('../hooks/pr-gate.js');
+const gate = require('./lib/gate.js');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'pr.js');
 const SPEC = path.join(__dirname, '..', 'scripts', 'spec.js');

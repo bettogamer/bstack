@@ -10,7 +10,8 @@ const { ROOT, TABLE, TEXT, git, tracked, baseFiles, baseText, places, rename, ow
 let moved = 0, removed = 0, edited = 0;
 const here = new Set(tracked());
 for (const file of baseFiles()) {
-  if (TABLE.removed.some((r) => r.file === file)) { if (here.has(file)) { git(['rm', '-q', '--', file]); removed++; } continue; }
+  const gone = TABLE.removed.find((r) => r.file === file);
+  if (gone) { const p = gone.at || file; if (here.has(p)) { git(['rm', '-q', '-f', '--', p]); removed++; } continue; }
   const [to, ...before] = places(file);
   if (here.has(to)) continue;
   const from = before.find((p) => here.has(p));

@@ -106,12 +106,49 @@
     {
       "file": "plugins/bstack-web/.claude-plugin/plugin.json",
       "why": "The plugin is gone: its steps are steps of bstack."
+    },
+    {
+      "file": "plugins/bstack-web/hooks/pr-gate.js",
+      "why": "Its six rules are six files under hooks/rules/, run by the one guard.js, with the words they had.",
+      "at": "hooks/pr-gate.js"
     }
   ],
   "added": [
     {
       "file": "tests/records.test.js",
       "why": "Pins the folder and the name of each record of a change, so a rename never hides the records of a change under way."
+    },
+    {
+      "file": "hooks/lib/pr.js",
+      "why": "What the rules about a pull request share."
+    },
+    {
+      "file": "hooks/rules/check-before-pr.js",
+      "why": "One of the six rules pr-gate.js held."
+    },
+    {
+      "file": "hooks/rules/review-before-pr.js",
+      "why": "One of the six rules pr-gate.js held."
+    },
+    {
+      "file": "hooks/rules/proof-before-pr.js",
+      "why": "One of the six rules pr-gate.js held."
+    },
+    {
+      "file": "hooks/rules/no-unasked-waiver.js",
+      "why": "One of the six rules pr-gate.js held."
+    },
+    {
+      "file": "hooks/rules/no-unasked-merge.js",
+      "why": "One of the six rules pr-gate.js held."
+    },
+    {
+      "file": "hooks/rules/no-unasked-approval.js",
+      "why": "One of the six rules pr-gate.js held."
+    },
+    {
+      "file": "tests/lib/gate.js",
+      "why": "How the tests ask the guard about a command or a file."
     }
   ],
   "hand": [
@@ -813,86 +850,140 @@
       "re": "\\.\\*screens\\\\\\.md\\.\\*",
       "to": ".*screen-review\\.md.*",
       "why": "The file the refusal tells the agent to hand to the reader."
+    },
+    {
+      "in": "^hooks/guard\\.js$",
+      "re": "  require\\('\\./rules/no-hook-bypass\\.js'\\),\\n",
+      "to": "  require('./rules/no-hook-bypass.js'),\n  require('./rules/no-unasked-approval.js'),\n  require('./rules/no-unasked-merge.js'),\n  require('./rules/no-unasked-waiver.js'),\n  require('./rules/check-before-pr.js'),\n  require('./rules/review-before-pr.js'),\n  require('./rules/proof-before-pr.js'),\n",
+      "why": "The six rules of the pull request gate, in the order they had."
+    },
+    {
+      "in": "^hooks/guard\\.js$",
+      "re": "evaluate\\(input\\.tool_name, input\\.tool_input, \\{\\n",
+      "to": "evaluate(input.tool_name, input.tool_input, {\n    cwd,\n",
+      "why": "A rule about a pull request needs to know where the session is."
+    },
+    {
+      "in": "^hooks/lib/shell\\.js$",
+      "re": "function neutralize\\(command\\) \\{\\n  return command\\n(    \\.replace[^\\n]*\\n)(    \\.replace[^\\n]*\\n)    \\.replace\\(([^\\n]*)\\);\\n\\}\\n\\nmodule\\.exports = \\{ ARG, gitSub, neutralize \\};",
+      "to": "function neutralize(command) {\n  return heredocs(command).replace($3);\n}\n\n// The same, leaving quoted strings as they are: a path after `cd` is read from them.\nfunction heredocs(command) {\n  return command\n$1$2    ;\n}\n\nmodule.exports = { ARG, gitSub, neutralize, heredocs };",
+      "why": "The rules about a pull request read the folder a command moves to, which is quoted."
+    },
+    {
+      "in": "^tests/(check|pr|proof|review|spec)\\.test\\.js$",
+      "re": "require\\('\\.\\./hooks/pr-gate\\.js'\\)",
+      "to": "require('./lib/gate.js')",
+      "why": "The tests ask the one guard."
+    },
+    {
+      "in": "^tests/(check|pr|proof|review|spec)\\.test\\.js$",
+      "re": "'hooks', 'pr-gate\\.js'\\)",
+      "to": "'hooks', 'guard.js')",
+      "why": "The hook that runs is the one guard."
+    },
+    {
+      "in": "^hooks/guard\\.js$",
+      "re": "function evaluate\\(toolName, toolInput, ctx\\) \\{\\n  for \\(const rule of RULES\\)",
+      "to": "function evaluate(toolName, toolInput, ctx, rules = RULES) {\n  for (const rule of rules)",
+      "why": "The tests of a step ask the rules of that step, whatever the others say."
+    },
+    {
+      "in": "^hooks/guard\\.js$",
+      "re": "module\\.exports = \\{ evaluate, countLines, lastOwnerPrompt \\};",
+      "to": "module.exports = { RULES, evaluate, countLines, lastOwnerPrompt };",
+      "why": "The same."
+    },
+    {
+      "in": "^tests/check\\.test\\.js$",
+      "re": "  const root = makeRepo\\(\\{ 'check:full': 'x' \\}\\);\\n  const call = \\(command\\) => spawnSync\\(process\\.execPath, \\[HOOK\\], \\{ encoding: 'utf8',\\n    input: JSON\\.stringify\\(\\{ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: \\{ command \\}, cwd: root \\}\\) \\}\\);",
+      "to": "  const root = makeRepo({ 'check:full': 'x' });\n  // The one guard asks first whether the owner asked for a pull request at all (no-push).\n  const transcript = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-tr-')), 't.jsonl');\n  fs.writeFileSync(transcript, JSON.stringify({ type: 'user', origin: { kind: 'human' }, message: { content: 'abre el PR' } }) + '\\n');\n  const call = (command) => spawnSync(process.execPath, [HOOK], { encoding: 'utf8',\n    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: root, transcript_path: transcript }) });",
+      "why": "With one guard, a pull request nobody asked for is stopped by no-push before the check is looked at; the test asks for it first."
     }
   ],
   "gone": [
     {
       "name": "the plugin bstack-web",
       "re": "(?<![.\\w])bstack-web(?!\\.json|\\\\\\.json|\\w)(?!(?<='bstack-web)')",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Still read under the old word, on purpose, until the step that retires double names: the file .claude/bstack-web.json (the single file comes with setup-project), and the folders bstack-web/ in the git directory and .bstack-web in the work tree, because Importaciones and Briefly both had a change under way when this was built."
     },
     {
       "name": "the skill define",
       "re": "`define`|Next: define\\b|^name: define$|skills/define/|(?<!\\(`)define-<app>",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: `models.define` in the file of the project, and the verb in prose (\"the next to define is P2\")."
     },
     {
       "name": "the skill build",
       "re": "`build`|Next: build\\b(?!-)|^name: build$|skills/build/",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: build.js, the recipe build-<app>, the row `build` of a record, `models.build`, and the noun in prose (\"an open build\")."
     },
     {
       "name": "the skills define and build, in plain text",
       "re": "(?<=\\b[Tt]he )(define|build)(?= (and fix )?skills?\\b)|(?<=skill `)(define|build)(?=`)",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "-"
     },
     {
       "name": "the skill review",
       "re": "`review`(?= skill)|(?<=\\b[Tt]he )review(?= (and fix )?skills?\\b)|(?<=skill `)review(?=`)|Next: review\\b(?!-)|^name: review$|skills/review/|then `review`,",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: review.js, the recipe review-<app>, the row and the folder `review` of a record, the rule review-before-pr."
     },
     {
       "name": "the skill walk, its script, its rule, its recipe and its agent",
       "re": "`walk`(?= skill)|(?<=\\b[Tt]he )walk(?= (and fix )?skills?\\b)|(?<=skill `)walk(?=`)|Next: walk\\b(?!-)|^name: walk$|skills/walk/|walk(\\\\?)\\.js(?!on)|walk-before-pr|(?<!\\(`)walk-<app>|\\bwalker\\b|row\\('walk'|- Walk: ",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: `walk` as what a criterion is proven by, which every spec already written carries; walk-run.json and the folder walk/ of a record; and the word in prose, because in a web project the proof is a walk."
     },
     {
       "name": "the skill deliver, its script and its recipe",
       "re": "`deliver`(?= skill)|(?<=\\b[Tt]he )deliver(?= (and fix )?skills?\\b)|(?<=skill `)deliver(?=`)|Next: deliver\\b(?!-)|^name: deliver$|skills/deliver/|deliver(\\\\?)\\.js(?!on)|Deliver: |row\\('delivery'|(?<!\\(`)deliver-<app>|`deliver`",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: the record deliver.json and deliver-body.md, and the verb in prose."
     },
     {
       "name": "the skill next",
       "re": "`next`(?= skill)|(?<=skill `)next(?=`)|Next: next\\b(?!-)|^name: next$|skills/next/|'skills', 'next'",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: next.js and \"the `next` script\", which is that file."
     },
     {
       "name": "the skill plan",
       "re": "`plan`(?= skill)|(?<=\\b[Tt]he )plan(?= (and fix )?skills?\\b)|(?<=skill `)plan(?=`)|Next: plan\\b(?!-)|^name: plan$|skills/plan/|`plan`|'skills', 'plan'",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: the folder docs/plan of a project and the word in prose."
     },
     {
       "name": "the skill adr",
       "re": "`adr`(?= skill)|(?<=\\b[Tt]he )adr(?= (and fix )?skills?\\b)|(?<=skill `)adr(?=`)|Next: adr\\b(?!-)|^name: adr$|skills/adr/|`adr`|'skills', 'adr'",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: adr.js and the folders docs/adr of a project: they name what is written, a decision record."
     },
     {
       "name": "the skill retro",
       "re": "`retro`(?= skill)|(?<=\\b[Tt]he )retro(?= (and fix )?skills?\\b)|(?<=skill `)retro(?=`)|Next: retro\\b(?!-)|^name: retro$|skills/retro/|`retro`|'skills', 'retro'",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: retro-evidence.js, and `retro` in a transcript written before the rename."
     },
     {
       "name": "the skill screens",
       "re": "`screens`(?= skill)|(?<=\\b[Tt]he )screens(?= (and fix )?skills?\\b)|(?<=skill `)screens(?=`)|Next: screens\\b(?!-)|^name: screens$|skills/screens/|'skills', 'screens'",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: `screens` as the key of a project's design setting and of a reader's report."
     },
     {
       "name": "the recipe screens-<app>, the file tech/web/screens.md and the agent design-reader",
       "re": "screens-<app>|tech/web/screens\\.md|'web', 'screens\\.md'|\\bdesign-reader\\b",
-      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: plugins/bstack-wow/screens.md, until WoW comes in."
+    },
+    {
+      "name": "the hook pr-gate.js",
+      "re": "pr-gate",
+      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "why": "-"
     }
   ]
 }

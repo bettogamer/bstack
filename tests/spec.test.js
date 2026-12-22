@@ -10,9 +10,9 @@ const checks = require('../scripts/check.js');
 const specs = require('../scripts/spec.js');
 const walks = require('../scripts/proof.js');
 const reviews = require('../scripts/review.js');
-const gate = require('../hooks/pr-gate.js');
+const gate = require('./lib/gate.js');
 
-const HOOK = path.join(__dirname, '..', 'hooks', 'pr-gate.js');
+const HOOK = path.join(__dirname, '..', 'hooks', 'guard.js');
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'spec.js');
 const tmp = (prefix) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 const sh = (root, args) => {

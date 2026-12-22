@@ -11,16 +11,6 @@
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard.js"]
           }
         ]
-      },
-      {
-        "matcher": "Bash|PowerShell|Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/pr-gate.js"]
-          }
-        ]
       }
     ],
     "PostToolUse": [

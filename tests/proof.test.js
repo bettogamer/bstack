@@ -9,9 +9,9 @@ const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const walks = require('../scripts/proof.js');
 const reviews = require('../scripts/review.js');
-const gate = require('../hooks/pr-gate.js');
+const gate = require('./lib/gate.js');
 
-const HOOK = path.join(__dirname, '..', 'hooks', 'pr-gate.js');
+const HOOK = path.join(__dirname, '..', 'hooks', 'guard.js');
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'proof.js');
 const sh = (root, args) => {
   const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });

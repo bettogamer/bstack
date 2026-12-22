@@ -7,9 +7,9 @@ const os = require('node:os');
 const path = require('node:path');
 const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
-const gate = require('../hooks/pr-gate.js');
+const gate = require('./lib/gate.js');
 
-const HOOK = path.join(__dirname, '..', 'hooks', 'pr-gate.js');
+const HOOK = path.join(__dirname, '..', 'hooks', 'guard.js');
 const sh = (root, args) => {
   const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
@@ -178,8 +178,11 @@ test('the gate leaves alone what is not a pull request, and repositories that ar
 
 test('the hook process denies with the rule name, and stays silent when it allows', () => {
   const root = makeRepo({ 'check:full': 'x' });
+  // The one guard asks first whether the owner asked for a pull request at all (no-push).
+  const transcript = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-tr-')), 't.jsonl');
+  fs.writeFileSync(transcript, JSON.stringify({ type: 'user', origin: { kind: 'human' }, message: { content: 'abre el PR' } }) + '\n');
   const call = (command) => spawnSync(process.execPath, [HOOK], { encoding: 'utf8',
-    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: root }) });
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: root, transcript_path: transcript }) });
   const denied = call('gh pr create --fill');
   assert.strictEqual(denied.status, 0);
   const out = JSON.parse(denied.stdout);

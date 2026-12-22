@@ -13,11 +13,17 @@ const RULES = [
   require('./rules/no-ai-attribution.js'),
   require('./rules/no-unbounded-read.js'),
   require('./rules/no-hook-bypass.js'),
+  require('./rules/no-unasked-approval.js'),
+  require('./rules/no-unasked-merge.js'),
+  require('./rules/no-unasked-waiver.js'),
+  require('./rules/check-before-pr.js'),
+  require('./rules/review-before-pr.js'),
+  require('./rules/proof-before-pr.js'),
 ];
 
 // Returns null to allow, or { rule, reason }.
-function evaluate(toolName, toolInput, ctx) {
-  for (const rule of RULES) {
+function evaluate(toolName, toolInput, ctx, rules = RULES) {
+  for (const rule of rules) {
     if (!rule.tools.includes(toolName)) continue;
     let reason = null;
     try { reason = rule.check(toolInput, ctx); } catch (_) { /* broken rule: does not block */ }
@@ -64,6 +70,7 @@ function main() {
   const cwd = input.cwd || process.cwd();
   const abs = (f) => path.resolve(cwd, f);
   const hit = evaluate(input.tool_name, input.tool_input, {
+    cwd,
     readFile: (f) => fs.readFileSync(abs(f), 'utf8'),
     countLines: (f, cap) => countLines(abs(f), cap),
     lastOwnerPrompt: () => lastOwnerPrompt(input.transcript_path),
@@ -83,4 +90,4 @@ if (require.main === module) {
   process.exit(0);
 }
 
-module.exports = { evaluate, countLines, lastOwnerPrompt };
+module.exports = { RULES, evaluate, countLines, lastOwnerPrompt };
