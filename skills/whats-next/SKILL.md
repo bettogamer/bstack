@@ -1,6 +1,6 @@
 ---
 name: whats-next
-description: Says which step of the workflow comes next and opens it, from the records of the change and not from memory, and says which route a new piece of work takes. Use when the owner says "continua", "sigamos", "retomemos", "go on" or "next" without naming a step, says to start or continue a phase of a plan ("start P3", "arranca P3", "sigue con P2"), asks where things stand or what comes next ("en qué nos quedamos", "qué sigue", "cuál es el estado"), or brings work without saying how to do it.
+description: Use when the owner says "continua", "sigamos", "retomemos", "go on" or "next" without naming a step, says to start or continue a phase of a plan ("start P3", "arranca P3", "sigue con P2"), asks where things stand or what comes next ("en qué nos quedamos", "qué sigue", "cuál es el estado"), or brings work without saying how to do it. Says which step of the workflow comes next and opens it, from the records of the change and not from memory, and says which route a new piece of work takes.
 ---
 
 # Next

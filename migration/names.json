@@ -153,6 +153,10 @@
     {
       "file": "tests/lib/gate.js",
       "why": "How the tests ask the guard about a command or a file."
+    },
+    {
+      "file": "tests/skills.test.js",
+      "why": "48 §16: what a test can check of how a skill is written."
     }
   ],
   "hand": [
@@ -1068,6 +1072,54 @@
       "re": "A layer cannot require a file, so they are written twice\\.",
       "to": "They are written twice because this file belonged to a plugin that could not require a file of another; nobody has made them one yet.",
       "why": "The reason the comment gave is no longer true, and the duplication is still there."
+    },
+    {
+      "in": "^skills\\/build-from-spec\\/SKILL\\.md$",
+      "re": "description: The procedure for building a web change from its approved spec, one acceptance criterion at a time, each slice written test first by an agent with a clean context\\. Use when a spec is approved and the owner says \"build\", \"construye\", \"implementa\" or \"empecemos el código\", or when a review or a walk sends work back to be fixed\\.",
+      "to": "description: Use when a spec is approved and the owner says \"build\", \"construye\", \"implementa\" or \"empecemos el código\", or when a review or a walk sends work back to be fixed. The procedure for building a web change from its approved spec, one acceptance criterion at a time, each slice written test first by an agent with a clean context.",
+      "why": "48 §16, decision 15: a description says first when the skill is used, because the list of skills of a session cuts long descriptions."
+    },
+    {
+      "in": "^skills\\/code-review\\/SKILL\\.md$",
+      "re": "description: The procedure for having a web change read by reviewers that did not write it, before it is walked and goes to a pull request\\. Three agents read the change apart, on standards, on the spec and on bugs, and every finding gets an answer\\. Use when a change is built, when the owner says \"review\", \"revisa\", \"revisa el diff\" or \"revisa la rama\", or when the pull request gate asks for a review\\.",
+      "to": "description: Use when a change is built, when the owner says \"review\", \"revisa\", \"revisa el diff\" or \"revisa la rama\", or when the pull request gate asks for a review. The procedure for having a web change read by reviewers that did not write it, before it is walked and goes to a pull request. Three agents read the change apart, on standards, on the spec and on bugs, and every finding gets an answer.",
+      "why": "48 §16, decision 15: a description says first when the skill is used, because the list of skills of a session cuts long descriptions."
+    },
+    {
+      "in": "^skills\\/fix\\/SKILL\\.md$",
+      "re": "description: The short route for a fix or a change small enough that the owner's sentence is its whole contract\\. No spec and no approval\\. A reproduction seen failing, the cause, the least code, one reader, and a pull request the owner merges\\. Use when the owner reports something broken in code that already landed \\(\"no funciona\", \"sale mal\", \"falla al\", \"arregla\", \"corrige\", \"fix\"\\), or asks for a small change to what exists \\(a text, an order, a size\\)\\. Not for what a review or a walk finds in a change still being built: that goes back to `build-from-spec` as a slice\\.",
+      "to": "description: Use when the owner reports something broken in code that already landed (\"no funciona\", \"sale mal\", \"falla al\", \"arregla\", \"corrige\", \"fix\"), or asks for a small change to what exists (a text, an order, a size). The short route for a fix or a change small enough that the owner's sentence is its whole contract. No spec and no approval. A reproduction seen failing, the cause, the least code, one reader, and a pull request the owner merges. Not for what a review or a walk finds in a change still being built: that goes back to `build-from-spec` as a slice.",
+      "why": "48 §16, decision 15: a description says first when the skill is used, because the list of skills of a session cuts long descriptions."
+    },
+    {
+      "in": "^skills\\/investigate\\/SKILL\\.md$",
+      "re": "description: The procedure for answering a question without changing anything, from where the answer is kept and not from memory\\. Use when the owner asks how something works \\(\"cómo funciona\", \"tenemos X\\?\", \"cuántos\", \"qué pasa si\"\\), why it is the way it is \\(\"por qué\", \"de dónde sale\"\\), what is in the data, or wants something outside the project found out \\(\"investiga\", \"averigua\", \"qué librería\"\\)\\. Not for where the work stands or what comes next, and not for a request worded as a question \\(\"puedes revisar si subió\\?\"\\)\\.",
+      "to": "description: Use when the owner asks how something works (\"cómo funciona\", \"tenemos X?\", \"cuántos\", \"qué pasa si\"), why it is the way it is (\"por qué\", \"de dónde sale\"), what is in the data, or wants something outside the project found out (\"investiga\", \"averigua\", \"qué librería\"). The procedure for answering a question without changing anything, from where the answer is kept and not from memory. Not for where the work stands or what comes next, and not for a request worded as a question (\"puedes revisar si subió?\").",
+      "why": "48 §16, decision 15: a description says first when the skill is used, because the list of skills of a session cuts long descriptions."
+    },
+    {
+      "in": "^skills\\/learn-from-mistakes\\/SKILL\\.md$",
+      "re": "description: A retrospective on how the work in this repository went, that ends in checks instead of more prose\\. Use when the owner asks for a \"retro\" or a \"retrospective\", or wants to know what keeps going wrong and how to stop it\\.",
+      "to": "description: Use when the owner asks for a \"retro\" or a \"retrospective\", or wants to know what keeps going wrong and how to stop it. A retrospective on how the work in this repository went, that ends in checks instead of more prose.",
+      "why": "48 §16, decision 15: a description says first when the skill is used, because the list of skills of a session cuts long descriptions."
+    },
+    {
+      "in": "^skills\\/plan-milestone\\/SKILL\\.md$",
+      "re": "description: The procedure for turning an idea into a signed milestone plan, cut into phases the owner can watch working\\. Use when the owner wants to think about what to build next, brings an idea or a feature that needs more than one session, asks to plan or scope a milestone, or when an existing plan must be re-cut or changed after it was signed\\.",
+      "to": "description: Use when the owner wants to think about what to build next, brings an idea or a feature that needs more than one session, asks to plan or scope a milestone, or when an existing plan must be re-cut or changed after it was signed. The procedure for turning an idea into a signed milestone plan, cut into phases the owner can watch working.",
+      "why": "48 §16, decision 15: a description says first when the skill is used, because the list of skills of a session cuts long descriptions."
+    },
+    {
+      "in": "^skills\\/record-decision\\/SKILL\\.md$",
+      "re": "description: The procedure for recording why a decision was made, in a short architecture decision record, and for replacing one when the decision changes\\. Use when a decision is taken that will outlive the change it was taken in and that someone would later want to undo, when the owner says \"ADR\", \"registra esta decisión\" or \"deja escrito por qué\", when a decision on record is being reversed, or when `plan-milestone` or `write-spec` send a row of their decisions table here\\. Not for a rule of how to work, and not for asking why something is the way it is \\(that is `investigate`\\)\\.",
+      "to": "description: Use when a decision is taken that will outlive the change it was taken in and that someone would later want to undo, when the owner says \"ADR\", \"registra esta decisión\" or \"deja escrito por qué\", when a decision on record is being reversed, or when `plan-milestone` or `write-spec` send a row of their decisions table here. The procedure for recording why a decision was made, in a short architecture decision record, and for replacing one when the decision changes. Not for a rule of how to work, and not for asking why something is the way it is (that is `investigate`).",
+      "why": "48 §16, decision 15: a description says first when the skill is used, because the list of skills of a session cuts long descriptions."
+    },
+    {
+      "in": "^skills\\/screen-review\\/SKILL\\.md$",
+      "re": "description: The procedure for having screens read by an agent that did not build them, in any kind of project\\. Three jobs, whether something stops or misleads the person using a screen, whether what was built matches its design, and whether a design is ready to be built\\. Use when the owner asks to look at a screen, a screenshot or a canvas \\(\"revisa esta pantalla\", \"mira esta captura\", \"compárala con el diseño\", \"revisa el lienzo\", \"qué le mejorarías a esta pantalla\"\\), or when `write-spec` has a drawn design to read before building\\. Not for reading code \\(`review`\\), not for proving that a change works \\(`walk`, which asks for its own reading\\), and not for drawing a design\\.",
+      "to": "description: Use when the owner asks to look at a screen, a screenshot or a canvas (\"revisa esta pantalla\", \"mira esta captura\", \"compárala con el diseño\", \"revisa el lienzo\", \"qué le mejorarías a esta pantalla\"), or when `write-spec` has a drawn design to read before building. The procedure for having screens read by an agent that did not build them, in any kind of project. Three jobs, whether something stops or misleads the person using a screen, whether what was built matches its design, and whether a design is ready to be built. Not for reading code (`review`), not for proving that a change works (`walk`, which asks for its own reading), and not for drawing a design.",
+      "why": "48 §16, decision 15: a description says first when the skill is used, because the list of skills of a session cuts long descriptions."
     }
   ],
   "gone": [

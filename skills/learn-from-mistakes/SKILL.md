@@ -1,6 +1,6 @@
 ---
 name: learn-from-mistakes
-description: A retrospective on how the work in this repository went, that ends in checks instead of more prose. Use when the owner asks for a "retro" or a "retrospective", or wants to know what keeps going wrong and how to stop it.
+description: Use when the owner asks for a "retro" or a "retrospective", or wants to know what keeps going wrong and how to stop it. A retrospective on how the work in this repository went, that ends in checks instead of more prose.
 disable-model-invocation: true
 ---
 

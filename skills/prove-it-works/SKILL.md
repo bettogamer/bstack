@@ -1,6 +1,6 @@
 ---
 name: prove-it-works
-description: The procedure for proving that a web change works before it goes to a pull request, by having an agent that did not write the code walk the running application against the acceptance criteria. Use when a change is built and its checks are green, when the owner says "walk", "verify", "verifica", "recorre la feature" or "prove it works", or when the pull request gate asks for a walk. Also when the owner has just said how a phase of a plan went and that verdict must be recorded.
+description: Use when a change is built and its checks are green, when the owner says "walk", "verify", "verifica", "recorre la feature" or "prove it works", or when the pull request gate asks for a walk. Also when the owner has just said how a phase of a plan went and that verdict must be recorded. The procedure for proving that a web change works before it goes to a pull request, by having an agent that did not write the code walk the running application against the acceptance criteria.
 ---
 
 # Walk

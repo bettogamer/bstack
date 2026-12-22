@@ -1,6 +1,6 @@
 ---
 name: write-spec
-description: The procedure for agreeing what a web change is before anything is built. It ends in one short spec the owner approves, with the acceptance criteria that the review and the walk will hold the code to. Use when the owner brings a feature, a change or a request to build, says "define", "definamos", "abre la feature" or "spec", or when a review or a walk is refused because the spec is a draft or was edited.
+description: Use when the owner brings a feature, a change or a request to build, says "define", "definamos", "abre la feature" or "spec", or when a review or a walk is refused because the spec is a draft or was edited. The procedure for agreeing what a web change is before anything is built. It ends in one short spec the owner approves, with the acceptance criteria that the review and the walk will hold the code to.
 ---
 
 # Define

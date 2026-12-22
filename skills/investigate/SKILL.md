@@ -1,6 +1,6 @@
 ---
 name: investigate
-description: The procedure for answering a question without changing anything, from where the answer is kept and not from memory. Use when the owner asks how something works ("cómo funciona", "tenemos X?", "cuántos", "qué pasa si"), why it is the way it is ("por qué", "de dónde sale"), what is in the data, or wants something outside the project found out ("investiga", "averigua", "qué librería"). Not for where the work stands or what comes next, and not for a request worded as a question ("puedes revisar si subió?").
+description: Use when the owner asks how something works ("cómo funciona", "tenemos X?", "cuántos", "qué pasa si"), why it is the way it is ("por qué", "de dónde sale"), what is in the data, or wants something outside the project found out ("investiga", "averigua", "qué librería"). The procedure for answering a question without changing anything, from where the answer is kept and not from memory. Not for where the work stands or what comes next, and not for a request worded as a question ("puedes revisar si subió?").
 ---
 
 # Investigate

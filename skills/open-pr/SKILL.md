@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: The procedure for delivering a web change that was built, reviewed and walked, pushing its branch, opening the pull request with a page the owner can read in minutes, watching its checks, and merging only when the owner asks. Use when the walk of a change ends in pass or notes, when the owner says "deliver", "entrega", "abre el PR" or "fusiona", or when they say a pull request was merged.
+description: Use when the walk of a change ends in pass or notes, when the owner says "deliver", "entrega", "abre el PR" or "fusiona", or when they say a pull request was merged. The procedure for delivering a web change that was built, reviewed and walked, pushing its branch, opening the pull request with a page the owner can read in minutes, watching its checks, and merging only when the owner asks.
 ---
 
 # Deliver

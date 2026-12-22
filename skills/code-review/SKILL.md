@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: The procedure for having a web change read by reviewers that did not write it, before it is walked and goes to a pull request. Three agents read the change apart, on standards, on the spec and on bugs, and every finding gets an answer. Use when a change is built, when the owner says "review", "revisa", "revisa el diff" or "revisa la rama", or when the pull request gate asks for a review.
+description: Use when a change is built, when the owner says "review", "revisa", "revisa el diff" or "revisa la rama", or when the pull request gate asks for a review. The procedure for having a web change read by reviewers that did not write it, before it is walked and goes to a pull request. Three agents read the change apart, on standards, on the spec and on bugs, and every finding gets an answer.
 ---
 
 # Review
