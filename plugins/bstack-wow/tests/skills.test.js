@@ -37,10 +37,10 @@ test('ready-check: the script the skill names exists', () => {
   assert.ok(fs.existsSync(path.join(DIR, 'ready-check', 'scripts', 'ready-check.js')));
 });
 
-test('pull: the verdict of a phase goes through the phase skill of the core, which exists', () => {
+test('pull: the verdict of a phase goes through the prove-it-works skill of the core, which says how', () => {
   const text = fs.readFileSync(path.join(DIR, 'pull', 'SKILL.md'), 'utf8');
-  assert.match(text, /step 6 of the\s+\*\*phase\*\* skill of the bstack core/);
-  const core = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'skills', 'phase', 'SKILL.md'), 'utf8');
-  assert.match(core, /^## 6\. Record the verdict$/m);
+  assert.match(text, /as the\s+\*\*prove-it-works\*\* skill of the bstack core says for a phase of a plan/);
+  const core = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'skills', 'prove-it-works', 'SKILL.md'), 'utf8');
+  assert.match(core, /^## When the owner judged a phase of a plan$/m);
   assert.doesNotMatch(text, /phase\.js/, 'pull cannot name a script of another plugin');
 });

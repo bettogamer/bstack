@@ -24,8 +24,8 @@ the repository you are in and of the product repository. If there is none, write
 
 ## 1b. When the change is a phase of a plan
 
-`next.js` names it (`Next: write-spec - P3 ...`), or the owner does. Open it with the `phase` skill
-of the core, its steps 1 and 2: `phase.js open P3` prints the contract of the phase, or the
+`next.js` names it (`Next: write-spec - P3 ...`), or the owner does. Open it as `whats-next`
+says: `phase.js open P3` prints the contract of the phase, or the
 list of what blocks it. A blocked phase is not defined; report the list as it is.
 
 The contract is the request, and it was already signed:

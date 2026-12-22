@@ -1,6 +1,6 @@
 ---
 name: prove-it-works
-description: The procedure for proving that a web change works before it goes to a pull request, by having an agent that did not write the code walk the running application against the acceptance criteria. Use when a change is built and its checks are green, when the owner says "walk", "verify", "verifica", "recorre la feature" or "prove it works", or when the pull request gate asks for a walk.
+description: The procedure for proving that a web change works before it goes to a pull request, by having an agent that did not write the code walk the running application against the acceptance criteria. Use when a change is built and its checks are green, when the owner says "walk", "verify", "verifica", "recorre la feature" or "prove it works", or when the pull request gate asks for a walk. Also when the owner has just said how a phase of a plan went and that verdict must be recorded.
 ---
 
 # Walk
@@ -105,6 +105,25 @@ findings), each with your recommendation; the other notes, with their IDs, those
 walks included; what was not run; the screens
 read only in the code, or that nobody read them for design and why; the evidence folder. If the
 acceptance-tester named gaps in the recipe, fix the recipe now and say so.
+
+## When the owner judged a phase of a plan
+
+A phase of a milestone plan ends with the owner looking at it working. Their answer goes into
+the plan through `phase.js`, never by editing the plan:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" verdict P3 pass --client "<client and version tested>"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" verdict P3 fail --client "<client and version tested>" --note "<what failed>"
+```
+
+- `pass` only when every step showed what was expected.
+- After a `fail`, fix it in this session with the bug procedure of the project (`fix`), commit,
+  ask for the test again, and record the new verdict as a new row.
+- `waived` is the owner's word, never yours: `verdict P3 waived --note "<their reason>"`.
+
+Commit the plan with the new row. End the session with one line: the phase `verdict` names, and
+the step and model the `next` script gives ("Next session: P5, write-spec, on fable"); the owner
+picks the model before opening it. Do not open it here.
 
 ## When there is no recipe
 

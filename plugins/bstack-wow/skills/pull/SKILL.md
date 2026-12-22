@@ -108,6 +108,6 @@ including "it works but...". The owner may answer in prose or with a screenshot 
 `fail`: judge it against the expected values, and ask when you cannot tell.
 
 Mark as verified in-game ONLY what the owner confirmed, with the date and the client. When the
-pull tested a phase of a milestone plan, record a `pass` or a `fail` with step 6 of the
-**phase** skill of the bstack core, never by editing the plan; an `incomplete` records nothing.
+pull tested a phase of a milestone plan, record a `pass` or a `fail` as the
+**prove-it-works** skill of the bstack core says for a phase of a plan, never by editing the plan; an `incomplete` records nothing.
 On a `fail`, run the **post-wipe** skill. On an `incomplete`, ask for the steps that are left.

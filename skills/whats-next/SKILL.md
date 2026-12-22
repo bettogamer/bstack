@@ -1,6 +1,6 @@
 ---
 name: whats-next
-description: Says which step of the web ritual comes next and opens it, from the records of the change and not from memory, and says which route a new piece of work takes. Use when the owner says "continua", "sigamos", "retomemos", "go on" or "next" without naming a step, asks where things stand or what comes next ("en qué nos quedamos", "qué sigue", "cuál es el estado"), or brings work without saying how to do it.
+description: Says which step of the web ritual comes next and opens it, from the records of the change and not from memory, and says which route a new piece of work takes. Use when the owner says "continua", "sigamos", "retomemos", "go on" or "next" without naming a step, says to start or continue a phase of a plan ("start P3", "arranca P3", "sigue con P2"), asks where things stand or what comes next ("en qué nos quedamos", "qué sigue", "cuál es el estado"), or brings work without saying how to do it.
 ---
 
 # Next
@@ -82,6 +82,28 @@ should show, and do not open another to keep busy.
 
 Only `phase.js` writes the state of a phase. A cell of the plan is never edited to match what
 the records say.
+
+### Opening a phase
+
+One phase per session. When the owner names none, propose the one `status` names:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" status
+node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" open P3
+```
+
+`status` is where the milestone stands: do not rebuild it from the plan, the commits or memory.
+If `open` fails, stop and report the list it printed, as it is; do not go around a blocker. If
+it passes, the contract it prints is the request: read `AGENTS.md`, and another section of the
+plan only when the contract points to it by name. In a web project the contract goes to
+`write-spec`.
+
+- **The uncertain part goes first.** If the contract names a doubt, settle it before the rest,
+  with the smallest code that answers it.
+- **The "out" list is a wall.** Something useful that is not in the contract goes to the owner
+  as a note at the end, not into the code.
+- **The phase grows past its contract:** stop and propose splitting it into two phases, each
+  with something to watch. Do not widen the contract yourself.
 
 ## Sessions
 

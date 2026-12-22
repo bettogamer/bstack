@@ -162,14 +162,14 @@ function planLine(plan) {
 function nextForPlan(plan) {
   if (plan.problem) return null;
   const stale = plan.phases.find((p) => p.state === 'planned' && plan.landed.includes(plan.specOfPhase[p.id]));
-  if (stale) return 'Next: phase - ' + stale.id + ' "' + stale.name + '" landed and the plan still reads planned. The `phase` skill of the core from its step 4: `phase.js set ' + stale.id + ' built`, commit the plan, and ask the owner to look at it deployed.';
+  if (stale) return 'Next: open-pr - ' + stale.id + ' "' + stale.name + '" landed and the plan still reads planned. The last step of that skill: `phase.js set ' + stale.id + ' built`, commit the plan, and ask the owner to look at it deployed.';
   if (!plan.signed) return 'Next: plan-milestone - ' + plan.name + ' is not signed, and no phase opens before the owner signs it: the `plan-milestone` skill of the core (step 7).';
   const built = waitingVerdict(plan);
   const wait = 'Next: nothing until the owner says how it went - ' + ids(built) + ' landed and wait' + (built.length === 1 ? 's' : '') + ' for the owner\'s verdict';
-  if (built.length >= plans.UNTESTED_CAP) return wait + ', and with ' + plans.UNTESTED_CAP + ' waiting no other phase opens. When they answer: the `phase` skill of the core (step 6).';
+  if (built.length >= plans.UNTESTED_CAP) return wait + ', and with ' + plans.UNTESTED_CAP + ' waiting no other phase opens. When they answer: the `prove-it-works` skill, its section on a phase of a plan.';
   const coming = nextPhase(plan);
-  if (coming) return 'Next: write-spec - ' + coming.id + ' "' + coming.name + '" is the next phase of ' + plan.name + '. `phase.js open ' + coming.id + '` (the `phase` skill of the core, step 2) prints its contract: define from it, and write `Phase: ' + coming.id + '` in the spec.';
-  if (built.length) return wait + '. When they answer: the `phase` skill of the core (step 6).';
+  if (coming) return 'Next: write-spec - ' + coming.id + ' "' + coming.name + '" is the next phase of ' + plan.name + '. `phase.js open ' + coming.id + '` prints its contract: define from it, and write `Phase: ' + coming.id + '` in the spec.';
+  if (built.length) return wait + '. When they answer: the `prove-it-works` skill, its section on a phase of a plan.';
   return null;
 }
 
@@ -367,7 +367,7 @@ function next(o) {
   if (!plan || plan.problem) return r;
   const built = waitingVerdict(plan);
   if (!built.length || r.lines.some((l) => l.startsWith('Next: nothing until the owner says how it went'))) return r;
-  const first = 'First: ' + ids(built) + ' landed and the owner has not said how it went. Whatever this session is for, ask for the verdict at the end of your first answer, with the steps of its test; the `phase` skill of the core (step 6) records it.';
+  const first = 'First: ' + ids(built) + ' landed and the owner has not said how it went. Whatever this session is for, ask for the verdict at the end of your first answer, with the steps of its test; the `prove-it-works` skill (its section on a phase of a plan) records it.';
   return Object.assign({}, r, { flight: true, lines: [first].concat(r.lines) });
 }
 
@@ -448,7 +448,7 @@ function route(o) {
   // A phase that landed and that the plan does not know about comes first: until its state is
   // written, the plan answers "what is left?" with a phase that is done.
   const fromPlan = plan ? nextForPlan(plan) : null;
-  if (fromPlan && fromPlan.startsWith('Next: phase')) return end({ code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan]) });
+  if (fromPlan && fromPlan.startsWith('Next: open-pr')) return end({ code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.'].concat(planLines, [fromPlan]) });
   // A spec may be waiting.
   if (specsWaiting.length) {
     const first = specsWaiting[0];

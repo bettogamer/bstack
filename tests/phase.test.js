@@ -231,14 +231,13 @@ test('from the command line: open checks the real tree and prints only the contr
 
 // ---------------------------------------------------------------- the skill
 
-test('the phase skill is valid and every command it gives is one the script takes', () => {
-  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'phase', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
-  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-  assert.ok(m, 'frontmatter block');
-  assert.match(m[1], /^name: phase$/m);
-  assert.match(m[1], /^description: .*\bUse when\b/m);
-  assert.doesNotMatch(m[1], /disable-model-invocation/, 'pull hands the verdict to it, so the model must be able to open it');
-  assert.ok(m[2].split('\n').length <= 75, 'at most 75 lines');
+// The procedure of a phase is in the steps that do each part: whats-next opens it, open-pr marks
+// it built, prove-it-works records the verdict.
+test('the steps that work a phase give only commands the script takes, and the model can open them', () => {
+  const read = (s) => fs.readFileSync(path.join(__dirname, '..', 'skills', s, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  const parts = ['whats-next', 'open-pr', 'prove-it-works'].map(read);
+  for (const p of parts) assert.doesNotMatch(p[1], /disable-model-invocation/, 'pull hands the verdict to prove-it-works, and the owner opens a phase with a sentence');
+  const m = [null, null, parts.map((p) => p[2]).join('\n')];
   for (const s of [...m[2].matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)]) {
     assert.ok(fs.existsSync(path.join(__dirname, '..', s[1])), s[1] + ' exists');
   }

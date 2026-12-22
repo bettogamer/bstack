@@ -111,6 +111,10 @@
       "file": "plugins/bstack-web/hooks/pr-gate.js",
       "why": "Its six rules are six files under hooks/rules/, run by the one guard.js, with the words they had.",
       "at": "hooks/pr-gate.js"
+    },
+    {
+      "file": "skills/phase/SKILL.md",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
     }
   ],
   "added": [
@@ -163,6 +167,26 @@
     {
       "file": "README.md",
       "why": "Describes three plugins section by section; rewritten once, at the end of the step."
+    },
+    {
+      "file": "skills/whats-next/SKILL.md",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "file": "skills/open-pr/SKILL.md",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "file": "skills/prove-it-works/SKILL.md",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "file": "skills/write-spec/SKILL.md",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "file": "plugins/bstack-wow/skills/pull/SKILL.md",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
     }
   ],
   "replace": [
@@ -898,6 +922,90 @@
       "re": "  const root = makeRepo\\(\\{ 'check:full': 'x' \\}\\);\\n  const call = \\(command\\) => spawnSync\\(process\\.execPath, \\[HOOK\\], \\{ encoding: 'utf8',\\n    input: JSON\\.stringify\\(\\{ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: \\{ command \\}, cwd: root \\}\\) \\}\\);",
       "to": "  const root = makeRepo({ 'check:full': 'x' });\n  // The one guard asks first whether the owner asked for a pull request at all (no-push).\n  const transcript = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-tr-')), 't.jsonl');\n  fs.writeFileSync(transcript, JSON.stringify({ type: 'user', origin: { kind: 'human' }, message: { content: 'abre el PR' } }) + '\\n');\n  const call = (command) => spawnSync(process.execPath, [HOOK], { encoding: 'utf8',\n    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: root, transcript_path: transcript }) });",
       "why": "With one guard, a pull request nobody asked for is stopped by no-push before the check is looked at; the test asks for it first."
+    },
+    {
+      "in": "^scripts\\/next\\.js$",
+      "re": "'Next: phase - '",
+      "to": "'Next: open-pr - '",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^scripts\\/next\\.js$",
+      "re": "The `phase` skill of the core from its step 4: `phase\\.js set",
+      "to": "The last step of that skill: `phase.js set",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^scripts/next\\.js$",
+      "re": "When they answer: the `phase` skill of the core \\(step 6\\)\\.",
+      "to": "When they answer: the `prove-it-works` skill, its section on a phase of a plan.",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^scripts\\/next\\.js$",
+      "re": " \\(the `phase` skill of the core, step 2\\)",
+      "to": "",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^scripts\\/next\\.js$",
+      "re": "the `phase` skill of the core \\(step 6\\) records it\\.",
+      "to": "the `prove-it-works` skill (its section on a phase of a plan) records it.",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^tests\\/next\\.test\\.js$",
+      "re": "\\/\\^Next: phase - P1",
+      "to": "/^Next: open-pr - P1",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^tests\\/next\\.test\\.js$",
+      "re": "'whats-next', 'record-decision', 'phase', 'learn-from-mistakes'",
+      "to": "'whats-next', 'record-decision', 'learn-from-mistakes'",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^tests\\/phase\\.test\\.js$",
+      "re": "test\\('the phase skill is valid and every command it gives is one the script takes', \\(\\) => \\{\\n  const text = fs\\.readFileSync\\(path\\.join\\(__dirname, '\\.\\.', 'skills', 'phase', 'SKILL\\.md'\\), 'utf8'\\)\\.replace\\(\\/\\\\r\\\\n\\/g, '\\\\n'\\);\\n  const m = text\\.match\\(\\/\\^---\\\\n\\(\\[\\\\s\\\\S\\]\\*\\?\\)\\\\n---\\\\n\\(\\[\\\\s\\\\S\\]\\*\\)\\$\\/\\);\\n  assert\\.ok\\(m, 'frontmatter block'\\);\\n  assert\\.match\\(m\\[1\\], \\/\\^name: phase\\$\\/m\\);\\n  assert\\.match\\(m\\[1\\], \\/\\^description: \\.\\*\\\\bUse when\\\\b\\/m\\);\\n  assert\\.doesNotMatch\\(m\\[1\\], \\/disable-model-invocation\\/, 'pull hands the verdict to it, so the model must be able to open it'\\);\\n  assert\\.ok\\(m\\[2\\]\\.split\\('\\\\n'\\)\\.length <= 75, 'at most 75 lines'\\);\\n",
+      "to": "// The procedure of a phase is in the steps that do each part: whats-next opens it, open-pr marks\n// it built, prove-it-works records the verdict.\ntest('the steps that work a phase give only commands the script takes, and the model can open them', () => {\n  const read = (s) => fs.readFileSync(path.join(__dirname, '..', 'skills', s, 'SKILL.md'), 'utf8').replace(/\\r\\n/g, '\\n').match(/^---\\n([\\s\\S]*?)\\n---\\n([\\s\\S]*)$$/);\n  const parts = ['whats-next', 'open-pr', 'prove-it-works'].map(read);\n  for (const p of parts) assert.doesNotMatch(p[1], /disable-model-invocation/, 'pull hands the verdict to prove-it-works, and the owner opens a phase with a sentence');\n  const m = [null, null, parts.map((p) => p[2]).join('\\n')];\n",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^plugins\\/bstack-wow\\/tests\\/skills\\.test\\.js$",
+      "re": "test\\('pull: the verdict of a phase goes through the phase skill of the core, which exists'",
+      "to": "test('pull: the verdict of a phase goes through the prove-it-works skill of the core, which says how'",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^plugins\\/bstack-wow\\/tests\\/skills\\.test\\.js$",
+      "re": "\\/step 6 of the\\\\s\\+\\\\\\*\\\\\\*phase\\\\\\*\\\\\\* skill of the bstack core\\/",
+      "to": "/as the\\s+\\*\\*prove-it-works\\*\\* skill of the bstack core says for a phase of a plan/",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^plugins\\/bstack-wow\\/tests\\/skills\\.test\\.js$",
+      "re": "'skills', 'phase', 'SKILL\\.md'",
+      "to": "'skills', 'prove-it-works', 'SKILL.md'",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^plugins\\/bstack-wow\\/tests\\/skills\\.test\\.js$",
+      "re": "\\/\\^## 6\\\\\\. Record the verdict\\$\\/m",
+      "to": "/^## When the owner judged a phase of a plan$$/m",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "in": "^scripts\\/next\\.js$",
+      "re": "fromPlan\\.startsWith\\('Next: phase'\\)",
+      "to": "fromPlan.startsWith('Next: open-pr')",
+      "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict. Of what the plan can ask for, only a phase that landed and still reads planned goes to open-pr."
+    },
+    {
+      "in": "^tests\\/next\\.test\\.js$",
+      "re": "map\\.indexOf\\('## Sessions'\\)",
+      "to": "map.indexOf('## When the project has a plan')",
+      "why": "The table of the router ends where the section about a plan begins, which now names the words of phase.js."
     }
   ],
   "gone": [
@@ -984,6 +1092,12 @@
       "re": "pr-gate",
       "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "-"
+    },
+    {
+      "name": "the skill phase",
+      "re": "`phase` skill|\\*\\*phase\\*\\* skill|skills/phase/|'skills', 'phase'|Next: phase\\b",
+      "except": "^(README\\.md|tests/records\\.test\\.js)",
+      "why": "Left on purpose: phase.js and the word."
     }
   ]
 }

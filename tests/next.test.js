@@ -379,9 +379,9 @@ test('the command line prints the same lines and exits 0 whatever the records sa
 test('every skill the router names exists, and every skill of the layer is named by it', () => {
   const skills = fs.readdirSync(path.join(ROOT, 'skills')).filter((d) => fs.existsSync(path.join(ROOT, 'skills', d, 'SKILL.md')));
   const map = fs.readFileSync(path.join(ROOT, 'skills', 'whats-next', 'SKILL.md'), 'utf8');
-  const table = map.slice(map.indexOf('## New work'), map.indexOf('## Sessions'));
+  const table = map.slice(map.indexOf('## New work'), map.indexOf('## When the project has a plan'));
   const named = new Set((table.match(/`([a-z-]+)`/g) || []).map((s) => s.slice(1, -1)));
-  for (const s of skills.filter((x) => !['whats-next', 'record-decision', 'phase', 'learn-from-mistakes', 'screen-review'].includes(x))) assert.ok(named.has(s), 'the table of `whats-next` does not name the skill `' + s + '`');
+  for (const s of skills.filter((x) => !['whats-next', 'record-decision', 'learn-from-mistakes', 'screen-review'].includes(x))) assert.ok(named.has(s), 'the table of `whats-next` does not name the skill `' + s + '`');
   // The core is installed with every layer: the table and the script may send work to its skills.
   const CORE = path.join(ROOT, 'skills');
   const core = fs.readdirSync(CORE).filter((d) => fs.existsSync(path.join(CORE, d, 'SKILL.md')));
@@ -462,7 +462,7 @@ test('a phase that landed and still reads planned is recorded before anything el
   assert.strictEqual(specs.markLanded(t.spec, '2026-12-19', 'https://github.com/acme/shop/pull/7'), true);
   const r = at(t.home);
   assert.strictEqual(r.flight, true);
-  assert.match(nextLine(r), /^Next: phase - P1 "Export the sales of a day" landed and the plan still reads planned.*phase\.js set P1 built/);
+  assert.match(nextLine(r), /^Next: open-pr - P1 "Export the sales of a day" landed and the plan still reads planned.*phase\.js set P1 built/);
 });
 
 test('with two phases waiting for the owner no other is offered, and with one the next is', () => {

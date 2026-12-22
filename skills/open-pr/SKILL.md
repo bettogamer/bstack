@@ -105,12 +105,17 @@ tell the owner what is left on their side, clean the branch. After a one-way doo
 recipe says to read it (the rows a migration rewrote: how many, and two of them by eye), and
 tell the owner what you saw.
 
-When the spec carries a `Phase:` line, the phase is built now and not before. The `phase` skill
-of the core from its step 4: `phase.js set <ID> built`, and commit the plan. Then ask the owner
+When the spec carries a `Phase:` line, the phase is built now and not before:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" set <ID> built
+```
+
+Commit the plan. Then ask the owner
 for the one thing no agent did: to look at it where it is deployed. One message with the
 address, the role to enter as, the steps, and what they should see (the "Shows" of the phase,
-with the values of the spec). End the turn. Their answer is a verdict, and that skill records it
-(its step 6, with the deployed address as `--client`). A `fail` is something broken in code
+with the values of the spec). End the turn. Their answer is a verdict, and `prove-it-works`
+records it (its section on a phase of a plan, with the deployed address as `--client`). A `fail` is something broken in code
 that landed: `fix`.
 
 ## When there is no recipe
