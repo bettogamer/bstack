@@ -173,10 +173,6 @@
       "why": "The entry of bstack-web is removed."
     },
     {
-      "file": "README.md",
-      "why": "Describes three plugins section by section; rewritten once, at the end of the step."
-    },
-    {
       "file": "skills/whats-next/SKILL.md",
       "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
     },
@@ -1190,97 +1186,373 @@
       "re": "    resultChars: \\{\\}, bigBy: \\{\\}, promptImages: 0, resultImages: 0 \\}\\);",
       "to": "    resultChars: {}, bigBy: {}, skills: {}, promptImages: 0, resultImages: 0 });",
       "why": "The figures of a window now carry the skills that were opened."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "/bstack:define\\b(?!-)",
+      "to": "/bstack:write-spec",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`skills/define/`",
+      "to": "`skills/write-spec/`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "/bstack:build\\b(?!-)",
+      "to": "/bstack:build-from-spec",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`skills/build/`",
+      "to": "`skills/build-from-spec/`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "/bstack:review\\b(?!-)",
+      "to": "/bstack:code-review",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`skills/review/`",
+      "to": "`skills/code-review/`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "/bstack:walk\\b(?!-)",
+      "to": "/bstack:prove-it-works",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`skills/walk/`",
+      "to": "`skills/prove-it-works/`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "/bstack:deliver\\b(?!-)",
+      "to": "/bstack:open-pr",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`skills/deliver/`",
+      "to": "`skills/open-pr/`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "/bstack:next\\b(?!-)",
+      "to": "/bstack:whats-next",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`skills/next/`",
+      "to": "`skills/whats-next/`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "/bstack:plan\\b(?!-)",
+      "to": "/bstack:plan-milestone",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`skills/plan/`",
+      "to": "`skills/plan-milestone/`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "/bstack:adr\\b(?!-)",
+      "to": "/bstack:record-decision",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`skills/adr/`",
+      "to": "`skills/record-decision/`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "/bstack:retro\\b(?!-)",
+      "to": "/bstack:learn-from-mistakes",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`skills/retro/`",
+      "to": "`skills/learn-from-mistakes/`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "/bstack:screens\\b(?!-)",
+      "to": "/bstack:screen-review",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`skills/screens/`",
+      "to": "`skills/screen-review/`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "bstack grows in layers, and a project installs the core plus the layer for its platform:",
+      "to": "bstack is one plugin with the same steps in any project. What still lives in a plugin of its own is on its way in:",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "\\| `bstack` \\| The core: what holds in any project, whatever the language or platform\\. \\| v0\\.18\\.0 \\([^)]*\\) \\|",
+      "to": "| `bstack` | The workflow, the same in any project: a short spec the owner approves, each criterion built test first, a review and a proof by agents that did not write the code, and a pull request the owner merges. Around it, the tools: a plan in phases, decision records, the reading of screens, a retrospective and a scoreboard. What a web project adds is under `tech/web/`. | v0.19.0 (one hook with eleven rules, a session size notice, a notice of the next step, twelve skills, six agents) |",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "\\| `bstack` \\| Web projects:[^\\n]*\\n",
+      "to": "",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "Each new piece goes where it belongs: general pieces in the core, platform-specific ones in their layer\\. A piece that turns out to be general moves to the core once a second platform needs it\\.",
+      "to": "What a technology needs is an adapter and what it knows, under `tech/`, never a step of its own. `bstack-wow` and `bstack-client` are moving into the one plugin.",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "## What's inside the core \\(v0\\.18\\.0\\)",
+      "to": "## The tools (v0.19.0)",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "## What's inside bstack \\(v0\\.18\\.0\\)",
+      "to": "## The steps of a change (v0.19.0)",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "Lives in ``\\. It only acts in",
+      "to": "The steps only act in",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "The `phase` skill \\(`\\/bstack:phase`, and Claude reaches for it when you say \"start P3\"\\) is the procedure around these commands, one phase per session:",
+      "to": "The procedure around these commands is in three steps, one phase per session (`whats-next` opens a phase when you say \"start P3\", `open-pr` marks it built, `prove-it-works` records your verdict):",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`hooks/pr-gate\\.js`(?: \\(same hook\\))? \\| (?:`PreToolUse` hook|Rules?) \\| (?:Rule )?`([a-z-]+)`",
+      "to": "`hooks/rules/$1.js` | Rule | `$1`",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`next\\.js` of that layer reads the plan",
+      "to": "`next.js` reads the plan",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "through the `phase` skill",
+      "to": "through the `prove-it-works` skill",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "claude plugin install bstack@bstack-local   # only if you build web projects\\n",
+      "to": "",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "\\| `screens\\.md` \\| Reference \\| What the web adds",
+      "to": "| `tech/web/screen-review.md` | Reference | What the web adds",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "skills/define/",
+      "to": "skills/write-spec/",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "skills/build/",
+      "to": "skills/build-from-spec/",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "skills/review/",
+      "to": "skills/code-review/",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "skills/walk/",
+      "to": "skills/prove-it-works/",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "skills/deliver/",
+      "to": "skills/open-pr/",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "skills/next/",
+      "to": "skills/whats-next/",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "skills/plan/",
+      "to": "skills/plan-milestone/",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "skills/adr/",
+      "to": "skills/record-decision/",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "skills/retro/",
+      "to": "skills/learn-from-mistakes/",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "skills/screens/",
+      "to": "skills/screen-review/",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": ",? of the core\\b",
+      "to": "",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "`agents/\\*\\.md` \\(the five\\)",
+      "to": "`agents/*.md` (the six)",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^README\\.md$",
+      "re": "\\*\\*The bridge with `write-spec`\\*\\* of bstack",
+      "to": "**The bridge with `write-spec`**",
+      "why": "The README describes one plugin with the steps of a change and the tools around them."
     }
   ],
   "gone": [
     {
       "name": "the plugin bstack-web",
       "re": "(?<![.\\w])bstack-web(?!\\.json|\\\\\\.json|\\w)(?!(?<='bstack-web)')",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Still read under the old word, on purpose, until the step that retires double names: the file .claude/bstack-web.json (the single file comes with setup-project), and the folders bstack-web/ in the git directory and .bstack-web in the work tree, because Importaciones and Briefly both had a change under way when this was built."
     },
     {
       "name": "the skill define",
       "re": "`define`|Next: define\\b|^name: define$|skills/define/|(?<!\\(`)define-<app>",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: `models.define` in the file of the project, and the verb in prose (\"the next to define is P2\")."
     },
     {
       "name": "the skill build",
       "re": "`build`|Next: build\\b(?!-)|^name: build$|skills/build/",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: build.js, the recipe build-<app>, the row `build` of a record, `models.build`, and the noun in prose (\"an open build\")."
     },
     {
       "name": "the skills define and build, in plain text",
       "re": "(?<=\\b[Tt]he )(define|build)(?= (and fix )?skills?\\b)|(?<=skill `)(define|build)(?=`)",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "-"
     },
     {
       "name": "the skill review",
       "re": "`review`(?= skill)|(?<=\\b[Tt]he )review(?= (and fix )?skills?\\b)|(?<=skill `)review(?=`)|Next: review\\b(?!-)|^name: review$|skills/review/|then `review`,",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: review.js, the recipe review-<app>, the row and the folder `review` of a record, the rule review-before-pr."
     },
     {
       "name": "the skill walk, its script, its rule, its recipe and its agent",
       "re": "`walk`(?= skill)|(?<=\\b[Tt]he )walk(?= (and fix )?skills?\\b)|(?<=skill `)walk(?=`)|Next: walk\\b(?!-)|^name: walk$|skills/walk/|walk(\\\\?)\\.js(?!on)|walk-before-pr|(?<!\\(`)walk-<app>|\\bwalker\\b|row\\('walk'|- Walk: ",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: `walk` as what a criterion is proven by, which every spec already written carries; walk-run.json and the folder walk/ of a record; and the word in prose, because in a web project the proof is a walk."
     },
     {
       "name": "the skill deliver, its script and its recipe",
       "re": "`deliver`(?= skill)|(?<=\\b[Tt]he )deliver(?= (and fix )?skills?\\b)|(?<=skill `)deliver(?=`)|Next: deliver\\b(?!-)|^name: deliver$|skills/deliver/|deliver(\\\\?)\\.js(?!on)|Deliver: |row\\('delivery'|(?<!\\(`)deliver-<app>|`deliver`",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: the record deliver.json and deliver-body.md, and the verb in prose."
     },
     {
       "name": "the skill next",
       "re": "`next`(?= skill)|(?<=skill `)next(?=`)|Next: next\\b(?!-)|^name: next$|skills/next/|'skills', 'next'",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: next.js and \"the `next` script\", which is that file."
     },
     {
       "name": "the skill plan",
       "re": "`plan`(?= skill)|(?<=\\b[Tt]he )plan(?= (and fix )?skills?\\b)|(?<=skill `)plan(?=`)|Next: plan\\b(?!-)|^name: plan$|skills/plan/|`plan`|'skills', 'plan'",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: the folder docs/plan of a project and the word in prose."
     },
     {
       "name": "the skill adr",
       "re": "`adr`(?= skill)|(?<=\\b[Tt]he )adr(?= (and fix )?skills?\\b)|(?<=skill `)adr(?=`)|Next: adr\\b(?!-)|^name: adr$|skills/adr/|`adr`|'skills', 'adr'",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: adr.js and the folders docs/adr of a project: they name what is written, a decision record."
     },
     {
       "name": "the skill retro",
       "re": "`retro`(?= skill)|(?<=\\b[Tt]he )retro(?= (and fix )?skills?\\b)|(?<=skill `)retro(?=`)|Next: retro\\b(?!-)|^name: retro$|skills/retro/|`retro`|'skills', 'retro'",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: retro-evidence.js, and `retro` in a transcript written before the rename."
     },
     {
       "name": "the skill screens",
       "re": "`screens`(?= skill)|(?<=\\b[Tt]he )screens(?= (and fix )?skills?\\b)|(?<=skill `)screens(?=`)|Next: screens\\b(?!-)|^name: screens$|skills/screens/|'skills', 'screens'",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: `screens` as the key of a project's design setting and of a reader's report."
     },
     {
       "name": "the recipe screens-<app>, the file tech/web/screens.md and the agent design-reader",
       "re": "screens-<app>|tech/web/screens\\.md|'web', 'screens\\.md'|\\bdesign-reader\\b",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: plugins/bstack-wow/screens.md, until WoW comes in."
     },
     {
       "name": "the hook pr-gate.js",
       "re": "pr-gate",
-      "except": "^(README\\.md|tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
+      "except": "^(tests/records\\.test\\.js|plugins/bstack-(wow|client)/)",
       "why": "-"
     },
     {
       "name": "the skill phase",
       "re": "`phase` skill|\\*\\*phase\\*\\* skill|skills/phase/|'skills', 'phase'|Next: phase\\b",
-      "except": "^(README\\.md|tests/records\\.test\\.js)",
+      "except": "^(tests/records\\.test\\.js)",
       "why": "Left on purpose: phase.js and the word."
     }
   ]
