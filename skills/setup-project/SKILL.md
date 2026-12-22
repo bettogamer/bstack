@@ -30,6 +30,10 @@ Each `NOT SEEN` line names the flag that answers it. Run the script again with t
 - The language of the code (`--code-language`): read the names the line lists and say the
   language they are written in. Do not ask the owner what the names already say.
 - The languages of the screens (`--screen-languages`): ask the owner.
+- How an addon is proven in the game (`--proof-script`, `--proof-clients`, `--proof-deploy`,
+  `--proof-reader`): its `AGENTS.md` and its `scripts/` folder say most of it. What they do not
+  say, ask the owner. An addon the test bench does not know is registered there first, and
+  that is theirs to do.
 
 Ask in one message everything that is theirs to answer. When the owner says something the
 script saw is wrong, their word goes in with the flag.
