@@ -94,11 +94,11 @@ function built(t, o = {}) {
   assert.strictEqual(closed.code, 0, closed.lines.join('\n'));
 }
 
-test('outside a web project, and with nothing under way, there is no next step', () => {
+test('in a project that is neither web nor an addon, and with nothing under way, there is no next step', () => {
   const plain = repo('bstack-next-plain-', { name: 'docs' });
   let r = at(plain);
   assert.strictEqual(r.flight, false);
-  assert.match(nextLine(r), /NONE.*not a web project/);
+  assert.match(nextLine(r), /NONE.*is neither a web project \(its package\.json declares no check\) nor an addon/);
   const product = repo('bstack-next-idle-', { name: 'app', scripts: { check: 'x' } });
   r = at(product);
   assert.strictEqual(r.code, 0);

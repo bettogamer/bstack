@@ -38,6 +38,7 @@ const notes = require('./notes.js');
 const delivers = require('./pr.js');
 const plans = require('./lib/plan.js');
 const config = require('./lib/config.js');
+const tech = require('./lib/tech.js');
 
 const ALSO = 2;
 // Briefly, 2026-12-20: the `Model:` line came out in 0 of 13 sessions, because the project had no
@@ -394,7 +395,7 @@ function route(o) {
   if (!place) return { code: 1, flight: false, lines: ['Next: UNKNOWN - ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
   if (!place.product) return { code: 1, flight: false, lines: ['Next: UNKNOWN - the product named in ' + path.join(place.here, place.config) + ' (' + place.productNamed + ') is not a git repository.'] };
   const product = place.product;
-  if (!checks.isWebProject(product)) return { code: 0, flight: false, lines: ['Next: NONE - ' + product + ' is not a web project (its package.json declares no check).' + (place.productNamed ? '' : ' If the product is another repository, `setup.js --product <dir> --write` names it in ' + place.config + '.')] };
+  if (!tech.of(product)) return { code: 0, flight: false, lines: ['Next: NONE - ' + product + ' is ' + tech.NEITHER + ': no step of bstack can run its checks.' + (place.productNamed ? '' : ' If the product is another repository, `setup.js --product <dir> --write` names it in ' + place.config + '.')] };
 
   const branch = branchOf(product);
   const sha = git(product, ['rev-parse', 'HEAD']);

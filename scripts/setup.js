@@ -22,6 +22,7 @@ const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 const checks = require('./check.js');
 const config = require('./lib/config.js');
+const tech = require('./lib/tech.js');
 
 const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
 const ORDER = ['product', 'specs', 'language', 'client', 'fix', 'design', 'models'];
@@ -129,12 +130,11 @@ function screenLanguages(root, files) {
   return [...seen].map(([code, where]) => ({ code, where }));
 }
 
-// What kind of project a repository is, in words, or null.
-function kind(root, files) {
-  const scripts = [checks.QUICK, checks.FULL].filter((s) => { try { return typeof JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts[s] === 'string'; } catch (_) { return false; } });
-  if (scripts.length) return 'a web project (its package.json declares ' + scripts.join(' and ') + ')';
-  const toc = files.find((f) => /\.toc$/i.test(f) && !NOT_OURS.test('/' + f));
-  if (toc) return 'a World of Warcraft addon (' + toc + '); its steps are still in the bstack-wow plugin';
+// What kind of project a repository is, in words, or null. lib/tech.js decides which.
+function kind(root) {
+  const is = tech.of(root);
+  if (is === tech.WEB) return tech.WORDS[is] + ' (its package.json declares ' + [tech.QUICK, tech.FULL].filter((s) => typeof tech.scripts(root)[s] === 'string').join(' and ') + ')';
+  if (is === tech.WOW) return tech.WORDS[is] + ' (' + tech.tocs(root).join(', ') + ')';
   return null;
 }
 
@@ -172,8 +172,8 @@ function look(o) {
   if (productNamed && !product) return refused('the product "' + productNamed + '" is not a git repository (looked in ' + config.expand(productNamed, here) + '). Give the folder of the code with --product <dir>.');
   if (productNamed && path.resolve(product) !== here) file.product = productNamed;
   const files = tracked(product);
-  const what = kind(product, files);
-  lines.push('Product: ' + product + (what ? ' - ' + what : ' - neither a web project nor an addon: no step of bstack can run its checks yet'));
+  const what = kind(product);
+  lines.push('Product: ' + product + (what ? ' - ' + what : ' - ' + tech.NEITHER + ': no step of bstack can run its checks'));
   if (!what && !productNamed) unseen.push('where the code is, if it is another repository: --product <dir>');
 
   // The specs.

@@ -1,0 +1,70 @@
+'use strict';
+// bstack · which technology a repository is. The one place that asks.
+//
+// A step is the same in every project. A technology gives it two things and nothing else: how
+// the full check runs, and how a change is proven (the driver of `proof.js`).
+//
+//   web   the package.json at its root declares a check    its `check:full` script                  `browser`: an agent walks the application
+//   wow   it has a .toc of its own (an addon)              luac, luacheck, taintlint and the tests  `pg`: the owner walks a script in the game
+//
+// A repository that is neither has no step that can run its checks: `next.js` says so, and the
+// rules of a pull request say nothing there.
+
+const fs = require('fs');
+const path = require('path');
+
+const WEB = 'web';
+const WOW = 'wow';
+const FULL = 'check:full';
+const QUICK = 'check';
+const DRIVERS = { [WEB]: 'browser', [WOW]: 'pg' };
+const WORDS = { [WEB]: 'a web project', [WOW]: 'a World of Warcraft addon' };
+const NEITHER = 'neither a web project (its package.json declares no check) nor an addon (it has no .toc of its own)';
+// Folders whose .toc is not of this repository, or is not an addon that ships.
+const NOT_OURS = new Set(['libs', 'lib', 'vendor', 'related-addons', 'related-addon', 'dist', 'build', 'node_modules', 'tests', 'test', 'spec', 'scripts', 'tools', 'docs']);
+const DEPTH = 2;
+
+// The scripts of the package.json at the repository root, or null when there is none.
+function scripts(root) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    return pkg && typeof pkg.scripts === 'object' && pkg.scripts ? pkg.scripts : {};
+  } catch (_) { return null; }
+}
+
+function isWeb(root) {
+  const s = root ? scripts(root) : null;
+  return !!s && (typeof s[FULL] === 'string' || typeof s[QUICK] === 'string');
+}
+
+// A table of contents of an addon carries directives (`## Interface: 110207`). A file of another
+// tool that happens to end in .toc does not.
+function isToc(file) {
+  try { return /^##\s*[A-Za-z][\w-]*\s*:/m.test(fs.readFileSync(file, 'utf8').slice(0, 4096)); } catch (_) { return false; }
+}
+
+// The .toc files of the addons this repository ships, as paths from its root: at the root or up
+// to two folders down, and never inside a library or the code of somebody else.
+function tocs(root) {
+  const found = [];
+  const walk = (dir, left) => {
+    let entries;
+    try { entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true }); } catch (_) { return; }
+    for (const e of entries) {
+      const rel = dir ? dir + '/' + e.name : e.name;
+      if (e.isFile()) { if (/\.toc$/i.test(e.name) && isToc(path.join(root, rel))) found.push(rel); }
+      else if (e.isDirectory() && left > 0 && !e.name.startsWith('.') && !NOT_OURS.has(e.name.toLowerCase())) walk(rel, left - 1);
+    }
+  };
+  walk('', DEPTH);
+  return found.sort();
+}
+
+// 'web', 'wow' or null. A repository that is both is web: its package.json says what a check is.
+function of(root) {
+  if (!root) return null;
+  if (isWeb(root)) return WEB;
+  return tocs(root).length ? WOW : null;
+}
+
+module.exports = { WEB, WOW, FULL, QUICK, DRIVERS, WORDS, NEITHER, scripts, isWeb, tocs, of };

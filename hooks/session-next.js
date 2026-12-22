@@ -5,7 +5,7 @@
 // to open, it puts what the records say in
 // front of the agent: the state of each step and the one that comes next. The owner used to
 // carry that line from one session to the next by hand. It says nothing when no change is under
-// way, outside a web project, or in a project that is not set up for bstack (it has no
+// way, in a project of no technology bstack knows, or in a project that is not set up for bstack (it has no
 // `.claude/bstack.json`), so a session about something else pays nothing. What it prints
 // is added to the agent's context. Fails silent: an error of our own never stops a session.
 

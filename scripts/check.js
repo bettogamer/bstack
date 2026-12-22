@@ -19,9 +19,9 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
+const tech = require('./lib/tech.js');
 
-const FULL = 'check:full';
-const QUICK = 'check';
+const { FULL, QUICK, scripts } = tech;
 
 function git(root, args, env) {
   const r = spawnSync(bin('git'), args, { cwd: root, encoding: 'utf8', env: env || process.env });
@@ -29,20 +29,6 @@ function git(root, args, env) {
 }
 
 const repoRoot = (dir) => git(dir, ['rev-parse', '--show-toplevel']);
-
-// The scripts of the package.json at the repository root, or null when there is none.
-function scripts(root) {
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    return pkg && typeof pkg.scripts === 'object' && pkg.scripts ? pkg.scripts : {};
-  } catch (_) { return null; }
-}
-
-// A web project, for bstack: a git repository whose root package.json declares a check.
-function isWebProject(root) {
-  const s = root ? scripts(root) : null;
-  return !!s && (typeof s[FULL] === 'string' || typeof s[QUICK] === 'string');
-}
 
 function packageManager(root) {
   try {
@@ -197,4 +183,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { FULL, QUICK, check, parseArgs, repoRoot, isWebProject, packageManager, workingTree, headTree, sameCode, notCode, readStamp, writeStamp, stampCovers, stampFile };
+module.exports = { FULL, QUICK, check, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, readStamp, writeStamp, stampCovers, stampFile };
