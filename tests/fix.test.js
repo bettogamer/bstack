@@ -63,7 +63,7 @@ test('a fix opens from the owner\'s words and up to three criteria written befor
   assert.match(last(go(root, 'fix', '--expect', 'x', '--proof', 'unit')), /NOT OPENED.*--asked/);
   assert.match(last(go(root, 'fix', '--asked', ASKED)), /NOT OPENED.*--expect/);
   assert.match(last(go(root, 'fix', '--asked', ASKED, '--expect', 'x')), /NOT OPENED.*how it is proven/);
-  assert.match(last(go(root, 'fix', '--asked', ASKED, '--expect', 'a', '--proof', 'unit', '--expect', 'b', '--proof', 'unit', '--expect', 'c', '--proof', 'unit', '--expect', 'd', '--proof', 'unit')), /NOT OPENED.*up to 3.*define/);
+  assert.match(last(go(root, 'fix', '--asked', ASKED, '--expect', 'a', '--proof', 'unit', '--expect', 'b', '--proof', 'unit', '--expect', 'c', '--proof', 'unit', '--expect', 'd', '--proof', 'unit')), /NOT OPENED.*up to 3.*write-spec/);
   fs.writeFileSync(path.join(root, 'app.js'), 'process.exit(0);\n');
   assert.match(last(open(root)), /NOT OPENED.*opened before its code/);
   sh(root, ['checkout', '-q', '--', 'app.js']);
@@ -140,7 +140,7 @@ test('a fix that outgrew the route, or touches what the project says a fix never
   stamp(root, checks.QUICK);
   const text = go(root, 'close').lines.join('\n');
   assert.match(text, /changes 15 lines of product code, tests apart, and a fix is up to 10/);
-  assert.match(text, /touches db\/migrations\/002\.sql.*define/);
+  assert.match(text, /touches db\/migrations\/002\.sql.*write-spec/);
   assert.match(text, /NOT CLOSED/);
 });
 

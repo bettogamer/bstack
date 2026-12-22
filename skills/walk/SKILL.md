@@ -27,7 +27,7 @@ If there is none, write it first (last section).
 
 ## 2. Find the criteria
 
-The acceptance criteria are in the spec the owner approved (the `define` skill writes it).
+The acceptance criteria are in the spec the owner approved (the `write-spec` skill writes it).
 What `start` refuses about the spec is not worked around.
 
 A change from before there were specs may have a written list instead: add the

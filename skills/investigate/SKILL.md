@@ -51,7 +51,7 @@ Stop when the question is answered, not when the area is understood.
 ## 4. What the answer turns up
 
 - A bug, or something that should change: say it in one line and name the route it would take
-  (in a web project, `fix` or `define`). Do not start it.
+  (in a web project, `fix` or `write-spec`). Do not start it.
 - A document that says the opposite of the code: say which, and which one you believe.
 - Nothing is written to a file unless the owner asks. When they do, it goes where the
   repository keeps such notes, with the date and the commit it was read at: a note about the

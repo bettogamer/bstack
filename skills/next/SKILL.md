@@ -54,14 +54,14 @@ the script says and ask what the branch is.
 
 | It is | Route |
 |---|---|
-| A feature, or a change a user will notice | `define`. When the owner has approved the spec, in a new session: `build`, then `review`, `walk` and `deliver` in that same session |
-| An idea that needs more than one change: several specs, weeks of work, an iteration | `plan`, of the core. It cuts the idea into phases the owner signs; each phase is then one change, opened with `define` (next section) |
+| A feature, or a change a user will notice | `write-spec`. When the owner has approved the spec, in a new session: `build`, then `review`, `walk` and `deliver` in that same session |
+| An idea that needs more than one change: several specs, weeks of work, an iteration | `plan`, of the core. It cuts the idea into phases the owner signs; each phase is then one change, opened with `write-spec` (next section) |
 | The owner says a pull request was merged, or asks to merge | `deliver` |
 | A question, or something to find out | `investigate`, of the core. No branch, no records, no pull request |
 | Something broken in code that already landed, or a change so small that the owner's sentence is its whole contract (a text, an order, a size) | `fix`, in this session. Its script refuses what outgrows it; never write a spec after the code to get a change through |
 | Something a review or a walk found in a change still being built | `build`, as one more slice of that change. Not `fix` |
-| Something that works and is too slow | `define`, after telling the owner that this ritual has no route of its own for it. Measure before defining, with `investigate`: today's figure, the data it was taken with and how go into the spec, and the criterion carries the figure to reach ("with 5,000 rows the list shows in under a second"). No step of the ritual times anything: after the build, measure again the same way and give the owner both figures before `deliver`. Not `fix`, however small the cure: it has nowhere to keep the first figure and a test of time is not an honest red |
-| A change no user should notice: a refactor, a dependency raised | `define`, after telling the owner the same. The criteria are what must stay as it is: the main paths through what moves, as a user sees them today, each proven by a walk (a test that passes before the change has no red for `build.js`). The spec names what moves by what it does, not by file. Tests that pin today's behaviour are written and seen green before anything moves. Not `fix`: its size limit refuses it |
+| Something that works and is too slow | `write-spec`, after telling the owner that this ritual has no route of its own for it. Measure before defining, with `investigate`: today's figure, the data it was taken with and how go into the spec, and the criterion carries the figure to reach ("with 5,000 rows the list shows in under a second"). No step of the ritual times anything: after the build, measure again the same way and give the owner both figures before `deliver`. Not `fix`, however small the cure: it has nowhere to keep the first figure and a test of time is not an honest red |
+| A change no user should notice: a refactor, a dependency raised | `write-spec`, after telling the owner the same. The criteria are what must stay as it is: the main paths through what moves, as a user sees them today, each proven by a walk (a test that passes before the change has no red for `build.js`). The spec names what moves by what it does, not by file. Tests that pin today's behaviour are written and seen green before anything moves. Not `fix`: its size limit refuses it |
 | Anything that is not code of the product (material from a client, a tracker, a message to send) | The project's own skills; where the project keeps a record of its client with the bstack-client plugin, what arrives from the client is `intake` and what goes out to ask them is `questionnaire`. This ritual does not apply |
 
 When it fits two rows, or none, ask the owner which; do not pick the lighter one. What stores
@@ -98,7 +98,7 @@ The five agents of this layer, and the `design-reader` of the core, name their o
 project names another under `models` for an agent (`builder`, `walker`, `design-reader`,
 `standards-reviewer`, `spec-reviewer`, `bug-hunter`), pass that one when you launch it.
 
-A line starting with `Model:` names the model the session of `define` or of `build` runs on:
+A line starting with `Model:` names the model the session of `write-spec` or of `build` runs on:
 `fable` to define and `opus` to build, unless the project names another under `models`. When
 this session is on a different one, tell the owner before starting; they change it, you do not.
 A session that stops before that step (a spec approved, a verdict recorded, a session past its
@@ -114,5 +114,5 @@ holds the file:
 { "product": "../shop", "specs": "docs/specs", "models": { "define": "opus" } }
 ```
 
-Take `product` and `specs` from the recipes `build-<app>` and `define-<app>`; do not guess them.
+Take `product` and `specs` from the recipes `build-<app>` and `spec-<app>`; do not guess them.
 `fix` (skill `fix`) and `design` (skill `walk`) go in the same file.

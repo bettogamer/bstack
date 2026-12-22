@@ -34,7 +34,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" fix --asked "<the owner's words>" 
   the application, and `walk` alone when only the screen can show it (a size, a colour).
 - If what must happen is a choice (an error or a fallback, which of two texts), ask the owner
   that one question before opening. If their answer changes what users were promised and not
-  only what was broken, it is a change: say so, and it goes through `define`.
+  only what was broken, it is a change: say so, and it goes through `write-spec`.
 - When the script says another change is under way in this checkout, never move or remove that
   change's work to make room.
 - When the script lists changes that landed in the last days and users are hitting the fault

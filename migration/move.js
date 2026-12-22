@@ -5,24 +5,36 @@
 
 const fs = require('fs');
 const path = require('path');
-const { ROOT, TABLE, TEXT, git, tracked, destination, rename, own, byHand } = require('./lib.js');
+const { ROOT, TABLE, TEXT, git, tracked, baseFiles, baseText, places, rename, own, byHand } = require('./lib.js');
 
 let moved = 0, removed = 0, edited = 0;
-for (const file of tracked()) {
-  if (own(file)) continue;
-  if (TABLE.removed.some((r) => r.file === file)) { git(['rm', '-q', '--', file]); removed++; continue; }
-  const to = destination(file);
-  if (to === file) continue;
+const here = new Set(tracked());
+for (const file of baseFiles()) {
+  if (TABLE.removed.some((r) => r.file === file)) { if (here.has(file)) { git(['rm', '-q', '--', file]); removed++; } continue; }
+  const [to, ...before] = places(file);
+  if (here.has(to)) continue;
+  const from = before.find((p) => here.has(p));
+  if (!from) { process.stderr.write('Move: FAILED - ' + file + ' of the base is in none of the places the table gives it\n'); process.exit(1); }
   fs.mkdirSync(path.dirname(path.join(ROOT, to)), { recursive: true });
-  const r = git(['mv', '--', file, to]);
-  if (!r.ok) { process.stderr.write('Move: FAILED - ' + file + ' -> ' + to + ': ' + r.err); process.exit(1); }
+  const r = git(['mv', '--', from, to]);
+  if (!r.ok) { process.stderr.write('Move: FAILED - ' + from + ' -> ' + to + ': ' + r.err); process.exit(1); }
   moved++;
 }
-for (const file of tracked()) {
-  if (own(file) || byHand(file) || !TEXT.test(file)) continue;
-  const full = path.join(ROOT, file);
-  const before = fs.readFileSync(full, 'utf8');
-  const after = rename(before, file);
-  if (after !== before) { fs.writeFileSync(full, after); edited++; }
+// The text of a file is written from the base, never from what is there: running this twice, or
+// after the table changed, gives the same bytes.
+for (const file of baseFiles()) {
+  if (TABLE.removed.some((r) => r.file === file)) continue;
+  const to = places(file)[0];
+  if (own(to) || byHand(to) || !TEXT.test(to)) continue;
+  const full = path.join(ROOT, to);
+  const after = rename(baseText(file), to);
+  if (after !== fs.readFileSync(full, 'utf8')) { fs.writeFileSync(full, after); edited++; }
 }
+// The folders the move emptied.
+const prune = (dir) => {
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return;
+  for (const d of fs.readdirSync(dir)) prune(path.join(dir, d));
+  if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+};
+for (const d of ['skills', 'agents', 'plugins', 'scripts', 'hooks', 'tests']) prune(path.join(ROOT, d));
 process.stdout.write('Move: ' + moved + ' moved, ' + removed + ' removed, ' + edited + ' renamed inside. Run verify.js and the tests.\n');

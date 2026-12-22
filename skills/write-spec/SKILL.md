@@ -1,5 +1,5 @@
 ---
-name: define
+name: write-spec
 description: The procedure for agreeing what a web change is before anything is built. It ends in one short spec the owner approves, with the acceptance criteria that the review and the walk will hold the code to. Use when the owner brings a feature, a change or a request to build, says "define", "definamos", "abre la feature" or "spec", or when a review or a walk is refused because the spec is a draft or was edited.
 ---
 
@@ -17,14 +17,14 @@ Copy the steps to your task list. Define in one session and build in another.
 
 ## 1. Find the recipe
 
-The recipe is a skill of the project named `define-<app>`: where specs live, which sources to
+The recipe is a skill of the project named `spec-<app>` (`define-<app>` in a project set up before the step was renamed): where specs live, which sources to
 read and how, who decides what, the words of the domain. Look for it in `.claude/skills/` of
 the repository you are in and of the product repository. If there is none, write it first
 (last section).
 
 ## 1b. When the change is a phase of a plan
 
-`next.js` names it (`Next: define - P3 ...`), or the owner does. Open it with the `phase` skill
+`next.js` names it (`Next: write-spec - P3 ...`), or the owner does. Open it with the `phase` skill
 of the core, its steps 1 and 2: `phase.js open P3` prints the contract of the phase, or the
 list of what blocks it. A blocked phase is not defined; report the list as it is.
 
@@ -215,7 +215,7 @@ and how they are named; which documents say what the product must do, and how to
 without loading them whole; who decides what (the owner, a client) and what to do while a
 client's answer is pending; the words of the domain and the language specs are written in; the
 rules every change of this product must meet (roles, sizes, permissions). Write
-`.claude/skills/define-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`, with real
+`.claude/skills/spec-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`, with real
 paths and names, nothing left as a placeholder. Write the folder of specs in `.claude/bstack-web.json` too,
 as `{ "specs": "<folder>" }`, keeping any key the file already has: the router reads it to see
 a spec that waits to be built.

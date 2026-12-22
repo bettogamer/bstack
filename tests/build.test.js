@@ -191,7 +191,7 @@ test('a list of criteria nobody approved opens no build, and the review is shown
   const { root, spec } = setup();
   const list = path.join(tmp('bstack-build-list-'), 'criteria.md');
   fs.writeFileSync(list, '# Old change\n\n<!-- bstack:criteria -->\n- C1: the button downloads a file\n');
-  assert.match(last(go(root, 'start', '--spec', list)), /NOT OPENED.*no `Spec:` line.*define/);
+  assert.match(last(go(root, 'start', '--spec', list)), /NOT OPENED.*no `Spec:` line.*write-spec/);
   assert.strictEqual(builds.read(root), null);
   assert.strictEqual(builds.needsTest({ proof: 'walk' }), false);
   assert.strictEqual(builds.needsTest({}), false);

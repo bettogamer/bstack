@@ -1,6 +1,6 @@
 ---
 name: adr
-description: The procedure for recording why a decision was made, in a short architecture decision record, and for replacing one when the decision changes. Use when a decision is taken that will outlive the change it was taken in and that someone would later want to undo, when the owner says "ADR", "registra esta decisión" or "deja escrito por qué", when a decision on record is being reversed, or when `plan` or `define` send a row of their decisions table here. Not for a rule of how to work, and not for asking why something is the way it is (that is `investigate`).
+description: The procedure for recording why a decision was made, in a short architecture decision record, and for replacing one when the decision changes. Use when a decision is taken that will outlive the change it was taken in and that someone would later want to undo, when the owner says "ADR", "registra esta decisión" or "deja escrito por qué", when a decision on record is being reversed, or when `plan` or `write-spec` send a row of their decisions table here. Not for a rule of how to work, and not for asking why something is the way it is (that is `investigate`).
 ---
 
 # ADR

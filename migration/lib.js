@@ -35,7 +35,17 @@ function rename(text, file) {
   return text;
 }
 
+// Every place the table has ever put a file of the base, the base itself last: where to look
+// for it when it is not yet where the table puts it now.
+function places(file) {
+  const out = [];
+  for (const [from, to] of TABLE.moves) {
+    if (from.endsWith('/') ? file.startsWith(from) : file === from) out.push(from.endsWith('/') ? to + file.slice(from.length) : to);
+  }
+  return out.concat([file]);
+}
+
 const own = (file) => file.startsWith('migration/');
 const byHand = (file) => TABLE.hand.some((h) => h.file === file);
 
-module.exports = { ROOT, TABLE, TEXT, git, tracked, baseFiles, baseText, destination, rename, own, byHand };
+module.exports = { ROOT, TABLE, TEXT, git, tracked, baseFiles, baseText, destination, places, rename, own, byHand };

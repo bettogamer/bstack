@@ -118,7 +118,7 @@ test('a draft goes to define, and an approved spec nobody built goes to build in
   const t = setup({ models: { build: 'opus', define: '' } });
   let r = at(t.home);
   assert.strictEqual(r.flight, true);
-  assert.match(nextLine(r), /^Next: define - .*01-export\.md is a draft/);
+  assert.match(nextLine(r), /^Next: write-spec - .*01-export\.md is a draft/);
   assert.ok(!r.lines.some((l) => l.startsWith('Model:')), 'the project named no model for define');
   approve(t.spec);
   r = at(t.home);
@@ -126,7 +126,7 @@ test('a draft goes to define, and an approved spec nobody built goes to build in
   assert.match(r.lines.find((l) => l.startsWith('Model:')), /"build" on opus/);
   // Edited after the approval: back to the owner.
   fs.writeFileSync(t.spec, fs.readFileSync(t.spec, 'utf8').replace('3 sales', '4 sales'));
-  assert.match(nextLine(at(t.home)), /^Next: define - .*edited after the owner approved/);
+  assert.match(nextLine(at(t.home)), /^Next: write-spec - .*edited after the owner approved/);
 });
 
 test('what can be built is named before a newer draft, and the draft is not lost', () => {
@@ -189,7 +189,7 @@ test('a spec edited after its approval stops the chain at define, wherever the b
   const t = setup();
   built(t);
   fs.writeFileSync(t.spec, fs.readFileSync(t.spec, 'utf8').replace('3 sales', '4 sales'));
-  assert.match(nextLine(at(t.home)), /^Next: define - the spec of this change cannot be built from/);
+  assert.match(nextLine(at(t.home)), /^Next: write-spec - the spec of this change cannot be built from/);
 });
 
 test('a delivered change waits for the owner when green, and asks for landed when merged', () => {
@@ -266,7 +266,7 @@ test('a branch with work of its own and no record is said, and no build is opene
   // A draft is still defined, with the note; with no spec waiting the session start stays silent.
   fs.writeFileSync(t.spec, TEXT);
   r = at(t.home);
-  assert.match(nextLine(r), /^Next: define/);
+  assert.match(nextLine(r), /^Next: write-spec/);
   assert.match(r.lines[r.lines.length - 1], /^Note: "feat" carries 1 commit/);
   fs.rmSync(t.spec);
   r = at(t.home);
@@ -352,7 +352,7 @@ test('the hook speaks only when a change is under way, and in few lines', () => 
   assert.strictEqual(hook.notice(os.tmpdir()), null);
   const text = hook.notice(t.home);
   assert.match(text, /^bstack: there is work under way/);
-  assert.match(text, /\nNext: define - /);
+  assert.match(text, /\nNext: write-spec - /);
   assert.ok(text.split('\n').length <= hook.MAX + 1);
 
   const run = (cwd) => spawnSync(process.execPath, [path.join(ROOT, 'hooks', 'session-next.js')], { input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', cwd }), encoding: 'utf8' });
@@ -361,7 +361,7 @@ test('the hook speaks only when a change is under way, and in few lines', () => 
   assert.strictEqual(r.stdout, '');
   r = run(t.home);
   assert.strictEqual(r.status, 0);
-  assert.match(r.stdout, /Next: define - /);
+  assert.match(r.stdout, /Next: write-spec - /);
   r = spawnSync(process.execPath, [path.join(ROOT, 'hooks', 'session-next.js')], { input: 'not json', encoding: 'utf8', cwd: idle });
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.stdout, '');
@@ -371,7 +371,7 @@ test('the command line prints the same lines and exits 0 whatever the records sa
   const t = setup();
   const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'next.js'), '--repo', t.home], { encoding: 'utf8' });
   assert.strictEqual(r.status, 0);
-  assert.match(r.stdout, /Next: define - /);
+  assert.match(r.stdout, /Next: write-spec - /);
 });
 
 // The map cannot lie: what the `next` skill and the script send work to exists, and every
@@ -392,7 +392,7 @@ test('every skill the router names exists, and every skill of the layer is named
   for (const n of named) assert.ok(skills.includes(n) || core.includes(n) || others.includes(n), 'the table of `next` names `' + n + '`, which is not a skill of this layer, of the core or of a plugin beside it');
   for (const n of ['plan', 'investigate']) assert.ok(named.has(n), 'the table of `next` does not send anything to `' + n + '` of the core');
   const script = fs.readFileSync(path.join(ROOT, 'scripts', 'next.js'), 'utf8');
-  const sent = new Set(Array.from(script.matchAll(/(?:Next: |say\(')([a-z]+)\b/g), (m) => m[1]).filter((w) => w !== 'nothing'));
+  const sent = new Set(Array.from(script.matchAll(/(?:Next: |say\(')([a-z-]+)\b/g), (m) => m[1]).filter((w) => w !== 'nothing'));
   for (const n of sent) assert.ok(skills.includes(n) || core.includes(n), 'next.js sends work to `' + n + '`, which is not a skill of this layer or of the core');
   assert.ok(sent.size >= 5, 'next.js names the five steps');
 });
@@ -431,10 +431,10 @@ test('with a signed plan and nothing under way, the next phase without a spec go
   planned(t, true, ['planned', 'planned', 'planned'], path.join('docs', 'plan'));
   const r = at(t.home);
   assert.strictEqual(r.flight, true);
-  assert.match(nextLine(r), /^Next: define - P1 "Export the sales of a day" is the next phase of docs\/plan\/plan-prices\.md.*phase\.js open P1.*`Phase: P1`/);
+  assert.match(nextLine(r), /^Next: write-spec - P1 "Export the sales of a day" is the next phase of docs\/plan\/plan-prices\.md.*phase\.js open P1.*`Phase: P1`/);
   assert.match(planLineOf(r), /0 of 3 phases verified; planned: P1, P2, P3; the next to define is P1/);
-  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"define" on fable/);
-  assert.match(hook.notice(t.home), /Next: define - P1/);
+  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"write-spec" on fable/);
+  assert.match(hook.notice(t.home), /Next: write-spec - P1/);
 });
 
 test('a plan nobody signed opens no phase', () => {
@@ -451,7 +451,7 @@ test('a phase whose spec exists is not offered again: the spec is what waits', (
   withPhase(t, 'P1');
   planned(t, true, ['planned', 'planned', 'planned']);
   const r = at(t.home);
-  assert.match(nextLine(r), /^Next: define - .*01-export\.md is a draft/);
+  assert.match(nextLine(r), /^Next: write-spec - .*01-export\.md is a draft/);
   assert.match(planLineOf(r), /the next to define is P2 "Change a price"/);
 });
 
@@ -474,7 +474,7 @@ test('with two phases waiting for the owner no other is offered, and with one th
   assert.match(planLineOf(r), /waiting for the owner's verdict: P1, P2; planned: P3/);
   planned(t, true, ['verified', 'built', 'planned']);
   r = at(t.home);
-  assert.match(nextLine(r), /^Next: define - P3 "Undo a change"/);
+  assert.match(nextLine(r), /^Next: write-spec - P3 "Undo a change"/);
   assert.match(planLineOf(r), /1 of 3 phases verified; waiting for the owner's verdict: P2/);
   // Briefly, 2026-12-19: P2 landed, the next session was opened to push and ended in "done";
   // nobody asked for the verdict again and the editor offered to start P3.
@@ -541,12 +541,12 @@ test('with no folder of specs configured, an approved spec is found next to the 
 test('a project that names no model gets fable to define and opus to build, and the file changes them', () => {
   let t = setup();
   let line = at(t.home).lines.find((l) => l.startsWith('Model:'));
-  assert.match(line, /^Model: the session of "define" runs on fable \(`models` in \.claude\/bstack-web\.json names another\)/);
+  assert.match(line, /^Model: the session of "write-spec" runs on fable \(`models` in \.claude\/bstack-web\.json names another\)/);
   approve(t.spec);
   assert.match(at(t.home).lines.find((l) => l.startsWith('Model:')), /the session of "build" runs on opus/);
   t = setup({ models: { define: 'opus' } });
   line = at(t.home).lines.find((l) => l.startsWith('Model:'));
-  assert.match(line, /^Model: the project runs the session of "define" on opus/);
+  assert.match(line, /^Model: the project runs the session of "write-spec" on opus/);
   // No file at all, the case of Briefly.
   const alone = repo('bstack-next-alone-', { name: 'app', scripts: { 'check:full': 'x' } });
   const spec = path.join(alone, 'docs', 'specs', '01-export.md');
@@ -616,7 +616,7 @@ test('a build left on another branch waits when the signed plan puts a planned p
   built(t);
   sh(t.product, ['checkout', '-q', 'main']);
   let r = at(t.home);
-  assert.match(nextLine(r), /^Next: define - P1 "Export the sales of a day" is the next phase/);
+  assert.match(nextLine(r), /^Next: write-spec - P1 "Export the sales of a day" is the next phase/);
   assert.ok(r.lines.includes('Also: "feat" holds a closed build of P2 (' + t.spec + ') that waits: the plan puts P1 before it.'), r.lines.join('\n'));
   assert.ok(!r.lines.some((l) => /approved and nothing was built/.test(l)), 'its spec is not offered as never built');
   // A plan nobody signed orders nothing.
@@ -642,7 +642,7 @@ test('the phase of a build left behind is read from its branch when the spec is 
   sh(root, ['checkout', '-q', 'main']);
   assert.strictEqual(fs.existsSync(t.spec), false);
   const r = at(root);
-  assert.match(nextLine(r), /^Next: define - P1/);
+  assert.match(nextLine(r), /^Next: write-spec - P1/);
   assert.ok(r.lines.some((l) => /^Also: "feat" holds a closed build of P3 .* that waits: the plan puts P1, P2 before it\.$/.test(l)), r.lines.join('\n'));
 });
 

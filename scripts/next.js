@@ -168,7 +168,7 @@ function nextForPlan(plan) {
   const wait = 'Next: nothing until the owner says how it went - ' + ids(built) + ' landed and wait' + (built.length === 1 ? 's' : '') + ' for the owner\'s verdict';
   if (built.length >= plans.UNTESTED_CAP) return wait + ', and with ' + plans.UNTESTED_CAP + ' waiting no other phase opens. When they answer: the `phase` skill of the core (step 6).';
   const coming = nextPhase(plan);
-  if (coming) return 'Next: define - ' + coming.id + ' "' + coming.name + '" is the next phase of ' + plan.name + '. `phase.js open ' + coming.id + '` (the `phase` skill of the core, step 2) prints its contract: define from it, and write `Phase: ' + coming.id + '` in the spec.';
+  if (coming) return 'Next: write-spec - ' + coming.id + ' "' + coming.name + '" is the next phase of ' + plan.name + '. `phase.js open ' + coming.id + '` (the `phase` skill of the core, step 2) prints its contract: define from it, and write `Phase: ' + coming.id + '` in the spec.';
   if (built.length) return wait + '. When they answer: the `phase` skill of the core (step 6).';
   return null;
 }
@@ -176,8 +176,8 @@ function nextForPlan(plan) {
 const nextForSpec = (w) => (w.kind === 'approved'
   ? 'Next: build - ' + w.file + ' is approved and nothing was built from it. In a session other than the one that defined it.'
   : w.kind === 'draft'
-    ? 'Next: define - ' + w.file + ' is a draft. Finish the interview, or show the criteria and wait for the owner to approve; nothing is built from a draft.'
-    : 'Next: define - ' + w.file + ': ' + w.why + '. Show the owner what changed; it needs a new approval.');
+    ? 'Next: write-spec - ' + w.file + ' is a draft. Finish the interview, or show the criteria and wait for the owner to approve; nothing is built from a draft.'
+    : 'Next: write-spec - ' + w.file + ': ' + w.why + '. Show the owner what changed; it needs a new approval.');
 
 // The steps of the change being built on this branch, and the one that comes next.
 function chain(product, run, delivery) {
@@ -190,7 +190,7 @@ function chain(product, run, delivery) {
 
   const spec = specOf(run.specFile);
   lines.push(row('spec', spec.kind.toUpperCase() + ' - ' + spec.why));
-  if (spec.kind !== 'approved') say('define - the spec of this change cannot be built from: ' + spec.why + '. That is the owner\'s to approve.');
+  if (spec.kind !== 'approved') say('write-spec - the spec of this change cannot be built from: ' + spec.why + '. That is the owner\'s to approve.');
 
   const need = run.criteria.filter(builds.needsTest);
   const missing = need.filter((c) => { const s = run.slices[c.id]; return !(s && ((s.red && s.green) || s.covered)); }).map((c) => c.id);
@@ -329,10 +329,11 @@ const rank = (plan, id) => { const i = usable(plan) && id ? plan.phases.findInde
 const plannedBefore = (plan, id) => (usable(plan) && plan.signed && rank(plan, id) !== Infinity ? plan.phases.slice(0, rank(plan, id)).filter((p) => p.state === 'planned') : []);
 
 function model(place, next) {
-  const step = (next.match(/^Next: (define|build)\b/) || [])[1];
-  const m = step && place.models[step];
+  const step = (next.match(/^Next: (write-spec|build)\b/) || [])[1];
+  const key = { 'write-spec': 'define' }[step] || step;
+  const m = step && place.models[key];
   if (typeof m !== 'string' || !m) return [];
-  const whose = place.modelsNamed[step] === m ? 'the project runs the session of "' + step + '" on ' + m : 'the session of "' + step + '" runs on ' + m + ' (`models` in ' + CONFIG + ' names another)';
+  const whose = place.modelsNamed[key] === m ? 'the project runs the session of "' + step + '" on ' + m : 'the session of "' + step + '" runs on ' + m + ' (`models` in ' + CONFIG + ' names another)';
   // Briefly, 2026-12-20: this line was read only when a session opened, already on a model; the
   // session that ended before it said "sigue con P5" and not which model to open it on.
   return ['Model: ' + whose + '. If this session is on another, say so before starting. A session that stops before this step ends with one line for the owner: "Next session: ' + step + ', on ' + m + '".'];

@@ -117,7 +117,7 @@ function start(root, o) {
   if (refusal) return refused('NOT OPENED', 'nothing is built from ' + specFile + ': ' + refusal);
   const kind = specs.state(text);
   if (kind.kind !== 'approved') {
-    return refused('NOT OPENED', 'nothing is built from ' + specFile + ': ' + kind.why + '. A build starts from a spec the owner approved: that goes through `define`.');
+    return refused('NOT OPENED', 'nothing is built from ' + specFile + ': ' + kind.why + '. A build starts from a spec the owner approved: that goes through `write-spec`.');
   }
   const branch = branchOf(root);
   if (branch === null || DEFAULT_BRANCHES.includes(branch)) {
@@ -208,7 +208,7 @@ function fix(root, o) {
   const asked = one(o.asked);
   if (!asked) return refused(what, '`fix` needs --asked "<what the owner said, in their words>": it is the first thing they read on the page before they merge.');
   if (o.expects.length === 0) return refused(what, '`fix` needs --expect "<what must happen instead>" followed by --proof <the level of the test that reproduces it, or walk>.');
-  if (o.expects.length > MAX_FIX_CRITERIA) return refused(what, 'a fix holds up to ' + MAX_FIX_CRITERIA + ' criteria and this names ' + o.expects.length + '. That is a change: tell the owner, it goes through `define`.');
+  if (o.expects.length > MAX_FIX_CRITERIA) return refused(what, 'a fix holds up to ' + MAX_FIX_CRITERIA + ' criteria and this names ' + o.expects.length + '. That is a change: tell the owner, it goes through `write-spec`.');
   for (const [i, e] of o.expects.entries()) {
     if (!one(e.text)) return refused(what, 'the --expect number ' + (i + 1) + ' is empty.');
     if (!one(e.proof)) return refused(what, '"' + one(e.text) + '" does not say how it is proven: put --proof after it, with the level of the test that reproduces it (unit, integration, e2e...), or `walk` when only the running application shows it.');
@@ -398,7 +398,7 @@ function close(root, o) {
     bad.push('it changes ' + size.lines + ' lines of product code, tests apart, and a fix is up to ' + run.limits.maxLines + '. It outgrew the short route: stop and tell the owner how big it is and why. Whether it is split or defined as a change is theirs to say');
   }
   if (isFix && size.hits.length) {
-    bad.push('it touches ' + size.hits.join(', ') + ', which the project says a fix never touches. Stop and tell the owner: that goes through `define`');
+    bad.push('it touches ' + size.hits.join(', ') + ', which the project says a fix never touches. Stop and tell the owner: that goes through `write-spec`');
   }
   const lines = ledger(run);
   if (bad.length) return { code: 1, lines: lines.concat(bad.map((b) => '  - ' + b), ['Build: NOT CLOSED - ' + bad.length + ' thing(s) missing.']) };

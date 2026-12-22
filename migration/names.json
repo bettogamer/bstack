@@ -2,6 +2,10 @@
   "base": "32bc858",
   "moves": [
     [
+      "plugins/bstack-web/skills/define/",
+      "skills/write-spec/"
+    ],
+    [
       "plugins/bstack-web/scripts/",
       "scripts/"
     ],
@@ -105,6 +109,84 @@
       "re": "__dirname, '\\.\\.', 'screens\\.md'",
       "to": "__dirname, '..', 'tech', 'web', 'screens.md'",
       "why": "The file of what the web adds to the reading of screens is under tech/web/."
+    },
+    {
+      "in": "^skills/write-spec/SKILL\\.md$",
+      "re": "^name: define$",
+      "flags": "m",
+      "to": "name: write-spec",
+      "why": "48 §6: define is write-spec."
+    },
+    {
+      "in": "^skills/write-spec/SKILL\\.md$",
+      "re": "named `define-<app>`:",
+      "to": "named `spec-<app>` (`define-<app>` in a project set up before the step was renamed):",
+      "why": "Decision 11: the recipes of a project are read under both names while the migration lasts."
+    },
+    {
+      "re": "(?<!\\(`)define-<app>",
+      "to": "spec-<app>",
+      "why": "Decision 11: a recipe follows its step with a short root."
+    },
+    {
+      "re": "`define`",
+      "to": "`write-spec`",
+      "why": "48 §6."
+    },
+    {
+      "re": "Next: define\\b",
+      "to": "Next: write-spec",
+      "why": "The line names the skill to open."
+    },
+    {
+      "re": "say\\('define - ",
+      "to": "say('write-spec - ",
+      "why": "The same line, where next.js builds it."
+    },
+    {
+      "in": "^scripts/next\\.js$",
+      "re": "\\^Next: \\(define\\|build\\)",
+      "to": "^Next: (write-spec|build)",
+      "why": "The step the Model line is about, by its new name."
+    },
+    {
+      "in": "^scripts/next\\.js$",
+      "re": "const m = step && place\\.models\\[step\\];",
+      "to": "const key = { 'write-spec': 'define' }[step] || step;\n  const m = step && place.models[key];",
+      "why": "The file .claude/bstack-web.json keeps the keys it has (`models.define`) until setup-project writes the single file; the line names the step as it is called now."
+    },
+    {
+      "in": "^scripts/next\\.js$",
+      "re": "place\\.modelsNamed\\[step\\] === m",
+      "to": "place.modelsNamed[key] === m",
+      "why": "The same key."
+    },
+    {
+      "re": "the session of \"define\"",
+      "to": "the session of \"write-spec\"",
+      "why": "The Model line and the tests that read it."
+    },
+    {
+      "re": "\"define\" on fable",
+      "to": "\"write-spec\" on fable",
+      "why": "The same, in a test."
+    },
+    {
+      "re": ", define, on ",
+      "to": ", write-spec, on ",
+      "why": "The line a session ends with names the step."
+    },
+    {
+      "in": "^tests/(fix|build)\\.test\\.js$",
+      "re": "\\.\\*define/",
+      "to": ".*write-spec/",
+      "why": "The refusal names the skill by its new name."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "'\\)\\(\\[a-z\\]\\+\\)\\\\b/g",
+      "to": "')([a-z-]+)\\b/g",
+      "why": "A skill name now has hyphens."
     }
   ],
   "gone": [
@@ -113,6 +195,12 @@
       "re": "(?<![.\\w])bstack-web(?!\\.json|\\\\\\.json|\\w)(?!(?<='bstack-web)')",
       "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
       "why": "Still read under the old word, on purpose, until the step that retires double names: the file .claude/bstack-web.json (the single file comes with setup-project), and the folders bstack-web/ in the git directory and .bstack-web in the work tree, because Importaciones and Briefly both had a change under way when this was built."
+    },
+    {
+      "name": "the skill define",
+      "re": "`define`|Next: define\\b|^name: define$|skills/define/|(?<!\\(`)define-<app>",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: `models.define` in the file of the project, and the verb in prose (\"the next to define is P2\")."
     }
   ]
 }

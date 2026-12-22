@@ -62,14 +62,14 @@ When it comes back, read its report and `git show --stat HEAD`, and run `--statu
 
 - **It committed**: copy the choices it made alone into the decisions table of the spec, as
   `agent` (that table is not frozen; if the spec has none, add it at the end as the spec
-  template of `define` shows it), and go to the next slice.
+  template of `write-spec` shows it), and go to the next slice.
 - **It recorded `covered`**: the test of its criterion passed at once because an earlier slice
   of this build already made it true. Check that the criterion it named is the one that did
   it, and go on. If the behaviour was there before the build, no slice made it: that is a
   criterion that asks for nothing, and it is the owner's.
 - **It stopped on the spec** (ambiguous, contradictory, impossible as written): that is the
   owner's. Tell them which criterion, what was found and what you propose; the change goes
-  through `define` and a new approval. Go on with the slices it does not touch.
+  through `write-spec` and a new approval. Go on with the slices it does not touch.
 - **It stopped on a test that will not pass**: send a new builder with the first one's report.
   If the second stops too, stop and tell the owner; do not send a third.
 - **It stopped before something that cannot be undone**: ask the owner.

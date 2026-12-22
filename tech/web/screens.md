@@ -30,4 +30,4 @@ What the web adds to the `design-reader` agent of the core. Read by that agent, 
 ## Not a finding here
 
 A sticky bar, or another place for the main action: that is thought about before building, in
-`define`.
+`write-spec`.
