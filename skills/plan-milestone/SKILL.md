@@ -60,8 +60,8 @@ decision reaches the plan.
 - **The first phase is the thinnest path end to end**: ugly, incomplete, and real.
 - **Then the most uncertain.**
 - **One session each.** Split a phase whose name needs an "and", that touches more than
-  about five files, or whose "shows" lists two unrelated things. In a web project a phase is
-  one change, with one spec: split the one that would need two.
+  about five files, or whose "shows" lists two unrelated things. A phase is one change,
+  with one spec: split the one that would need two.
 
 Show the owner the cut before writing the document: a table of ID, name and what shows, then
 which phase is the largest and why it is not split, and every doubt that stays open with the

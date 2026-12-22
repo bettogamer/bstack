@@ -17,7 +17,7 @@ owner which they meant unless the readings would send you to different places fo
 If the question takes for granted something that is not so, say that first.
 
 Where the work stands and what comes next is not answered here: the repository's own tracker
-says it (`phase.js status`; in a web project, the `whats-next` skill).
+says it (`phase.js status`, and the `whats-next` skill).
 
 ## 2. Go where that kind of answer is kept
 
@@ -51,7 +51,7 @@ Stop when the question is answered, not when the area is understood.
 ## 4. What the answer turns up
 
 - A bug, or something that should change: say it in one line and name the route it would take
-  (in a web project, `fix` or `write-spec`). Do not start it.
+  (`fix` or `write-spec`). Do not start it.
 - A document that says the opposite of the code: say which, and which one you believe.
 - Nothing is written to a file unless the owner asks. When they do, it goes where the
   repository keeps such notes, with the date and the commit it was read at: a note about the

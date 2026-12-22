@@ -28,9 +28,9 @@ go on. Ideas to improve the screen come only if the owner asked for them: say it
   ask the owner where it is and write the recipe from
   `${CLAUDE_SKILL_DIR}/recipe-template.md` with what they answer.
 - **The platform**: the file of the technology this project works with
-  (`${CLAUDE_PLUGIN_ROOT}/tech/web/screen-review.md` for a web project; look for the one of
-  any other layer in the same place). When its layer has none, the reading goes on with the
-  common questions, and you say so.
+  (`${CLAUDE_PLUGIN_ROOT}/tech/web/screen-review.md` for a web project,
+  `${CLAUDE_PLUGIN_ROOT}/tech/wow/screen-review.md` for an addon). When its technology has
+  none, the reading goes on with the common questions, and you say so.
 - **The images**, each by its path. Use the ones the owner gave you, or take them yourself when
   the project has a way to (in a web project, the `proof-<app>` recipe). When only the owner can
   take them, as in a game, ask for all of them at once: which screen, in which state, at which
@@ -67,7 +67,7 @@ what was looked at, not that it is fine.
 ## 5. Where it goes
 
 Nothing is fixed here. What is broken in a screen that already landed goes to the short route of
-the project (`fix` in a web project), several related ones or anything that changes what the
+the project (`fix`), several related ones or anything that changes what the
 person gets go to `write-spec` or `plan-milestone`, and what a design left open goes back to whoever draws it,
 before the build. A second reading, after the fixes, answers whether each finding was fixed; it
 does not start over.

@@ -95,8 +95,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" open P3
 `status` is where the milestone stands: do not rebuild it from the plan, the commits or memory.
 If `open` fails, stop and report the list it printed, as it is; do not go around a blocker. If
 it passes, the contract it prints is the request: read `AGENTS.md`, and another section of the
-plan only when the contract points to it by name. In a web project the contract goes to
-`write-spec`.
+plan only when the contract points to it by name. The contract goes to `write-spec`.
 
 - **The uncertain part goes first.** If the contract names a doubt, settle it before the rest,
   with the smallest code that answers it.
