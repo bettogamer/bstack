@@ -1,0 +1,352 @@
+#!/usr/bin/env node
+'use strict';
+// bstack · writes down that a project uses bstack: `.claude/bstack.json`, from what the project
+// already has. It looks before it asks: the files of before, the package.json, the folders, the
+// names of the code. What it could not see it names, with the flag that answers it.
+//
+//   node setup.js [--repo <dir>]                       says what it sees and what it would write
+//   node setup.js --write [--repo <dir>]               writes the file and removes the two of before
+//       [--product <dir>] [--specs <dir>] [--code-language en] [--screen-languages es,en]
+//   node setup.js models [--repo <dir>]                the model of every session and agent, and who names it
+//   node setup.js models --user spec=opus builder=     writes in the file of the person (an empty value removes)
+//   node setup.js models --project builder=sonnet      writes in the file of the project
+//
+// It can be run again: what the file already says wins over what is seen, and a flag wins over both.
+// The file is the switch: with none, the rules of a pull request and the notice of a session say
+// nothing in that project (lib/config.js).
+// Exit code: 0 when it could say or write; 1 when it refused.
+
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { bin } = require('./lib/bin.js');
+const checks = require('./check.js');
+const config = require('./lib/config.js');
+
+const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
+const ORDER = ['product', 'specs', 'language', 'client', 'fix', 'design', 'models'];
+const STEPS = [['spec', 'define'], ['build'], ['review'], ['proof', 'walk'], ['pr', 'deliver'], ['screen-review']];
+const CODE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|go|rs|java|kt|swift|lua|php|cs|sql)$/;
+const NOT_OURS = /(^|\/)(node_modules|vendor|libs|dist|build|\.claude|test-results)\//;
+const SHELLS = /(^|\/)(index\.html|app\.html|layout\.[jt]sx?|_document\.[jt]sx?|__root\.[jt]sx?|root\.[jt]sx?|app\.vue|\+layout\.svelte)$/i;
+const LOCALE_FILE = /(^|\/)([a-z]{2})(?:[-_][A-Za-z]{2})?\.(json|ya?ml|po|arb)$/;
+const LOCALE_DIR = /(^|\/)(?:locales?|i18n|messages|lang|translations)\/([a-z]{2})(?:[-_][A-Za-z]{2})?\//;
+const SAMPLE = 40;
+const ENOUGH = 5;
+// Words that show the language of the names of a project. The Spanish ones were chosen after
+// reading the names Briefly had on 2026-12-19, before its code moved to English: measured there
+// (82 names against 16), on Briefly after (0 against 102) and on DNexus (1 against 241).
+const WORDS = {
+  es: 'de del las los por para con sin crear editar agregar eliminar borrar guardar buscar listar cargar enviar obtener mostrar actualizar archivar entrar salir usuario usuarios cliente clientes proyecto proyectos fecha fechas nombre lista formulario pagina paginas inicio cuenta cuentas contrasena enlace enlaces persona personas accion acciones estado tabla fila filas boton pedido pedidos precio precios producto productos venta ventas compra compras prueba pruebas datos ajustes configuracion componentes servicios utilidades rutas etiqueta etiquetas dialogo dialogos barra fuentes migraciones',
+  en: 'of the for with from and create edit add delete remove save search list load send get show update archive login logout user users client clients project projects date dates name form page pages home account accounts password link links person people action actions state status table row rows button order orders price prices product products sale sales test tests data settings config components services utils routes label labels dialog dialogs bar fonts migrations index layout',
+};
+const MARKS = Object.fromEntries(Object.entries(WORDS).map(([k, v]) => [k, new Set(v.split(' '))]));
+
+const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const filled = (v) => typeof v === 'string' && v.trim() !== '';
+const unix = (p) => p.split(path.sep).join('/');
+const refused = (why) => ({ code: 1, lines: ['Setup: NOT WRITTEN - ' + why] });
+
+function parseArgs(argv) {
+  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, user: false, project: false, sets: [], unknown: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--repo') o.repo = argv[++i];
+    else if (a === '--write') o.write = true;
+    else if (a === '--product') o.product = argv[++i];
+    else if (a === '--specs') o.specs = argv[++i];
+    else if (a === '--code-language') o.code = argv[++i];
+    else if (a === '--screen-languages') o.screens = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
+    else if (a === '--user') o.user = true;
+    else if (a === '--project') o.project = true;
+    else if (a.startsWith('--')) o.unknown.push(a);
+    else if (o.command === null && a === 'models') o.command = a;
+    else if (o.command === 'models' && a.includes('=')) o.sets.push([a.slice(0, a.indexOf('=')).trim(), a.slice(a.indexOf('=') + 1).trim()]);
+    else o.unknown.push(a);
+  }
+  return o;
+}
+
+function tracked(root) {
+  const r = spawnSync(bin('git'), ['-c', 'core.quotepath=off', 'ls-files'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : [];
+}
+
+// The names a person gave in the code of a project: folders and files, without what is not theirs.
+function ownNames(files) {
+  const names = new Set();
+  for (const f of files) {
+    if (!CODE.test(f) || NOT_OURS.test('/' + f)) continue;
+    for (const s of f.split('/')) names.add(s.replace(/\.[^.]+$/, '').replace(/\.(test|spec|d)$/, ''));
+  }
+  return [...names];
+}
+
+// The language the names of the code are written in: { code, counts, sample }. `code` is null
+// when the names do not say it clearly; the sample is then for someone to read.
+function codeLanguage(files) {
+  const names = ownNames(files);
+  const counts = { es: 0, en: 0 };
+  const telling = [];
+  for (const n of names) {
+    const words = n.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    let told = false;
+    for (const k of Object.keys(MARKS)) if (words.some((w) => MARKS[k].has(w))) { counts[k]++; told = true; }
+    if (told) telling.push(n);
+  }
+  let code = null;
+  if (counts.es >= ENOUGH && counts.es >= 2 * counts.en) code = 'es';
+  else if (counts.en >= ENOUGH && counts.es * 10 <= counts.en) code = 'en';
+  const rest = names.filter((n) => !telling.includes(n));
+  return { code, counts, names: names.length, sample: telling.concat(rest).slice(0, SAMPLE) };
+}
+
+// The languages of what a person reads, and where each was seen: [{ code, where }].
+function screenLanguages(root, files) {
+  const seen = new Map();
+  const add = (code, where) => { const c = code.toLowerCase(); if (!seen.has(c)) seen.set(c, where); };
+  for (const f of files) {
+    if (NOT_OURS.test('/' + f)) continue;
+    if (SHELLS.test(f)) {
+      let text = '';
+      try { text = fs.readFileSync(path.join(root, f), 'utf8'); } catch (_) { text = ''; }
+      const m = text.match(/<html[^>]*\blang=["']([a-zA-Z]{2})(?:-[a-zA-Z]{2,4})?["']/);
+      if (m) add(m[1], '<html lang> in ' + f);
+    }
+  }
+  for (const f of files) {
+    if (NOT_OURS.test('/' + f) || /(^|\/)(package|tsconfig|components)\b[^/]*\.json$/.test(f)) continue;
+    const m = f.match(LOCALE_DIR) || (/(^|\/)(?:locales?|i18n|messages|lang|translations)\//.test(f) || /\.(po|arb)$/.test(f) || /(^|\/)[a-z]{2}\.json$/.test(f) ? f.match(LOCALE_FILE) : null);
+    if (m) add(m[2], f);
+  }
+  for (const f of files) {
+    if (!/\.toc$/i.test(f) || NOT_OURS.test('/' + f)) continue;
+    let text = '';
+    try { text = fs.readFileSync(path.join(root, f), 'utf8'); } catch (_) { text = ''; }
+    if (/^## (?:Title|Notes):/m.test(text)) add('en', '`## Title` or `## Notes` in ' + f);
+    for (const m of text.matchAll(/^## (?:Title|Notes)-([a-z]{2})[A-Z]{2}:/gm)) add(m[1], '`' + m[0].slice(3, -1) + '` in ' + f);
+  }
+  return [...seen].map(([code, where]) => ({ code, where }));
+}
+
+// What kind of project a repository is, in words, or null.
+function kind(root, files) {
+  const scripts = [checks.QUICK, checks.FULL].filter((s) => { try { return typeof JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts[s] === 'string'; } catch (_) { return false; } });
+  if (scripts.length) return 'a web project (its package.json declares ' + scripts.join(' and ') + ')';
+  const toc = files.find((f) => /\.toc$/i.test(f) && !NOT_OURS.test('/' + f));
+  if (toc) return 'a World of Warcraft addon (' + toc + '); its steps are still in the bstack-wow plugin';
+  return null;
+}
+
+function recipes(here) {
+  let names = [];
+  try { names = fs.readdirSync(path.join(here, '.claude', 'skills')); } catch (_) { names = []; }
+  const found = [];
+  const missing = [];
+  for (const [now, old] of STEPS) {
+    const hit = names.find((n) => n.startsWith(now + '-')) || (old && names.find((n) => n.startsWith(old + '-')));
+    if (hit) found.push(hit + (hit.startsWith(now + '-') ? '' : ' (a name of before; it still works)'));
+    else missing.push(now + '-<app>');
+  }
+  return { found, missing };
+}
+
+const hasSpec = (dir) => { try { return fs.readdirSync(dir).some((n) => n.endsWith('.md') && /^Spec:\s/m.test(fs.readFileSync(path.join(dir, n), 'utf8'))); } catch (_) { return false; } };
+
+// Everything the report says and the file `--write` would write: { code, lines, file, remove }.
+function look(o) {
+  const here = checks.repoRoot(path.resolve(o.repo));
+  if (!here) return refused(path.resolve(o.repo) + ' is not inside a git repository. Run it in the repository sessions open in.');
+  if (o.unknown.length) return refused('"' + o.unknown.join(' ') + '" is not something this script takes. ' + USAGE);
+  const own = config.project(here);
+  if (own.error) return refused(path.join(here, own.named) + ' cannot be read (' + own.error + '). Fix the file, or delete it and run this again: nothing is written over a file that cannot be read.');
+  const had = own.values;
+  const fromBefore = own.setUp && own.named !== config.FILE;
+  const lines = ['Project: ' + here + (own.setUp ? ' - set up, from ' + own.files.join(' and ') + (fromBefore ? ' (the file' + (own.files.length > 1 ? 's' : '') + ' of before)' : '') : ' - not set up: it has no ' + config.FILE)];
+  const file = {};
+  const unseen = [];
+
+  // The product.
+  const productNamed = filled(o.product) ? o.product.trim() : filled(had.product) ? had.product.trim() : null;
+  const product = productNamed ? checks.repoRoot(config.expand(productNamed, here)) : here;
+  if (productNamed && !product) return refused('the product "' + productNamed + '" is not a git repository (looked in ' + config.expand(productNamed, here) + '). Give the folder of the code with --product <dir>.');
+  if (productNamed && path.resolve(product) !== here) file.product = productNamed;
+  const files = tracked(product);
+  const what = kind(product, files);
+  lines.push('Product: ' + product + (what ? ' - ' + what : ' - neither a web project nor an addon: no step of bstack can run its checks yet'));
+  if (!what && !productNamed) unseen.push('where the code is, if it is another repository: --product <dir>');
+
+  // The specs.
+  const specsNamed = filled(o.specs) ? o.specs.trim() : filled(had.specs) ? had.specs.trim() : hasSpec(path.join(here, 'docs', 'specs')) ? 'docs/specs' : null;
+  if (specsNamed) { file.specs = specsNamed; lines.push('Specs: ' + specsNamed + (filled(o.specs) || filled(had.specs) ? '' : ' (seen: it holds a spec)')); } else { lines.push('Specs: none seen. `write-spec` says where when it writes the first one.'); }
+
+  // The languages.
+  const language = {};
+  const hadLang = isObject(had.language) ? had.language : {};
+  const read = codeLanguage(files);
+  if (filled(o.code)) language.code = o.code.trim();
+  else if (filled(hadLang.code)) language.code = hadLang.code.trim();
+  else if (read.code) language.code = read.code;
+  if (language.code) {
+    const how = filled(o.code) ? 'told' : filled(hadLang.code) ? 'the file says so' : 'seen in the names of ' + read.names + ' files and folders: ' + read.counts.en + ' tell English, ' + read.counts.es + ' tell Spanish';
+    lines.push('Code: ' + language.code + ' (' + how + ')' + (language.code === 'en' ? '' : '. bstack writes code in English unless the project says another: this one does, and it is noted as it is. Nothing here proposes to move it.'));
+  } else if (read.names === 0) {
+    language.code = 'en';
+    lines.push('Code: en (there is no code yet: English, as in every project that does not say another)');
+  } else {
+    lines.push('Code: NOT SEEN - the names do not say it clearly (' + read.counts.en + ' tell English, ' + read.counts.es + ' tell Spanish, of ' + read.names + '). Read these and say it with --code-language <code>: ' + read.sample.join(', '));
+    unseen.push('the language of the code: --code-language <code>');
+  }
+  const screens = o.screens && o.screens.length ? o.screens.map((code) => ({ code, where: 'told' })) : Array.isArray(hadLang.screens) && hadLang.screens.some(filled) ? hadLang.screens.filter(filled).map((code) => ({ code: code.trim(), where: 'the file says so' })) : screenLanguages(product, files);
+  if (screens.length) {
+    language.screens = screens.map((s) => s.code);
+    lines.push('Screens: ' + screens.map((s) => s.code + ' (' + s.where + ')').join(', '));
+  } else {
+    lines.push('Screens: NOT SEEN - nothing in the code says which languages a person reads it in. Ask the owner and say it with --screen-languages <code,code>.');
+    unseen.push('the languages of the screens: --screen-languages <code,code>');
+  }
+  if (Object.keys(language).length) file.language = language;
+
+  // The client.
+  const paths = config.client(here);
+  const record = ['said', 'questions'].filter((k) => fs.existsSync(path.join(here, paths[k])));
+  if (isObject(had.client) || record.length) {
+    file.client = paths;
+    lines.push('Client: ' + paths.evidence + ' (' + (record.length ? record.map((k) => paths[k]).join(', ') : 'no record written yet') + ')');
+  } else {
+    lines.push('Client: none (no record in ' + paths.evidence + ').');
+  }
+
+  // What only the owner writes: kept as it is.
+  for (const k of ['fix', 'design']) if (had[k] !== undefined) { file[k] = had[k]; lines.push(k[0].toUpperCase() + k.slice(1) + ': ' + JSON.stringify(had[k]) + ' (kept)'); }
+
+  // The models: one equal to the default is left out, so that the file of the person and a
+  // later default still reach this project.
+  if (isObject(had.models)) {
+    const base = Object.assign({}, config.SESSIONS, config.agentModels());
+    const kept = {};
+    const same = [];
+    const wrong = [];
+    for (const [name, value] of Object.entries(had.models)) {
+      if (!(name in base)) wrong.push(name + ' (no session or agent of bstack has that name)');
+      else if (config.modelProblem(name, value)) wrong.push(name + ' (' + config.modelProblem(name, value) + ')');
+      else if (value === base[name]) same.push(name + ': ' + value);
+      else kept[name] = value;
+    }
+    if (Object.keys(kept).length) file.models = kept;
+    lines.push('Models: ' + (Object.keys(kept).length ? Object.entries(kept).map(([n, v]) => n + ': ' + (v === '' ? '"" (no line)' : v)).join(', ') + ' (kept)' : 'none of its own') +
+      (same.length ? '. Not written, because it is the default: ' + same.join(', ') + '. Named in the file it would win over ' + config.userFileNamed() + '; `setup.js models --project <name>=<model>` writes it when that is what the owner wants' : '') +
+      (wrong.length ? '. Left out: ' + wrong.join('; ') : '') + '.');
+  } else {
+    lines.push('Models: the defaults. `setup.js models` shows them and changes them.');
+  }
+
+  const known = new Set(ORDER);
+  const other = Object.keys(had).filter((k) => !known.has(k));
+  for (const k of other) file[k] = had[k];
+  if (other.length) lines.push('Kept as written, though no script reads it: ' + other.join(', ') + '.');
+
+  const r = recipes(here);
+  lines.push('Recipes: ' + (r.found.length ? r.found.join(', ') : 'none') + (r.missing.length ? '. Not written yet: ' + r.missing.join(', ') + '; each step writes its own the first time it runs' : '') + '.');
+
+  const ordered = {};
+  for (const k of ORDER.concat(other)) if (file[k] !== undefined) ordered[k] = file[k];
+  const remove = fromBefore ? own.files.slice() : [];
+  return { code: 0, here, lines, file: ordered, remove, unseen, same: own.named === config.FILE && JSON.stringify(had) === JSON.stringify(ordered) };
+}
+
+const pretty = (v) => JSON.stringify(v, null, 2) + '\n';
+
+function setup(o) {
+  const seen = look(o);
+  if (seen.code !== 0) return seen;
+  const lines = seen.lines.slice();
+  const target = path.join(seen.here, config.FILE);
+  if (seen.unseen.length) lines.push('Not seen (' + seen.unseen.length + '): ' + seen.unseen.join('; ') + '.');
+  if (!o.write) {
+    lines.push(seen.same ? config.FILE + ' already says this:' : 'It would write ' + config.FILE + ':');
+    lines.push.apply(lines, pretty(seen.file).trimEnd().split('\n'));
+    if (seen.remove.length) lines.push('And remove ' + seen.remove.join(' and ') + ': one file, so that two never say different things. Git keeps them.');
+    lines.push(seen.same ? 'Setup: nothing to write.' : 'Setup: nothing was written. Run it again with --write' + (seen.unseen.length ? ', with what was not seen' : '') + '.');
+    return { code: 0, lines, file: seen.file };
+  }
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, pretty(seen.file));
+  for (const f of seen.remove) fs.rmSync(path.join(seen.here, f), { force: true });
+  lines.push('Setup: WRITTEN - ' + target + (seen.remove.length ? ', and removed ' + seen.remove.join(' and ') : '') + '. Nothing was committed: the commit is the owner\'s.' +
+    (seen.unseen.length ? ' Still not seen: ' + seen.unseen.join('; ') + '.' : ''));
+  lines.push('From now on this project is set up: a session that opens here is told where its work stands, and a pull request of its product waits for a check, a review and a proof.');
+  return { code: 0, lines, file: seen.file };
+}
+
+// ---------------------------------------------------------------- models
+
+const cell = (s, n) => (String(s) + ' '.repeat(n)).slice(0, n);
+
+function table(here, env) {
+  const all = config.models(here, env);
+  const user = config.readJson(config.userFile(env));
+  const mine = isObject(user.value) && isObject(user.value.models) ? user.value.models : {};
+  const own = isObject(config.project(here).values.models) ? config.project(here).values.models : {};
+  const show = (v) => (v === undefined ? '-' : v === '' ? '""' : String(v));
+  const lines = ['Models for ' + here + ':', '  ' + cell('', 28) + cell('default', 9) + cell('yours', 9) + cell('project', 9) + 'runs on'];
+  for (const [name, m] of Object.entries(all)) {
+    const session = name in config.SESSIONS;
+    const runs = m.model === '' ? 'no `Model:` line' : m.model === config.INHERIT ? 'the model of the session' : m.model + (session && m.second ? ', then ' + m.second : '');
+    lines.push('  ' + cell(name + (session ? ' (session)' : ''), 28) + cell(m.base, 9) + cell(show(mine[name]), 9) + cell(show(own[name]), 9) + runs);
+  }
+  lines.push('Yours: ' + config.userFileNamed(env) + (user.missing ? ' (not written)' : user.error ? ' (cannot be read: ' + user.error + ')' : '') + ', for every project. Project: ' + config.project(here).named + '. The last one that names a model wins.');
+  lines.push('A session runs on the model it was opened on: bstack only says which. When that one is not available, the next one down (' + config.LADDER.join(', ') + ').');
+  lines.push('Only the defaults are tested. On another model the steps run the same, and nobody measured what a reader finds or a builder builds on it.');
+  return lines;
+}
+
+function models(o, env = process.env) {
+  const here = checks.repoRoot(path.resolve(o.repo));
+  if (o.unknown.length) return refused('"' + o.unknown.join(' ') + '" is not something this script takes. ' + USAGE);
+  if (!o.sets.length) {
+    if (!here) return refused(path.resolve(o.repo) + ' is not inside a git repository.');
+    return { code: 0, lines: table(here, env) };
+  }
+  if (o.user === o.project) return refused('say where to write: --user (your file, for every project) or --project (the file of this project).');
+  const names = Object.keys(config.SESSIONS).concat(Object.keys(config.agentModels()));
+  for (const [name, value] of o.sets) {
+    if (!names.includes(name)) return refused('"' + name + '" is no session or agent of bstack. They are: ' + names.join(', ') + '.');
+    const problem = value === '' ? null : config.modelProblem(name, value);
+    if (problem) return refused('"' + name + '=' + value + '": ' + problem + '.');
+  }
+  let target;
+  if (o.project) {
+    if (!here) return refused(path.resolve(o.repo) + ' is not inside a git repository.');
+    const own = config.project(here);
+    if (own.named !== config.FILE || !own.setUp) return refused(here + ' has no ' + config.FILE + (own.setUp ? ', only the file of before' : '') + '. `setup.js --write` writes it; then name the model.');
+    if (own.error) return refused(path.join(here, config.FILE) + ' cannot be read (' + own.error + '). Fix the file first.');
+    target = path.join(here, config.FILE);
+  } else {
+    target = config.userFile(env);
+    const user = config.readJson(target);
+    if (user.error || (!user.missing && !isObject(user.value))) return refused(target + ' cannot be read as an object' + (user.error ? ' (' + user.error + ')' : '') + '. Fix the file first: nothing is written over it.');
+  }
+  const now = config.readJson(target);
+  const value = isObject(now.value) ? now.value : {};
+  const named = isObject(value.models) ? Object.assign({}, value.models) : {};
+  for (const [name, model] of o.sets) { if (model === '') delete named[name]; else named[name] = model; }
+  if (Object.keys(named).length) value.models = named; else delete value.models;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, pretty(value));
+  const lines = ['Setup: WRITTEN - ' + target + ': ' + o.sets.map(([n, m]) => (m === '' ? n + ' removed' : n + ' on ' + m)).join(', ') + '.'];
+  if (here) lines.push.apply(lines, table(here, env));
+  return { code: 0, lines };
+}
+
+function run(o, env = process.env) {
+  return o.command === 'models' ? models(o, env) : setup(o);
+}
+
+if (require.main === module) {
+  const r = run(parseArgs(process.argv.slice(2)));
+  process.stdout.write(r.lines.join('\n') + '\n');
+  process.exit(r.code);
+}
+
+module.exports = { run, setup, look, models, parseArgs, codeLanguage, screenLanguages, ownNames, recipes, kind };

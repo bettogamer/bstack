@@ -1,0 +1,179 @@
+'use strict';
+require('./lib/no-user-file.js');
+const test = require('node:test');
+const assert = require('node:assert');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
+const setups = require('../scripts/setup.js');
+const config = require('../scripts/lib/config.js');
+
+const SCRIPT = path.join(__dirname, '..', 'scripts', 'setup.js');
+const tmp = (prefix) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+const sh = (root, args) => {
+  const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
+  return r.stdout.trim();
+};
+// A repository with the files given, all committed. A value that is not a string is written as JSON.
+function repo(files) {
+  const root = tmp('bstack-setup-');
+  sh(root, ['init', '-q', '-b', 'main']);
+  sh(root, ['config', 'user.email', 'test@example.invalid']);
+  sh(root, ['config', 'user.name', 'Test']);
+  sh(root, ['config', 'commit.gpgsign', 'false']);
+  for (const [rel, value] of Object.entries(Object.assign({ 'README.md': '# x\n' }, files))) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'feat: first']);
+  return root;
+}
+const go = (root, ...args) => setups.run(setups.parseArgs(['--repo', root].concat(args)), { BSTACK_USER_CONFIG: process.env.BSTACK_USER_CONFIG });
+const last = (r) => r.lines[r.lines.length - 1];
+const line = (r, start) => r.lines.find((l) => l.startsWith(start));
+const WEB = { name: 'app', scripts: { check: 'x', 'check:full': 'y' } };
+const ENGLISH = { 'src/create-client.ts': '', 'src/edit-project.ts': '', 'src/user-list.tsx': '', 'src/login-form.tsx': '', 'src/price-table.tsx': '', 'src/save-order.ts': '' };
+const SPANISH = { 'src/crear-cliente.ts': '', 'src/editar-proyecto.ts': '', 'src/lista-de-usuarios.tsx': '', 'src/formulario-acceso.tsx': '', 'src/tabla-de-precios.tsx': '', 'src/guardar-pedido.ts': '' };
+
+// Briefly, 2026-12-19: its code came out in Spanish; before `cb25643` its files were named like these.
+test('the names of the code say its language, and too few of them say nothing', () => {
+  assert.strictEqual(setups.codeLanguage(Object.keys(ENGLISH)).code, 'en');
+  assert.strictEqual(setups.codeLanguage(Object.keys(SPANISH)).code, 'es');
+  const few = setups.codeLanguage(['src/kiosk.ts', 'src/zap.ts', 'src/user.ts']);
+  assert.strictEqual(few.code, null);
+  assert.deepStrictEqual(few.sample, ['user', 'src', 'kiosk', 'zap']);
+  // Half and half says nothing either: someone reads the sample.
+  assert.strictEqual(setups.codeLanguage(Object.keys(ENGLISH).concat(Object.keys(SPANISH))).code, null);
+  // What is not theirs is not read: libraries, the output of a build.
+  assert.strictEqual(setups.codeLanguage(Object.keys(SPANISH).map((f) => 'node_modules/x/' + f).concat(Object.keys(ENGLISH))).code, 'en');
+});
+
+test('a project with the files of before gets the one file from them, with nothing left to ask', () => {
+  const product = repo(Object.assign({ 'package.json': WEB, 'apps/web/index.html': '<!doctype html>\n<html lang="es">\n', 'apps/web/src/es.json': '{}' }, ENGLISH));
+  const here = repo({
+    '.claude/bstack-web.json': { product, specs: 'docs/specs', models: { define: 'fable', build: 'opus', builder: 'sonnet' }, fix: { maxLines: 80, never: ['db/**'] } },
+    'docs/client/questions.md': '# What is still not known\n',
+    '.claude/skills/define-shop/SKILL.md': 'x', '.claude/skills/build-shop/SKILL.md': 'x',
+  });
+  const r = go(here);
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.deepStrictEqual(r.file, {
+    product, specs: 'docs/specs', language: { code: 'en', screens: ['es'] },
+    client: { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' },
+    fix: { maxLines: 80, never: ['db/**'] }, models: { builder: 'sonnet' },
+  });
+  assert.ok(!r.lines.some((l) => l.startsWith('Not seen')), r.lines.join('\n'));
+  assert.match(line(r, 'Models:'), /^Models: builder: sonnet \(kept\)\. Not written, because it is the default: build: opus, spec: fable\./);
+  assert.match(line(r, 'Recipes:'), /define-shop \(a name of before; it still works\), build-shop\. Not written yet: review-<app>, proof-<app>, pr-<app>, screen-review-<app>/);
+  assert.match(line(r, 'And remove'), /^And remove \.claude\/bstack-web\.json/);
+  assert.match(last(r), /^Setup: nothing was written\. Run it again with --write\.$/);
+  assert.strictEqual(fs.existsSync(path.join(here, '.claude', 'bstack.json')), false);
+
+  const w = go(here, '--write');
+  assert.match(w.lines.join('\n'), /Setup: WRITTEN - .*bstack\.json, and removed \.claude\/bstack-web\.json\. Nothing was committed/);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(here, '.claude', 'bstack.json'), 'utf8')), r.file);
+  assert.strictEqual(fs.existsSync(path.join(here, '.claude', 'bstack-web.json')), false);
+  // Run again: the file already says it.
+  const again = go(here);
+  assert.match(last(again), /^Setup: nothing to write\.$/);
+  assert.deepStrictEqual(again.file, r.file);
+});
+
+test('what the file already says wins over what is seen, and a flag wins over both', () => {
+  const here = repo(Object.assign({ 'package.json': WEB, '.claude/bstack.json': { language: { code: 'es', screens: ['pt'] }, note: 'mine' } }, ENGLISH));
+  let r = go(here);
+  assert.deepStrictEqual(r.file, { language: { code: 'es', screens: ['pt'] }, note: 'mine' });
+  assert.match(line(r, 'Code:'), /^Code: es \(the file says so\)\. bstack writes code in English unless the project says another: this one does, and it is noted as it is\. Nothing here proposes to move it\.$/);
+  assert.match(line(r, 'Kept as written'), /no script reads it: note\./);
+  r = go(here, '--code-language', 'en', '--screen-languages', 'es,en', '--specs', 'specs');
+  assert.deepStrictEqual(r.file, { specs: 'specs', language: { code: 'en', screens: ['es', 'en'] }, note: 'mine' });
+});
+
+test('what the script cannot see it names, with the flag that answers it, and writes the rest', () => {
+  // No code yet: English, and only the languages of the screens are asked.
+  const empty = repo({ 'package.json': WEB });
+  let r = go(empty);
+  assert.match(line(r, 'Code:'), /^Code: en \(there is no code yet/);
+  assert.match(line(r, 'Screens:'), /^Screens: NOT SEEN - .*--screen-languages <code,code>\.$/);
+  assert.match(line(r, 'Not seen'), /^Not seen \(1\): the languages of the screens: --screen-languages <code,code>\.$/);
+  r = go(empty, '--write');
+  assert.match(r.lines.join('\n'), /Setup: WRITTEN - .* Still not seen: the languages of the screens/);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(empty, '.claude', 'bstack.json'), 'utf8')), { language: { code: 'en' } });
+  assert.strictEqual(config.setUp(empty), true);
+  // Names that say nothing clearly: the sample is printed for someone to read.
+  const odd = repo({ 'package.json': WEB, 'src/kiosk.ts': '', 'src/zap.ts': '' });
+  r = go(odd);
+  assert.match(line(r, 'Code:'), /^Code: NOT SEEN - .*Read these and say it with --code-language <code>: src, kiosk, zap$/);
+  // A repository that is neither web nor an addon, with no product named.
+  const docs = repo({});
+  assert.match(line(go(docs), 'Not seen'), /where the code is, if it is another repository: --product <dir>/);
+});
+
+test('an addon says its languages in its .toc, and a product that is no repository is refused', () => {
+  const addon = repo({ 'Addon/Addon.toc': '## Interface: 1\n## Title: Addon\n## Notes: x\n## Notes-esES: y\n## Notes-esMX: y\n', 'Addon/core/Config.lua': '', 'Addon/libs/LibStub/LibStub.lua': '' });
+  const r = go(addon);
+  assert.match(line(r, 'Product:'), /a World of Warcraft addon \(Addon\/Addon\.toc\)/);
+  assert.deepStrictEqual(r.file.language.screens, ['en', 'es']);
+  const gone = go(addon, '--product', path.join(os.tmpdir(), 'no-such-product-' + process.pid));
+  assert.strictEqual(gone.code, 1);
+  assert.match(last(gone), /^Setup: NOT WRITTEN - the product ".*" is not a git repository .* Give the folder of the code with --product <dir>\.$/);
+  assert.match(last(go(addon, '--wirte')), /^Setup: NOT WRITTEN - "--wirte" is not something this script takes\. usage:/);
+});
+
+test('a file that cannot be read is not written over', () => {
+  const here = repo({ 'package.json': WEB, '.claude/bstack.json': '{ "specs": ' });
+  const r = go(here, '--write');
+  assert.strictEqual(r.code, 1);
+  assert.match(last(r), /^Setup: NOT WRITTEN - .*bstack\.json cannot be read \(.*\)\. Fix the file, or delete it and run this again/);
+  assert.strictEqual(fs.readFileSync(path.join(here, '.claude', 'bstack.json'), 'utf8'), '{ "specs": ');
+});
+
+test('models shows who names each one, and writes in the file of the person or of the project', () => {
+  const here = repo({ 'package.json': WEB, '.claude/bstack.json': { specs: 'docs/specs' } });
+  let r = go(here, 'models');
+  assert.strictEqual(r.code, 0);
+  assert.match(r.lines.join('\n'), /\n {2}spec \(session\) +fable +- +- +fable, then opus\n {2}build \(session\) +opus +- +- +opus, then sonnet\n/);
+  assert.match(r.lines.join('\n'), /\n {2}builder +opus +- +- +opus\n/);
+  assert.match(last(r), /^Only the defaults are tested\./);
+
+  r = go(here, 'models', '--user', 'spec=opus', 'builder=inherit');
+  assert.match(r.lines[0], /^Setup: WRITTEN - .*: spec on opus, builder on inherit\.$/);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(process.env.BSTACK_USER_CONFIG, 'utf8')), { models: { spec: 'opus', builder: 'inherit' } });
+  assert.match(r.lines.join('\n'), /\n {2}spec \(session\) +fable +opus +- +opus, then sonnet\n/);
+  assert.match(r.lines.join('\n'), /\n {2}builder +opus +inherit +- +the model of the session\n/);
+
+  r = go(here, 'models', '--project', 'spec=fable');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(here, '.claude', 'bstack.json'), 'utf8')).models.spec, 'fable');
+  assert.match(r.lines.join('\n'), /\n {2}spec \(session\) +fable +opus +fable +fable, then opus\n/);
+  // An empty value removes it, and the key goes with the last one.
+  go(here, 'models', '--project', 'spec=');
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(here, '.claude', 'bstack.json'), 'utf8')), { specs: 'docs/specs' });
+  go(here, 'models', '--user', 'spec=', 'builder=');
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(process.env.BSTACK_USER_CONFIG, 'utf8')), {});
+  fs.rmSync(process.env.BSTACK_USER_CONFIG);
+});
+
+test('models refuses what cannot be a model, a name that is none, and a project with no file of its own', () => {
+  const here = repo({ 'package.json': WEB, '.claude/bstack-web.json': {} });
+  assert.match(last(go(here, 'models', 'spec=opus')), /NOT WRITTEN - say where to write: --user .* or --project/);
+  assert.match(last(go(here, 'models', '--user', 'define=opus')), /NOT WRITTEN - "define" is no session or agent of bstack\. They are: spec, build, acceptance-tester, /);
+  assert.match(last(go(here, 'models', '--user', 'builder=gpt')), /NOT WRITTEN - "builder=gpt": an agent is launched on fable, opus, sonnet, haiku or inherit/);
+  assert.match(last(go(here, 'models', '--user', 'spec=inherit')), /NOT WRITTEN - "spec=inherit": `inherit` is for an agent/);
+  assert.match(last(go(here, 'models', '--project', 'spec=opus')), /NOT WRITTEN - .* has no \.claude\/bstack\.json, only the file of before\. `setup\.js --write` writes it; then name the model\.$/);
+  assert.strictEqual(fs.existsSync(process.env.BSTACK_USER_CONFIG), false);
+});
+
+test('the script runs from the command line and exits with its code', () => {
+  const here = repo({ 'package.json': WEB });
+  const env = Object.assign({}, process.env);
+  let r = spawnSync(process.execPath, [SCRIPT, '--repo', here], { encoding: 'utf8', env });
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /^Project: .* - not set up: it has no \.claude\/bstack\.json\n/);
+  r = spawnSync(process.execPath, [SCRIPT, '--repo', os.tmpdir()], { encoding: 'utf8', env });
+  assert.strictEqual(r.status, 1);
+  assert.match(r.stdout, /^Setup: NOT WRITTEN - .* is not inside a git repository\./);
+});
