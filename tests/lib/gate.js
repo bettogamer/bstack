@@ -5,8 +5,9 @@
 const fs = require('fs');
 const guard = require('../../hooks/guard.js');
 
-const ctx = (cwd, prompt) => ({
+const ctx = (cwd, prompt, projectDir) => ({
   cwd,
+  projectDir: projectDir || null,
   readFile: (f) => fs.readFileSync(f, 'utf8'),
   lastOwnerPrompt: () => (prompt ? prompt() : null),
 });
@@ -16,8 +17,9 @@ const ctx = (cwd, prompt) => ({
 const NAMES = ['no-unasked-approval', 'no-unasked-merge', 'no-unasked-waiver', 'check-before-pr', 'review-before-pr', 'proof-before-pr'];
 const RULES = guard.RULES.filter((r) => NAMES.includes(r.name));
 
-// null to allow, or { rule, reason }. `prompt()` gives the owner's last prompt.
-const evaluate = (command, cwd, prompt) => (typeof command === 'string' ? guard.evaluate('Bash', { command }, ctx(cwd, prompt), RULES) : null);
+// null to allow, or { rule, reason }. `prompt()` gives the owner's last prompt; `projectDir` is
+// the directory the session was opened in, when it is not `cwd`.
+const evaluate = (command, cwd, prompt, projectDir) => (typeof command === 'string' ? guard.evaluate('Bash', { command }, ctx(cwd, prompt, projectDir), RULES) : null);
 const evaluateFile = (toolInput) => guard.evaluate('Write', toolInput, ctx(process.cwd()), RULES);
 
 module.exports = { NAMES, evaluate, evaluateFile };

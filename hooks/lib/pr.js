@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const checks = require('../../scripts/check.js');
+const config = require('../../scripts/lib/config.js');
 const { neutralize, heredocs } = require('./shell.js');
 
 const GH_PR_CREATE = /\bgh(?:\.exe)?\s+pr\s+create\b/i;
@@ -26,8 +27,10 @@ function targetDir(command, cwd) {
 }
 
 // The repository a command would open a pull request from and the tree it would publish. null
-// when the command opens none, or the place is not a web project (a repository whose
-// package.json declares a check).
+// when the command opens none, when the place is not a web project (a repository whose
+// package.json declares a check), or when the project is not set up for bstack: its file is
+// neither in that repository nor in the one the session is in, naming it as the product. The
+// owner, 2026-12-22: a project left alone for months had these rules without having asked.
 function target(toolInput, ctx) {
   const command = toolInput && toolInput.command;
   if (typeof command !== 'string' || !GH_PR_CREATE.test(neutralize(command))) return null;
@@ -35,6 +38,8 @@ function target(toolInput, ctx) {
   if (!fs.existsSync(dir)) return null;
   const root = checks.repoRoot(dir);
   if (!root || !checks.isWebProject(root)) return null;
+  const sessions = [ctx && ctx.cwd, ctx && ctx.projectDir].filter(Boolean).map((d) => config.repoOf(d));
+  if (!config.covers(root, sessions)) return null;
   const head = checks.headTree(root);
   return head === null ? null : { root, head };
 }

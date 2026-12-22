@@ -1,4 +1,5 @@
 'use strict';
+require('./lib/no-user-file.js');
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawnSync } = require('node:child_process');
@@ -123,7 +124,7 @@ test('a draft goes to define, and an approved spec nobody built goes to build in
   approve(t.spec);
   r = at(t.home);
   assert.match(nextLine(r), /^Next: build-from-spec - .*approved and nothing was built.*session other than the one that defined it/);
-  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"build-from-spec" on opus/);
+  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"build-from-spec" runs on opus \(\.claude\/bstack-web\.json names it;/);
   // Edited after the approval: back to the owner.
   fs.writeFileSync(t.spec, fs.readFileSync(t.spec, 'utf8').replace('3 sales', '4 sales'));
   assert.match(nextLine(at(t.home)), /^Next: write-spec - .*edited after the owner approved/);
@@ -433,7 +434,7 @@ test('with a signed plan and nothing under way, the next phase without a spec go
   assert.strictEqual(r.flight, true);
   assert.match(nextLine(r), /^Next: write-spec - P1 "Export the sales of a day" is the next phase of docs\/plan\/plan-prices\.md.*phase\.js open P1.*`Phase: P1`/);
   assert.match(planLineOf(r), /0 of 3 phases verified; planned: P1, P2, P3; the next to define is P1/);
-  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"write-spec" on fable/);
+  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"write-spec" runs on fable/);
   assert.match(hook.notice(t.home), /Next: write-spec - P1/);
 });
 
@@ -541,12 +542,13 @@ test('with no folder of specs configured, an approved spec is found next to the 
 test('a project that names no model gets fable to define and opus to build, and the file changes them', () => {
   let t = setup();
   let line = at(t.home).lines.find((l) => l.startsWith('Model:'));
-  assert.match(line, /^Model: the session of "write-spec" runs on fable \(`models` in \.claude\/bstack-web\.json names another\)/);
+  assert.match(line, /^Model: the session of "write-spec" runs on fable \(nobody named another; `setup\.js models` shows and changes them\); when fable is not available, on opus, which nobody measured for this step\. If this session is on neither, say so/);
   approve(t.spec);
-  assert.match(at(t.home).lines.find((l) => l.startsWith('Model:')), /the session of "build-from-spec" runs on opus/);
+  assert.match(at(t.home).lines.find((l) => l.startsWith('Model:')), /the session of "build-from-spec" runs on opus \(nobody named another;.*when opus is not available, on sonnet/);
+  // The file of before said `define`; it is read as `spec`.
   t = setup({ models: { define: 'opus' } });
   line = at(t.home).lines.find((l) => l.startsWith('Model:'));
-  assert.match(line, /^Model: the project runs the session of "write-spec" on opus/);
+  assert.match(line, /^Model: the session of "write-spec" runs on opus \(\.claude\/bstack-web\.json names it;.*on sonnet/);
   // No file at all, the case of Briefly.
   const alone = repo('bstack-next-alone-', { name: 'app', scripts: { 'check:full': 'x' } });
   const spec = path.join(alone, 'docs', 'specs', '01-export.md');
@@ -561,6 +563,45 @@ test('a project that names no model gets fable to define and opus to build, and 
   sh(alone, ['branch', '-q', '-D', 'gone']);
   assert.match(at(alone).lines.join('\n'), /Next: build-from-spec - .*\nModel: the session of "build-from-spec" runs on opus/);
   assert.match(at(alone).lines.find((l) => l.startsWith('Model:')), /ends with one line for the owner: "Next session: build-from-spec, on opus"\.$/);
+});
+
+// The owner, 2026-12-22: "the tokens of fable ran out, what do I do?". One line in their own
+// file moves every project that names no model.
+test('the file of the person changes the model of a project that names none, and not of one that names it', () => {
+  const mine = path.join(tmp('bstack-next-person-'), 'bstack.json');
+  fs.writeFileSync(mine, JSON.stringify({ models: { spec: 'opus' } }));
+  const before = process.env.BSTACK_USER_CONFIG;
+  process.env.BSTACK_USER_CONFIG = mine;
+  try {
+    const plain = setup();
+    assert.match(at(plain.home).lines.find((l) => l.startsWith('Model:')), /^Model: the session of "write-spec" runs on opus \(.*bstack\.json names it; `setup\.js models` shows and changes them\); when opus is not available, on sonnet/);
+    const named = setup({ models: { define: 'fable' } });
+    assert.match(at(named.home).lines.find((l) => l.startsWith('Model:')), /^Model: the session of "write-spec" runs on fable \(\.claude\/bstack-web\.json names it;/);
+  } finally { process.env.BSTACK_USER_CONFIG = before; }
+});
+
+// ---------------------------------------------------------------- a project that is not set up
+
+// The owner, 2026-12-22: a project left alone for months had bstack in it without having asked.
+test('a project with no file gets an answer and one line that says so, and nothing when a session opens', () => {
+  const alone = repo('bstack-next-unset-', { name: 'app', scripts: { 'check:full': 'x' } });
+  const spec = path.join(alone, 'docs', 'specs', '01-export.md');
+  fs.mkdirSync(path.dirname(spec), { recursive: true });
+  fs.writeFileSync(spec, TEXT);
+  sh(alone, ['add', '-A']);
+  sh(alone, ['commit', '-q', '-m', 'docs: spec']);
+  approve(spec);
+  built({ product: alone, spec });
+  let r = at(alone);
+  assert.strictEqual(r.flight, true);
+  assert.strictEqual(r.setUp, false);
+  assert.match(r.lines[r.lines.length - 1], /^Setup: .* has no \.claude\/bstack\.json, so bstack says nothing when a session opens here and holds no pull request of it to a check, a review and a proof\. `\/bstack:setup-project` writes the file\.$/);
+  assert.strictEqual(hook.notice(alone), null);
+  writeJson(path.join(alone, '.claude', 'bstack.json'), {});
+  r = at(alone);
+  assert.strictEqual(r.setUp, true);
+  assert.ok(!r.lines.some((l) => l.startsWith('Setup:')));
+  assert.match(hook.notice(alone), /bstack: there is work under way/);
 });
 
 // ---------------------------------------------------------------- worktrees and the order of the plan

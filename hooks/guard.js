@@ -71,6 +71,7 @@ function main() {
   const abs = (f) => path.resolve(cwd, f);
   const hit = evaluate(input.tool_name, input.tool_input, {
     cwd,
+    projectDir: process.env.CLAUDE_PROJECT_DIR || null,
     readFile: (f) => fs.readFileSync(abs(f), 'utf8'),
     countLines: (f, cap) => countLines(abs(f), cap),
     lastOwnerPrompt: () => lastOwnerPrompt(input.transcript_path),

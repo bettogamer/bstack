@@ -52,8 +52,7 @@ const APPROVED = /^approved\s+(\S+(?:\s+\d\d:\d\d)?)\s*·\s*criteria\s+([0-9a-f]
 const FILE_NAME = /(?:[\w.@-]+\/)+[\w.@-]+\.[a-z]{1,5}\b|\b[\w-]+\.(?:tsx?|jsx|mjs|cjs|sql|py|kt|scss|vue|svelte|ya?ml)\b/;
 
 // The record of a client, as `bstack-client` keeps it: `## <id>` and a `State:` line per question.
-const CLIENT_CONFIG = '.claude/bstack-client.json';
-const CLIENT_QUESTIONS = 'docs/client/questions.md';
+const config = require('./lib/config.js');
 const CLIENT_ID = '[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\\d+[a-z]?';
 
 const cells = (row) => row.split('|').map((c) => c.trim());
@@ -176,11 +175,7 @@ function clientRecord(file) {
     if (up === dir) return null;
     dir = up;
   }
-  let rel = CLIENT_QUESTIONS;
-  try {
-    const own = JSON.parse(fs.readFileSync(path.join(dir, CLIENT_CONFIG), 'utf8'));
-    if (typeof own.questions === 'string' && own.questions.trim()) rel = own.questions.trim();
-  } catch (_) { /* the default place */ }
+  const rel = config.client(dir).questions;
   let text;
   try { text = fs.readFileSync(path.join(dir, rel), 'utf8'); } catch (_) { return null; }
   const states = new Map();

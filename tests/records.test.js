@@ -1,4 +1,5 @@
 'use strict';
+require('./lib/no-user-file.js');
 // A change under way was recorded by the version of bstack that was installed when it began. The
 // version that is installed next has to find those records: a project is not asked to finish its
 // change before it updates. So the folder and the name of each record are pinned here, and a

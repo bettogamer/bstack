@@ -25,6 +25,9 @@ function makeRepo(scripts) {
   sh(root, ['config', 'commit.gpgsign', 'false']);
   fs.writeFileSync(path.join(root, '.gitignore'), 'dist/\n');
   if (scripts !== null) fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'app', packageManager: 'pnpm@10.0.0', scripts }));
+  // The project is set up for bstack: without this file the rules of a pull request say nothing.
+  fs.mkdirSync(path.join(root, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), '{}\n');
   fs.writeFileSync(path.join(root, 'app.ts'), 'export const a = 1;\n');
   sh(root, ['add', '-A']);
   sh(root, ['commit', '-q', '-m', 'feat: first']);
@@ -174,6 +177,28 @@ test('the gate leaves alone what is not a pull request, and repositories that ar
   assert.strictEqual(gate.evaluate('gh pr create --fill', makeRepo(null)), null);
   assert.strictEqual(gate.evaluate('gh pr create --fill', makeRepo({ build: 'x' })), null);
   assert.strictEqual(gate.evaluate(undefined, root), null);
+});
+
+// The owner, 2026-12-22: a project left alone for months had bstack in it without having asked.
+test('a project that is not set up for bstack opens its pull requests with no gate, and one a session names as its product does not', () => {
+  const root = makeRepo({ 'check:full': 'x' });
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'check-before-pr');
+  sh(root, ['rm', '-q', '.claude/bstack.json']);
+  sh(root, ['commit', '-q', '-m', 'chore: no bstack here']);
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root), null);
+  // The files of before count until they are retired.
+  fs.mkdirSync(path.join(root, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.claude', 'bstack-web.json'), '{}');
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'check-before-pr');
+  fs.rmSync(path.join(root, '.claude', 'bstack-web.json'));
+  // The session is in another repository, whose file names this one as the product.
+  const home = makeRepo(null);
+  fs.writeFileSync(path.join(home, '.claude', 'bstack.json'), JSON.stringify({ product: root }));
+  assert.strictEqual(gate.evaluate('cd "' + root + '" && gh pr create --fill', home).rule, 'check-before-pr');
+  const elsewhere = makeRepo(null);
+  assert.strictEqual(gate.evaluate('cd "' + root + '" && gh pr create --fill', elsewhere), null);
+  // The session moved into the product with an earlier `cd`: the project it was opened in still counts.
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root, null, home).rule, 'check-before-pr');
 });
 
 test('the hook process denies with the rule name, and stays silent when it allows', () => {

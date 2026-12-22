@@ -23,7 +23,7 @@
 //                     [--expect ... --proof ...] [--project <dir>] [--repo <dir>]
 // Then red, green and close as above. It closes on the quick check, and only while it is still
 // a fix: up to 60 lines of product code, tests apart, and no path the project says a fix never
-// touches (`fix` in .claude/bstack-web.json of --project: { "maxLines": 60, "never": ["**/migrations/**"] }).
+// touches (`fix` in .claude/bstack.json of --project: { "maxLines": 60, "never": ["**/migrations/**"] }).
 // 26 fixes of the pilot project: 13 lines of product code at the median, 7 minutes each.
 //
 // A criterion proven only by a walk needs no test here: the acceptance-tester proves it in the running
@@ -44,7 +44,7 @@ const FIX = 'fix';
 const MAX_FIX_CRITERIA = 3;
 const MAX_FIX_LINES = 60;
 const RECENT_DAYS = 7;
-const CONFIG = path.join('.claude', 'bstack-web.json');
+const config = require('./lib/config.js');
 // A file that is a test or belongs to one: it does not count towards the size of a fix.
 const TEST_FILE = /(?:^|\/)(?:e2e|tests?|__tests__|__mocks__|__snapshots__|fixtures)\/|\.(?:test|spec)\.[a-z]+$|\.snap$/i;
 
@@ -178,16 +178,16 @@ function liveElsewhere(root, branch, before) {
 // The changes that landed since a date: the specs of the project that say so (`pr.js
 // landed` writes the line). `dir` holds the project's configuration, which names the specs folder.
 function landedSince(dir, since) {
-  const c = readJson(path.join(dir, CONFIG));
-  if (!c || typeof c.specs !== 'string' || c.specs.trim() === '') return [];
+  const c = config.project(dir).values;
+  if (typeof c.specs !== 'string' || c.specs.trim() === '') return [];
   return specs.landedIn(path.resolve(dir, c.specs)).filter((l) => l.url && new Date(l.at) >= since);
 }
 
 // What the project says a fix may be: { maxLines, never }. The numbers are the script's when
 // the project names none.
 function fixLimits(dir) {
-  const c = readJson(path.join(dir, CONFIG));
-  const f = c && c.fix && typeof c.fix === 'object' ? c.fix : {};
+  const c = config.project(dir).values;
+  const f = c.fix && typeof c.fix === 'object' ? c.fix : {};
   return { maxLines: Number.isInteger(f.maxLines) && f.maxLines > 0 ? f.maxLines : MAX_FIX_LINES, never: Array.isArray(f.never) ? f.never.filter((g) => typeof g === 'string' && g.trim()).map((g) => g.trim()) : [] };
 }
 

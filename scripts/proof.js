@@ -11,7 +11,7 @@
 // second agent (the design reader), which answers the same eight questions for each
 // screen: its findings count for the verdict like the acceptance-tester's. The reading is not asked for on a
 // fix, on a project that turned it off, or on a change that touches none of the screens the
-// project lists (`design` in .claude/bstack-web.json of --project:
+// project lists (`design` in .claude/bstack.json of --project:
 // { "off": "<the owner's reason>", "screens": ["apps/web/src/**"] }), and the record says why.
 //
 //   node proof.js start --criteria <file.md> [--project <dir>] [--repo <dir>] [--viewports phone,desktop]
@@ -43,7 +43,7 @@ const GOOD = ['pass', 'notes', 'waived'];
 const DEFAULT_VIEWPORTS = ['phone', 'desktop'];
 // What the design reader asks of every screen, in the order of its instructions.
 const QUESTIONS = ['accident', 'answer', 'focus', 'back', 'signal', 'early', 'contrast', 'extremes'];
-const CONFIG = path.join('.claude', 'bstack-web.json');
+const config = require('./lib/config.js');
 // What the web adds to the questions of the design reader.
 const PLATFORM = path.join(__dirname, '..', 'tech', 'web', 'screen-review.md');
 const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
@@ -100,8 +100,7 @@ function changedFiles(root, tree) {
 // { error } when what the project wrote cannot be followed. In doubt, they are read.
 function notRead(root, tree, dir, fix) {
   if (fix) return { why: 'this is a fix, which takes the short route' };
-  const c = readJson(path.join(dir, CONFIG));
-  const d = c && c.design;
+  const d = config.project(dir).values.design;
   if (d === undefined || d === null) return null;
   if (typeof d !== 'object' || Array.isArray(d)) return { error: '`design` is not an object with "off" or "screens"' };
   if (d.off !== undefined) return filled(d.off) ? { why: 'the project turned the reading off: ' + d.off.trim() } : { error: '`design.off` holds the owner\'s reason, in words, and it has none' };
@@ -135,7 +134,7 @@ function start(root, o) {
   if (!cover.ok) return blocked('the code to walk has not passed ' + (fix ? 'its check' : 'the full check') + ': ' + cover.why + '. Run check.js first; a walk over code that does not pass its own tests proves nothing.');
 
   const skip = notRead(root, tree, o.project ? path.resolve(o.project) : root, fix);
-  if (skip && skip.error) return blocked('the project says something about reading its screens that cannot be followed, in ' + CONFIG + ': ' + skip.error + '.');
+  if (skip && skip.error) return blocked('the project says something about reading its screens that cannot be followed, in ' + config.project(o.project ? path.resolve(o.project) : root).named + ': ' + skip.error + '.');
 
   const now = o.now || new Date();
   const evidence = path.join(dir(root), 'walk', stampName(now) + '-' + tree.slice(0, 8));

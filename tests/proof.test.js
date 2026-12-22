@@ -1,4 +1,5 @@
 'use strict';
+require('./lib/no-user-file.js');
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawnSync } = require('node:child_process');
@@ -28,6 +29,9 @@ function makeRepo(checked) {
   sh(root, ['config', 'user.name', 'Test']);
   sh(root, ['config', 'commit.gpgsign', 'false']);
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'app', packageManager: 'pnpm@10.0.0', scripts: { 'check:full': 'x' } }));
+  // The project is set up for bstack: without this file the rules of a pull request say nothing.
+  fs.mkdirSync(path.join(root, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), '{}\n');
   fs.writeFileSync(path.join(root, 'app.ts'), 'export const a = 1;\n');
   sh(root, ['add', '-A']);
   sh(root, ['commit', '-q', '-m', 'feat: first']);

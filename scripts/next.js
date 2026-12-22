@@ -10,9 +10,12 @@
 //   node next.js [--repo <dir>]
 //
 // <dir> is the repository the session is in. When the product is another repository, or to find
-// specs nobody built yet, the project says where in `.claude/bstack-web.json`:
-//   { "product": "../shop", "specs": "docs/specs", "models": { "define": "fable", "build": "opus" } }
-// The models shown are the ones a session of each step runs on when the project names no other.
+// specs nobody built yet, the project says where in `.claude/bstack.json` (lib/config.js reads it,
+// and setup.js writes it):
+//   { "product": "../shop", "specs": "docs/specs", "models": { "spec": "fable", "build": "opus" } }
+// The models shown are the ones a session of each step runs on when nobody names another; the
+// `Model:` line also names the next one down, for the day the first is not available.
+// A project with no such file is not set up: this script still answers, and says so in a line.
 // A copy of the product made with `git worktree` keeps its own records: this script reads the
 // ones of every copy, so a change built in a worktree is seen from the main checkout. A build
 // left on another branch waits when the signed plan puts a phase that is still planned before
@@ -23,7 +26,6 @@
 // Exit code: 0 when the records could be read, whatever they say; 1 when they could not.
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
@@ -35,12 +37,13 @@ const walks = require('./proof.js');
 const notes = require('./notes.js');
 const delivers = require('./pr.js');
 const plans = require('./lib/plan.js');
+const config = require('./lib/config.js');
 
-const CONFIG = path.join('.claude', 'bstack-web.json');
 const ALSO = 2;
 // Briefly, 2026-12-20: the `Model:` line came out in 0 of 13 sessions, because the project had no
-// configuration file, and the owner changed the model by hand. The file now only changes these.
-const MODELS = { define: 'fable', build: 'opus' };
+// configuration file, and the owner changed the model by hand. A file now only changes them.
+const MODELS = config.SESSIONS;
+const STEP_OF = { 'write-spec': 'spec', 'build-from-spec': 'build' };
 
 function git(root, args) {
   const r = spawnSync(bin('git'), args, { cwd: root, encoding: 'utf8' });
@@ -48,7 +51,7 @@ function git(root, args) {
 }
 const branchOf = (root) => git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
 const hasBranch = (root, name) => git(root, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + name]) !== null;
-const expand = (p, base) => path.resolve(base, p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
+const expand = config.expand;
 
 function parseArgs(argv) {
   const o = { repo: process.cwd() };
@@ -60,17 +63,17 @@ function parseArgs(argv) {
 function locate(dir) {
   const here = checks.repoRoot(path.resolve(dir));
   if (!here) return null;
-  let config = null;
-  try { config = JSON.parse(fs.readFileSync(path.join(here, CONFIG), 'utf8')); } catch (_) { config = null; }
-  const c = config && typeof config === 'object' ? config : {};
+  const own = config.project(here);
+  const c = own.values;
   const named = typeof c.product === 'string' && c.product.trim() !== '';
   return {
     here,
+    setUp: own.setUp,
+    config: own.named,
     product: named ? checks.repoRoot(expand(c.product, here)) : here,
     productNamed: named ? expand(c.product, here) : null,
     specsDir: typeof c.specs === 'string' && c.specs.trim() !== '' ? expand(c.specs, here) : null,
-    models: Object.assign({}, MODELS, c.models && typeof c.models === 'object' ? c.models : {}),
-    modelsNamed: c.models && typeof c.models === 'object' ? c.models : {},
+    models: config.models(here),
   };
 }
 
@@ -330,13 +333,16 @@ const plannedBefore = (plan, id) => (usable(plan) && plan.signed && rank(plan, i
 
 function model(place, next) {
   const step = (next.match(/^Next: (write-spec|build-from-spec)\b/) || [])[1];
-  const key = { 'write-spec': 'define', 'build-from-spec': 'build' }[step] || step;
-  const m = step && place.models[key];
-  if (typeof m !== 'string' || !m) return [];
-  const whose = place.modelsNamed[key] === m ? 'the project runs the session of "' + step + '" on ' + m : 'the session of "' + step + '" runs on ' + m + ' (`models` in ' + CONFIG + ' names another)';
+  const m = step && place.models[STEP_OF[step]];
+  if (!m || !m.model) return [];
+  const whose = { default: 'nobody named another', user: config.userFileNamed() + ' names it', project: place.config + ' names it' }[m.from];
+  // The owner, 2026-12-22: "the tokens of fable ran out, what do I do?". bstack cannot see a
+  // quota: the line names the model to change to. No report compares models for a step.
+  const other = m.second ? '; when ' + m.model + ' is not available, on ' + m.second + ', which nobody measured for this step' : '';
+  const either = m.second ? 'neither' : 'another';
   // Briefly, 2026-12-20: this line was read only when a session opened, already on a model; the
   // session that ended before it said "sigue con P5" and not which model to open it on.
-  return ['Model: ' + whose + '. If this session is on another, say so before starting. A session that stops before this step ends with one line for the owner: "Next session: ' + step + ', on ' + m + '".'];
+  return ['Model: the session of "' + step + '" runs on ' + m.model + ' (' + whose + '; `setup.js models` shows and changes them)' + other + '. If this session is on ' + either + ', say so before starting. A session that stops before this step ends with one line for the owner: "Next session: ' + step + ', on ' + m.model + '".'];
 }
 
 // What the walks noted and nobody answered, of any change, so that it is not found again by
@@ -356,11 +362,22 @@ function withNotes(o, r) {
   return Object.assign({}, r, { lines: r.lines.slice(0, at).concat([said], r.lines.slice(at)) });
 }
 
+// Whether the project is set up, and one line when it is not: what bstack leaves out there and
+// what turns it on. The owner, 2026-12-22: bstack was there in a project that never asked.
+function said(o, r) {
+  let place = null;
+  try { place = locate(o.repo); } catch (_) { place = null; }
+  if (!place) return r;
+  if (place.setUp) return Object.assign({}, r, { setUp: true });
+  const line = 'Setup: ' + place.here + ' has no ' + config.FILE + ', so bstack says nothing when a session opens here and holds no pull request of it to a check, a review and a proof. `/bstack:setup-project` writes the file.';
+  return Object.assign({}, r, { setUp: false, lines: r.lines.concat([line]) });
+}
+
 // A phase that landed and that the owner has not judged is said before anything else, whatever
 // the step that comes next: a session opened for something else ends without asking, and the
 // phase stays `built` with nobody waiting for it.
 function next(o) {
-  const r = withNotes(o, route(o));
+  const r = said(o, withNotes(o, route(o)));
   if (r.code !== 0) return r;
   let plan = null;
   try { const place = locate(o.repo); plan = place && place.product ? planOf(place, place.product) : null; } catch (_) { plan = null; }
@@ -375,9 +392,9 @@ function next(o) {
 function route(o) {
   const place = locate(o.repo);
   if (!place) return { code: 1, flight: false, lines: ['Next: UNKNOWN - ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
-  if (!place.product) return { code: 1, flight: false, lines: ['Next: UNKNOWN - the product named in ' + path.join(place.here, CONFIG) + ' (' + place.productNamed + ') is not a git repository.'] };
+  if (!place.product) return { code: 1, flight: false, lines: ['Next: UNKNOWN - the product named in ' + path.join(place.here, place.config) + ' (' + place.productNamed + ') is not a git repository.'] };
   const product = place.product;
-  if (!checks.isWebProject(product)) return { code: 0, flight: false, lines: ['Next: NONE - ' + product + ' is not a web project (its package.json declares no check).' + (place.productNamed ? '' : ' If the product is another repository, name it in ' + CONFIG + '.')] };
+  if (!checks.isWebProject(product)) return { code: 0, flight: false, lines: ['Next: NONE - ' + product + ' is not a web project (its package.json declares no check).' + (place.productNamed ? '' : ' If the product is another repository, `setup.js --product <dir> --write` names it in ' + place.config + '.')] };
 
   const branch = branchOf(product);
   const sha = git(product, ['rev-parse', 'HEAD']);
@@ -475,4 +492,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { next, parseArgs, locate, waiting, planOf, planLine, nextForPlan, otherCopies, CONFIG, MODELS };
+module.exports = { next, parseArgs, locate, waiting, planOf, planLine, nextForPlan, otherCopies, MODELS };

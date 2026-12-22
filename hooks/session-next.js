@@ -5,7 +5,8 @@
 // to open, it puts what the records say in
 // front of the agent: the state of each step and the one that comes next. The owner used to
 // carry that line from one session to the next by hand. It says nothing when no change is under
-// way, or outside a web project, so a session about something else pays nothing. What it prints
+// way, outside a web project, or in a project that is not set up for bstack (it has no
+// `.claude/bstack.json`), so a session about something else pays nothing. What it prints
 // is added to the agent's context. Fails silent: an error of our own never stops a session.
 
 const { next } = require('../scripts/next.js');
@@ -16,7 +17,7 @@ const HEAD = 'bstack: there is work under way. This is read from its records and
 // What to add to the context of a session opened in `cwd`, or null.
 function notice(cwd) {
   const r = next({ repo: cwd });
-  if (r.code !== 0 || !r.flight) return null;
+  if (r.code !== 0 || !r.flight || r.setUp === false) return null;
   return [HEAD].concat(r.lines.slice(0, MAX)).join('\n');
 }
 
