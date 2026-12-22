@@ -36,7 +36,7 @@ The contract is the request, and it was already signed:
 - Under the `Spec:` line, write `Phase: P3`. It is how the plan finds its spec.
 
 Ask only what the contract leaves open. If the interview shows the phase is two changes, or
-that it needs something the plan left out, that is a change to the plan (the `plan` skill of
+that it needs something the plan left out, that is a change to the plan (the `plan-milestone` skill of
 the core, its step 8) and a new signature. Not a larger spec.
 
 ## 2. Read before asking
@@ -80,7 +80,7 @@ what it sits next to.
    before you add one. What changes what the user gets is asked to the owner. A choice between
    structures goes to 3b.
 4. When the screen is already drawn (a canvas, a mock-up), have it read by someone who did not
-   draw it: the `screens` skill of the core, job `design`. Each finding you agree with is one more
+   draw it: the `screen-review` skill of the core, job `design`. Each finding you agree with is one more
    open point for step 3, under the same rule as the moments.
 5. Write nothing else. A moment that leaves nothing open is not written down. Neither is a choice
    no user can tell (the name of a parameter, which component, one form or two): it belongs to
@@ -171,7 +171,7 @@ Start from `${CLAUDE_SKILL_DIR}/spec-template.md`, in the place the recipe names
   that changed nothing a user can tell is `internal`. One that changes what is stored, what is
   refused or what a user ends up seeing is not internal: it has a criterion, and if it is on
   the "never yours" list of step 3 it is not yours either. One that will outlive this change
-  gets its record, by the `adr` skill of the core: it holds the bar, and most do not pass it.
+  gets its record, by the `record-decision` skill of the core: it holds the bar, and most do not pass it.
 - **Out** names what was asked or expected and is not in this change, and where it goes.
 
 ```

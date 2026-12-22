@@ -8,7 +8,7 @@ description: The procedure for proving that a web change works before it goes to
 Green tests say the code does what its author thought of. A walk says the application does what
 was agreed. The walk is done by the **acceptance-tester** agent, in a clean context, and its verdict is
 written by a script from what the walk left on disk. A walk that stops nothing is then read
-for design by the **design-reader** agent of the core, from the screens the acceptance-tester captured and their code,
+for design by the **screen-reviewer** agent of the core, from the screens the acceptance-tester captured and their code,
 and what it finds counts for the verdict. You coordinate: you never walk the
 application yourself in a session that wrote or fixed the code, and you never choose the verdict.
 
@@ -76,7 +76,7 @@ Do not edit the report. What the script answers decides what you do:
 
 - **NOT RECORDED**, holes in the report: send the list to the same acceptance-tester and record again.
 - **NOT RECORDED**, nobody has read the screens for design: the walk is whole. Launch the
-  `bstack:design-reader` agent with the paths the script names and nothing else, then record
+  `bstack:screen-reviewer` agent with the paths the script names and nothing else, then record
   again. When that agent does not exist here, the core of bstack is missing or older than 0.18.0:
   tell the owner, and do not read the screens yourself. Holes in its reading go back to the same
   reader. Its model follows the same rule as the acceptance-tester's.

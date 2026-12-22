@@ -1,6 +1,6 @@
 ---
-name: screens-<app>
-description: Where the design of <app> is, which source rules, and what whoever reads its screens has to know. Read by the design-reader of bstack.
+name: screen-review-<app>
+description: Where the design of <app> is, which source rules, and what whoever reads its screens has to know. Read by the screen-reviewer of bstack.
 ---
 
 # Screens of <app>

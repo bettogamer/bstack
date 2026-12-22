@@ -267,7 +267,7 @@ test('a walk that would pass is not recorded until its screens were read for des
   fs.rmSync(run(root).design);
   const asked = go(root, { command: 'record' });
   assert.strictEqual(asked.code, 1);
-  assert.match(verdict(asked), /^Verdict: NOT RECORDED - the walk is whole and nobody has read its screens for design yet\. Launch the design reader.*screens\.md.*design\.json/);
+  assert.match(verdict(asked), /^Verdict: NOT RECORDED - the walk is whole and nobody has read its screens for design yet\. Launch the design reader.*screen-review\.md.*design\.json/);
   assert.strictEqual(walks.readStamp(root), null, 'nothing is stamped before the reading');
 
   read(root, (design) => { design.opened.pop(); design.read = []; design.findings.push({ class: 'defect', text: 'Enter in a quantity accepts the whole transfer' }); });
@@ -281,7 +281,7 @@ test('a walk that would pass is not recorded until its screens were read for des
   const failed = go(root, { command: 'record' });
   assert.match(failed.lines.join('\n'), /defect {3}Enter in a quantity accepts the whole transfer \(read in the code, not seen\)/);
   assert.match(verdict(failed), /^Verdict: FAIL - 2 of 2 criteria met.*1 defect/);
-  assert.strictEqual(walks.readStamp(root).findings[0].from, 'design-reader');
+  assert.strictEqual(walks.readStamp(root).findings[0].from, 'screen-reviewer');
 
   go(root, { command: 'start', criteria: file });
   fill(root);
@@ -349,8 +349,8 @@ test('a note the next walk does not repeat is not lost: it is said until it is a
 });
 
 test('the platform file the reader is handed exists, and core and web together ask the eight questions', () => {
-  const core = fs.readFileSync(path.join(__dirname, '..', 'agents', 'design-reader.md'), 'utf8');
-  const web = fs.readFileSync(path.join(__dirname, '..', 'tech', 'web', 'screens.md'), 'utf8');
+  const core = fs.readFileSync(path.join(__dirname, '..', 'agents', 'screen-reviewer.md'), 'utf8');
+  const web = fs.readFileSync(path.join(__dirname, '..', 'tech', 'web', 'screen-review.md'), 'utf8');
   for (const q of walks.QUESTIONS) assert.strictEqual([core, web].filter((t) => new RegExp('^\\s*- `' + q + '`, \\*\\*', 'm').test(t)).length, 1, q + ' is asked in one place');
 });
 

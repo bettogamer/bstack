@@ -4,7 +4,7 @@
 // Reduces the Claude Code transcripts of one repository to a digest short enough to
 // read in a conversation: what the owner said, what the hooks blocked, which in-game
 // tests failed, which corrections were saved to memory, and which bstack pieces were
-// used. Read-only. The retro skill reads this instead of the transcripts.
+// used. Read-only. The learn-from-mistakes skill reads this instead of the transcripts.
 //
 //   node scripts/retro-evidence.js [--repo <path>] [--since YYYY-MM-DD] [--max-prompts 150]
 //

@@ -280,9 +280,9 @@ test('from the command line: a verdict is refused while code is not committed; t
 
 // ---------------------------------------------------------------- check and sign
 
-const TEMPLATE = fs.readFileSync(path.join(__dirname, '..', 'skills', 'plan', 'template.md'), 'utf8').replace(/\r\n/g, '\n');
+const TEMPLATE = fs.readFileSync(path.join(__dirname, '..', 'skills', 'plan-milestone', 'template.md'), 'utf8').replace(/\r\n/g, '\n');
 
-test('check: the template of the plan skill is fit to be signed', () => {
+test('check: the template of the plan-milestone skill is fit to be signed', () => {
   assert.deepStrictEqual(planProblems(parsePlan(TEMPLATE)), []);
   const repo = repoWith(TEMPLATE);
   assert.strictEqual(run(['check', '--repo', repo]).code, 0);
@@ -334,15 +334,15 @@ test('sign: refuses a plan that is not fit, writes the line once it is, and re-s
   assert.strictEqual(read(repo).match(/Signed:/g).length, 1);
 });
 
-test('the plan skill is valid, its files exist and every command it gives is one the script takes', () => {
-  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'plan', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+test('the plan-milestone skill is valid, its files exist and every command it gives is one the script takes', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'skills', 'plan-milestone', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   assert.ok(m, 'frontmatter block');
-  assert.match(m[1], /^name: plan$/m);
+  assert.match(m[1], /^name: plan-milestone$/m);
   assert.match(m[1], /^description: .*\bUse when\b/m);
   assert.ok(m[2].split('\n').length <= 90, 'at most 90 lines');
   for (const s of [...m[2].matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)]) assert.ok(fs.existsSync(path.join(__dirname, '..', s[1])), s[1]);
-  for (const s of [...m[2].matchAll(/\$\{CLAUDE_SKILL_DIR\}\/([\w./-]+)/g)]) assert.ok(fs.existsSync(path.join(__dirname, '..', 'skills', 'plan', s[1])), s[1]);
+  for (const s of [...m[2].matchAll(/\$\{CLAUDE_SKILL_DIR\}\/([\w./-]+)/g)]) assert.ok(fs.existsSync(path.join(__dirname, '..', 'skills', 'plan-milestone', s[1])), s[1]);
   const cmds = [...m[2].matchAll(/phase\.js"? (status|check|sign|open|set|verdict)\b/g)].map((c) => c[1]);
   for (const name of ['status', 'check', 'sign']) assert.ok(cmds.includes(name), name + ' is in the skill');
   assert.ok(!cmds.includes('open'), 'planning does not open a phase');

@@ -381,7 +381,7 @@ test('every skill the router names exists, and every skill of the layer is named
   const map = fs.readFileSync(path.join(ROOT, 'skills', 'whats-next', 'SKILL.md'), 'utf8');
   const table = map.slice(map.indexOf('## New work'), map.indexOf('## Sessions'));
   const named = new Set((table.match(/`([a-z-]+)`/g) || []).map((s) => s.slice(1, -1)));
-  for (const s of skills.filter((x) => !['whats-next', 'adr', 'phase', 'retro', 'screens'].includes(x))) assert.ok(named.has(s), 'the table of `whats-next` does not name the skill `' + s + '`');
+  for (const s of skills.filter((x) => !['whats-next', 'record-decision', 'phase', 'learn-from-mistakes', 'screen-review'].includes(x))) assert.ok(named.has(s), 'the table of `whats-next` does not name the skill `' + s + '`');
   // The core is installed with every layer: the table and the script may send work to its skills.
   const CORE = path.join(ROOT, 'skills');
   const core = fs.readdirSync(CORE).filter((d) => fs.existsSync(path.join(CORE, d, 'SKILL.md')));
@@ -390,7 +390,7 @@ test('every skill the router names exists, and every skill of the layer is named
   const others = fs.readdirSync(PLUGINS).filter((p) => p !== path.basename(ROOT) && fs.existsSync(path.join(PLUGINS, p, 'skills')))
     .flatMap((p) => fs.readdirSync(path.join(PLUGINS, p, 'skills')).filter((d) => fs.existsSync(path.join(PLUGINS, p, 'skills', d, 'SKILL.md'))));
   for (const n of named) assert.ok(skills.includes(n) || core.includes(n) || others.includes(n), 'the table of `whats-next` names `' + n + '`, which is not a skill of this layer, of the core or of a plugin beside it');
-  for (const n of ['plan', 'investigate']) assert.ok(named.has(n), 'the table of `whats-next` does not send anything to `' + n + '` of the core');
+  for (const n of ['plan-milestone', 'investigate']) assert.ok(named.has(n), 'the table of `whats-next` does not send anything to `' + n + '` of the core');
   const script = fs.readFileSync(path.join(ROOT, 'scripts', 'next.js'), 'utf8');
   const sent = new Set(Array.from(script.matchAll(/(?:Next: |say\(')([a-z-]+)\b/g), (m) => m[1]).filter((w) => w !== 'nothing'));
   for (const n of sent) assert.ok(skills.includes(n) || core.includes(n), 'next.js sends work to `' + n + '`, which is not a skill of this layer or of the core');
@@ -442,7 +442,7 @@ test('a plan nobody signed opens no phase', () => {
   fs.rmSync(t.spec);
   planned(t, false, ['planned', 'planned', 'planned']);
   const r = at(t.home);
-  assert.match(nextLine(r), /^Next: plan - docs\/plan-prices\.md is not signed/);
+  assert.match(nextLine(r), /^Next: plan-milestone - docs\/plan-prices\.md is not signed/);
   assert.match(planLineOf(r), /It is not signed\.$/);
 });
 

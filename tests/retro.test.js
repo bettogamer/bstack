@@ -14,11 +14,11 @@ const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'retro-evidence.js');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-retro-'));
 
-test('the retro skill is valid and can only be opened by the owner', () => {
-  const text = fs.readFileSync(path.join(ROOT, 'skills', 'retro', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+test('the learn-from-mistakes skill is valid and can only be opened by the owner', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'skills', 'learn-from-mistakes', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   assert.ok(m, 'frontmatter block');
-  assert.match(m[1], /^name: retro$/m);
+  assert.match(m[1], /^name: learn-from-mistakes$/m);
   assert.match(m[1], /^description: .*\bUse when\b/m);
   assert.match(m[1], /^disable-model-invocation: true$/m);
   assert.ok(m[2].split('\n').length <= 85, 'at most 85 lines');
@@ -104,7 +104,7 @@ test('reads only the feedback memories changed in the window', () => {
 
 test('lists the pieces this checkout ships', () => {
   const p = installedPieces(ROOT);
-  for (const s of ['retro', 'pull', 'ready-check', 'post-wipe']) assert.ok(p.skills.includes(s), s);
+  for (const s of ['learn-from-mistakes', 'pull', 'ready-check', 'post-wipe']) assert.ok(p.skills.includes(s), s);
   for (const a of ['scribe', 'loremaster', 'inspect']) assert.ok(p.agents.includes(a), a);
   for (const r of ['no-push', 'no-ai-attribution', 'no-unbounded-read', 'deploy-before-test']) assert.ok(p.rules.includes(r), r);
 });

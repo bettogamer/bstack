@@ -1,5 +1,5 @@
 ---
-name: plan
+name: plan-milestone
 description: The procedure for turning an idea into a signed milestone plan, cut into phases the owner can watch working. Use when the owner wants to think about what to build next, brings an idea or a feature that needs more than one session, asks to plan or scope a milestone, or when an existing plan must be re-cut or changed after it was signed.
 ---
 
@@ -79,7 +79,7 @@ holds. Leave its logs and test scripts behind.
 
 `phase.js check`. Fix what it lists and run it again until it passes. A decision without an
 answer is the owner's: ask, and leave the row empty until they answer. A decision that will
-outlive this milestone gets its record, by the `adr` skill: most rows do not pass its bar. Then
+outlive this milestone gets its record, by the `record-decision` skill: most rows do not pass its bar. Then
 commit the plan, show the owner the phases table, the out-of-scope list and the records you
 wrote, ask them to sign, and end the turn.
 

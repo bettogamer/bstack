@@ -179,7 +179,7 @@ function openBlockers(plan, id, dirty) {
   const out = plan.errors.map((e) => 'plan: ' + e);
   const phase = plan.phases.find((p) => p.id === id);
   if (!phase) return out.concat(`${id} is not in the phases table`);
-  if (!plan.signed) out.push('the plan is not signed: ask the owner to sign it (the plan skill checks it and records the signature); do not write the line yourself');
+  if (!plan.signed) out.push('the plan is not signed: ask the owner to sign it (the plan-milestone skill checks it and records the signature); do not write the line yourself');
   if (phase.state !== 'planned') out.push(`${id} is ${phase.state}, not planned`);
   const built = untested(plan);
   if (built.length >= UNTESTED_CAP) {

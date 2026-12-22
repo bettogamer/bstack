@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '..', '..', '..');
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n');
 const asked = (text) => [...text.matchAll(/^\s*- `([a-z]+)`, \*\*/gm)].map((m) => m[1]);
 
-const core = read('agents', 'design-reader.md');
+const core = read('agents', 'screen-reviewer.md');
 const wow = read('plugins', 'bstack-wow', 'screens.md');
 
 test('the game adds its three questions and repeats none of the core', () => {

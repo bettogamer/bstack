@@ -2,6 +2,30 @@
   "base": "32bc858",
   "moves": [
     [
+      "skills/plan/",
+      "skills/plan-milestone/"
+    ],
+    [
+      "skills/adr/",
+      "skills/record-decision/"
+    ],
+    [
+      "skills/retro/",
+      "skills/learn-from-mistakes/"
+    ],
+    [
+      "skills/screens/",
+      "skills/screen-review/"
+    ],
+    [
+      "plugins/bstack-web/screens.md",
+      "tech/web/screen-review.md"
+    ],
+    [
+      "agents/design-reader.md",
+      "agents/screen-reviewer.md"
+    ],
+    [
       "plugins/bstack-web/skills/next/",
       "skills/whats-next/"
     ],
@@ -559,6 +583,231 @@
       "re": "`next`(?! script)",
       "to": "`whats-next`",
       "why": "What the test says when it fails."
+    },
+    {
+      "in": "^skills/plan-milestone/SKILL\\.md$",
+      "re": "^name: plan$",
+      "flags": "m",
+      "to": "name: plan-milestone",
+      "why": "48 §6."
+    },
+    {
+      "re": "`plan`(?= skill)",
+      "to": "`plan-milestone`",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=\\b[Tt]he )plan(?= (and fix )?skills?\\b)",
+      "to": "plan-milestone",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=skill `)plan(?=`)",
+      "to": "plan-milestone",
+      "why": "48 §6."
+    },
+    {
+      "re": "Next: plan\\b(?!-)",
+      "to": "Next: plan-milestone",
+      "why": "The line names the skill to open."
+    },
+    {
+      "re": "say\\('plan (?=[(-])",
+      "to": "say('plan-milestone ",
+      "why": "The same line, where next.js builds it."
+    },
+    {
+      "re": "'skills', 'plan'",
+      "to": "'skills', 'plan-milestone'",
+      "why": "Where a test finds the skill."
+    },
+    {
+      "re": "`plan`",
+      "to": "`plan-milestone`",
+      "why": "48 §6."
+    },
+    {
+      "in": "^skills/record-decision/SKILL\\.md$",
+      "re": "^name: adr$",
+      "flags": "m",
+      "to": "name: record-decision",
+      "why": "48 §6."
+    },
+    {
+      "re": "`adr`(?= skill)",
+      "to": "`record-decision`",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=\\b[Tt]he )adr(?= (and fix )?skills?\\b)",
+      "to": "record-decision",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=skill `)adr(?=`)",
+      "to": "record-decision",
+      "why": "48 §6."
+    },
+    {
+      "re": "Next: adr\\b(?!-)",
+      "to": "Next: record-decision",
+      "why": "The line names the skill to open."
+    },
+    {
+      "re": "say\\('adr (?=[(-])",
+      "to": "say('record-decision ",
+      "why": "The same line, where next.js builds it."
+    },
+    {
+      "re": "'skills', 'adr'",
+      "to": "'skills', 'record-decision'",
+      "why": "Where a test finds the skill."
+    },
+    {
+      "re": "`adr`",
+      "to": "`record-decision`",
+      "why": "48 §6."
+    },
+    {
+      "in": "^skills/learn-from-mistakes/SKILL\\.md$",
+      "re": "^name: retro$",
+      "flags": "m",
+      "to": "name: learn-from-mistakes",
+      "why": "48 §6."
+    },
+    {
+      "re": "`retro`(?= skill)",
+      "to": "`learn-from-mistakes`",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=\\b[Tt]he )retro(?= (and fix )?skills?\\b)",
+      "to": "learn-from-mistakes",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=skill `)retro(?=`)",
+      "to": "learn-from-mistakes",
+      "why": "48 §6."
+    },
+    {
+      "re": "Next: retro\\b(?!-)",
+      "to": "Next: learn-from-mistakes",
+      "why": "The line names the skill to open."
+    },
+    {
+      "re": "say\\('retro (?=[(-])",
+      "to": "say('learn-from-mistakes ",
+      "why": "The same line, where next.js builds it."
+    },
+    {
+      "re": "'skills', 'retro'",
+      "to": "'skills', 'learn-from-mistakes'",
+      "why": "Where a test finds the skill."
+    },
+    {
+      "re": "`retro`",
+      "to": "`learn-from-mistakes`",
+      "why": "48 §6."
+    },
+    {
+      "in": "^skills/screen-review/SKILL\\.md$",
+      "re": "^name: screens$",
+      "flags": "m",
+      "to": "name: screen-review",
+      "why": "48 §6."
+    },
+    {
+      "re": "`screens`(?= skill)",
+      "to": "`screen-review`",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=\\b[Tt]he )screens(?= (and fix )?skills?\\b)",
+      "to": "screen-review",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=skill `)screens(?=`)",
+      "to": "screen-review",
+      "why": "48 §6."
+    },
+    {
+      "re": "Next: screens\\b(?!-)",
+      "to": "Next: screen-review",
+      "why": "The line names the skill to open."
+    },
+    {
+      "re": "say\\('screens (?=[(-])",
+      "to": "say('screen-review ",
+      "why": "The same line, where next.js builds it."
+    },
+    {
+      "re": "'skills', 'screens'",
+      "to": "'skills', 'screen-review'",
+      "why": "Where a test finds the skill."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "'adr', 'phase', 'retro', 'screens'\\]",
+      "to": "'record-decision', 'phase', 'learn-from-mistakes', 'screen-review']",
+      "why": "The tools the router does not send work to, by their new names."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "\\['plan', 'investigate'\\]",
+      "to": "['plan-milestone', 'investigate']",
+      "why": "What the router must send work to."
+    },
+    {
+      "in": "^tests/retro\\.test\\.js$",
+      "re": "\\['retro', 'pull'",
+      "to": "['learn-from-mistakes', 'pull'",
+      "why": "The pieces this checkout ships."
+    },
+    {
+      "re": "screens-<app>",
+      "to": "screen-review-<app>",
+      "why": "Decision 11: the recipe follows its tool. No project has one under the old name."
+    },
+    {
+      "re": "tech/web/screens\\.md",
+      "to": "tech/web/screen-review.md",
+      "why": "48 §6: what a technology knows is in a file named as the tool that reads it."
+    },
+    {
+      "re": "'tech', 'web', 'screens\\.md'",
+      "to": "'tech', 'web', 'screen-review.md'",
+      "why": "The same file, where a script and a test join its path."
+    },
+    {
+      "re": "\\bdesign-reader\\b",
+      "to": "screen-reviewer",
+      "why": "48 §6: the agent says what it reviews."
+    },
+    {
+      "in": "^tests/phase\\.test\\.js$",
+      "re": "/\\^name: plan\\$/m",
+      "to": "/^name: plan-milestone$/m",
+      "why": "The name a test expects in the skill."
+    },
+    {
+      "in": "^tests/retro\\.test\\.js$",
+      "re": "/\\^name: retro\\$/m",
+      "to": "/^name: learn-from-mistakes$/m",
+      "why": "The same."
+    },
+    {
+      "in": "^tests/adr\\.test\\.js$",
+      "re": "\\\\nname: adr\\\\n",
+      "to": "\\nname: record-decision\\n",
+      "why": "The same."
+    },
+    {
+      "in": "^tests/proof\\.test\\.js$",
+      "re": "\\.\\*screens\\\\\\.md\\.\\*",
+      "to": ".*screen-review\\.md.*",
+      "why": "The file the refusal tells the agent to hand to the reader."
     }
   ],
   "gone": [
@@ -609,6 +858,36 @@
       "re": "`next`(?= skill)|(?<=skill `)next(?=`)|Next: next\\b(?!-)|^name: next$|skills/next/|'skills', 'next'",
       "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: next.js and \"the `next` script\", which is that file."
+    },
+    {
+      "name": "the skill plan",
+      "re": "`plan`(?= skill)|(?<=\\b[Tt]he )plan(?= (and fix )?skills?\\b)|(?<=skill `)plan(?=`)|Next: plan\\b(?!-)|^name: plan$|skills/plan/|`plan`|'skills', 'plan'",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: the folder docs/plan of a project and the word in prose."
+    },
+    {
+      "name": "the skill adr",
+      "re": "`adr`(?= skill)|(?<=\\b[Tt]he )adr(?= (and fix )?skills?\\b)|(?<=skill `)adr(?=`)|Next: adr\\b(?!-)|^name: adr$|skills/adr/|`adr`|'skills', 'adr'",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: adr.js and the folders docs/adr of a project: they name what is written, a decision record."
+    },
+    {
+      "name": "the skill retro",
+      "re": "`retro`(?= skill)|(?<=\\b[Tt]he )retro(?= (and fix )?skills?\\b)|(?<=skill `)retro(?=`)|Next: retro\\b(?!-)|^name: retro$|skills/retro/|`retro`|'skills', 'retro'",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: retro-evidence.js, and `retro` in a transcript written before the rename."
+    },
+    {
+      "name": "the skill screens",
+      "re": "`screens`(?= skill)|(?<=\\b[Tt]he )screens(?= (and fix )?skills?\\b)|(?<=skill `)screens(?=`)|Next: screens\\b(?!-)|^name: screens$|skills/screens/|'skills', 'screens'",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: `screens` as the key of a project's design setting and of a reader's report."
+    },
+    {
+      "name": "the recipe screens-<app>, the file tech/web/screens.md and the agent design-reader",
+      "re": "screens-<app>|tech/web/screens\\.md|'web', 'screens\\.md'|\\bdesign-reader\\b",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: plugins/bstack-wow/screens.md, until WoW comes in."
     }
   ]
 }

@@ -2,7 +2,7 @@
 'use strict';
 // The mechanical part of keeping architecture decision records: the next number, the mark on a
 // record that was replaced, and a check that every citation of a record still holds. What a
-// decision is worth recording, and what the record says, is the `adr` skill's.
+// decision is worth recording, and what the record says, is the `record-decision` skill's.
 //
 //   adr.js list                              the decisions that hold, one line each
 //   adr.js new "<title>" [--by owner] [--from "h1 D5"] [--date 2026-12-19]

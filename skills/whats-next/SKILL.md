@@ -55,7 +55,7 @@ the script says and ask what the branch is.
 | It is | Route |
 |---|---|
 | A feature, or a change a user will notice | `write-spec`. When the owner has approved the spec, in a new session: `build-from-spec`, then `code-review`, `prove-it-works` and `open-pr` in that same session |
-| An idea that needs more than one change: several specs, weeks of work, an iteration | `plan`, of the core. It cuts the idea into phases the owner signs; each phase is then one change, opened with `write-spec` (next section) |
+| An idea that needs more than one change: several specs, weeks of work, an iteration | `plan-milestone`, of the core. It cuts the idea into phases the owner signs; each phase is then one change, opened with `write-spec` (next section) |
 | The owner says a pull request was merged, or asks to merge | `open-pr` |
 | A question, or something to find out | `investigate`, of the core. No branch, no records, no pull request |
 | Something broken in code that already landed, or a change so small that the owner's sentence is its whole contract (a text, an order, a size) | `fix`, in this session. Its script refuses what outgrows it; never write a spec after the code to get a change through |
@@ -94,8 +94,8 @@ the records say.
 
 ## Models
 
-The five agents of this layer, and the `design-reader` of the core, name their own model. When `.claude/bstack-web.json` of the
-project names another under `models` for an agent (`builder`, `acceptance-tester`, `design-reader`,
+The five agents of this layer, and the `screen-reviewer` of the core, name their own model. When `.claude/bstack-web.json` of the
+project names another under `models` for an agent (`builder`, `acceptance-tester`, `screen-reviewer`,
 `standards-reviewer`, `spec-reviewer`, `bug-hunter`), pass that one when you launch it.
 
 A line starting with `Model:` names the model the session of `write-spec` or of `build-from-spec` runs on:

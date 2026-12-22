@@ -159,8 +159,8 @@ test('a slug has no accents, no signs and no end in a dash', () => {
 });
 
 test('the skill calls the script by the path of the plugin, and every command it names exists', () => {
-  const text = fs.readFileSync(path.join(ROOT, 'skills', 'adr', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(text, /^---\nname: adr\ndescription: .+\n---\n/);
+  const text = fs.readFileSync(path.join(ROOT, 'skills', 'record-decision', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(text, /^---\nname: record-decision\ndescription: .+\n---\n/);
   assert.ok(text.includes('node "${CLAUDE_PLUGIN_ROOT}/scripts/adr.js"'));
   for (const m of text.matchAll(/`adr\.js (\w+)/g)) assert.notStrictEqual(run([m[1], '--repo', repo()]).out.startsWith('usage:'), true, m[1]);
 });

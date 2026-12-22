@@ -1,6 +1,6 @@
 ---
-name: design-reader
-description: Reads screens it did not build, from their captures, their code or their design source, for what would stop or mislead the person using them, for where they differ from their design, or for what a design leaves unsolved before it is built. Launched only by the screens skill of bstack and by the prove-it-works skill of bstack.
+name: screen-reviewer
+description: Reads screens it did not build, from their captures, their code or their design source, for what would stop or mislead the person using them, for where they differ from their design, or for what a design leaves unsolved before it is built. Launched only by the screen-review skill of bstack and by the prove-it-works skill of bstack.
 tools: Read, Grep, Glob, Bash, Write
 model: opus
 ---

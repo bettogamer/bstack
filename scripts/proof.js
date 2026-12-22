@@ -45,7 +45,7 @@ const DEFAULT_VIEWPORTS = ['phone', 'desktop'];
 const QUESTIONS = ['accident', 'answer', 'focus', 'back', 'signal', 'early', 'contrast', 'extremes'];
 const CONFIG = path.join('.claude', 'bstack-web.json');
 // What the web adds to the questions of the design reader, which is an agent of the core.
-const PLATFORM = path.join(__dirname, '..', 'tech', 'web', 'screens.md');
+const PLATFORM = path.join(__dirname, '..', 'tech', 'web', 'screen-review.md');
 const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
 
 function dir(root) {
@@ -262,7 +262,7 @@ function record(root, o) {
     const wrong = designHoles(design, report, run);
     if (wrong.length) return { code: 1, lines: ['The design reading cannot be counted:'].concat(wrong.map((b) => '  - ' + b), ['Verdict: NOT RECORDED - ' + wrong.length + ' hole(s) in the design reading. Send them to the same design reader; the acceptance-tester has nothing to redo.']) };
     unseen = design.screens.filter((s) => s.captures.length === 0).map((s) => s.screen.trim());
-    read = (Array.isArray(design.findings) ? design.findings : []).map((f) => ({ class: f.class, evidence: f.evidence, text: String(f.text).trim() + (f.inferred ? ' (read in the code, not seen)' : ''), from: 'design-reader' }));
+    read = (Array.isArray(design.findings) ? design.findings : []).map((f) => ({ class: f.class, evidence: f.evidence, text: String(f.text).trim() + (f.inferred ? ' (read in the code, not seen)' : ''), from: 'screen-reviewer' }));
   }
   const findings = walked.concat(read);
   const defects = findings.filter((f) => f.class === 'defect');
