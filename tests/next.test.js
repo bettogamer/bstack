@@ -75,7 +75,7 @@ const closedReview = (root) => writeJson(reviews.stampFile(root), { state: 'answ
 const walked = (root, verdict) => writeJson(walks.stampFile(root), { verdict, tree: checks.headTree(root), at: '2026-12-19T10:20:00.000Z' });
 const delivered = (t, more) => writeJson(delivers.file(t.product), Object.assign({ state: 'open', branch: 'feat', specFile: t.spec, remote: 'fork', base: 'main', repo: 'acme/shop', number: 7, url: 'https://github.com/acme/shop/pull/7', sha: sh(t.product, ['rev-parse', 'HEAD']) }, more));
 
-// The change of the spec built to the end of `build`: C2 red and green, C3 covered, closed.
+// The change of the spec built to the end of `build-from-spec`: C2 red and green, C3 covered, closed.
 // `o.branch: false` builds on the branch the copy already has; `o.first` runs on that branch
 // before the build opens.
 function built(t, o = {}) {
@@ -122,8 +122,8 @@ test('a draft goes to define, and an approved spec nobody built goes to build in
   assert.ok(!r.lines.some((l) => l.startsWith('Model:')), 'the project named no model for define');
   approve(t.spec);
   r = at(t.home);
-  assert.match(nextLine(r), /^Next: build - .*approved and nothing was built.*session other than the one that defined it/);
-  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"build" on opus/);
+  assert.match(nextLine(r), /^Next: build-from-spec - .*approved and nothing was built.*session other than the one that defined it/);
+  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"build-from-spec" on opus/);
   // Edited after the approval: back to the owner.
   fs.writeFileSync(t.spec, fs.readFileSync(t.spec, 'utf8').replace('3 sales', '4 sales'));
   assert.match(nextLine(at(t.home)), /^Next: write-spec - .*edited after the owner approved/);
@@ -135,7 +135,7 @@ test('what can be built is named before a newer draft, and the draft is not lost
   fs.writeFileSync(path.join(t.home, 'docs', 'specs', '02-labels.md'), TEXT);
   fs.writeFileSync(path.join(t.home, 'docs', 'specs', 'README.md'), '# Specs\n');
   const r = at(t.home);
-  assert.match(nextLine(r), /^Next: build - .*01-export\.md/);
+  assert.match(nextLine(r), /^Next: build-from-spec - .*01-export\.md/);
   assert.deepStrictEqual(r.lines.filter((l) => l.startsWith('Also:')).map((l) => path.basename(l.split(' ')[1])), ['02-labels.md']);
 });
 
@@ -146,7 +146,7 @@ test('an open build names the criteria that still have no test, then asks to clo
   build(t.product, 'start', '--spec', t.spec);
   let r = at(t.home);
   assert.match(r.lines[0], /^Change: "feat" in .*01-export\.md \(3 criteria\)/);
-  assert.match(nextLine(r), /^Next: build \(step 4\) - a slice for C2, C3/);
+  assert.match(nextLine(r), /^Next: build-from-spec \(step 4\) - a slice for C2, C3/);
   build(t.product, 'red', '--criterion', 'C2', '--', 'node app.js');
   fs.writeFileSync(path.join(t.product, 'app.js'), 'process.exit(0);\n');
   build(t.product, 'green', '--criterion', 'C2');
@@ -154,7 +154,7 @@ test('an open build names the criteria that still have no test, then asks to clo
   build(t.product, 'covered', '--criterion', 'C3', '--by', 'C2', '--', 'node app.js');
   sh(t.product, ['commit', '-q', '-am', 'feat: export']);
   r = at(t.home);
-  assert.match(nextLine(r), /^Next: build \(step 6\) - every slice is in/);
+  assert.match(nextLine(r), /^Next: build-from-spec \(step 6\) - every slice is in/);
   // The same answer from inside the product, where the build record names the spec.
   assert.strictEqual(nextLine(at(t.product)), nextLine(r));
 });
@@ -166,7 +166,7 @@ test('after the build the chain is review, walk and delivery, each read from its
   closedReview(t.product);
   assert.match(nextLine(at(t.home)), /^Next: walk - no walk has been recorded/);
   walked(t.product, 'fail');
-  assert.match(nextLine(at(t.home)), /^Next: build - the walk of this code ended in FAIL/);
+  assert.match(nextLine(at(t.home)), /^Next: build-from-spec - the walk of this code ended in FAIL/);
   walked(t.product, 'notes');
   const r = at(t.home);
   assert.match(nextLine(r), /^Next: deliver - built, reviewed and walked.*nothing was delivered yet/);
@@ -182,7 +182,7 @@ test('a fix after the review or the walk sends the change back to close before a
   sh(t.product, ['commit', '-q', '-am', 'fix: the export of an empty day']);
   const r = at(t.home);
   assert.match(r.lines.find((l) => /^\s+build/.test(l)), /CLOSED EARLIER/);
-  assert.match(nextLine(r), /^Next: build \(step 6\) - the code changed since the build was closed/);
+  assert.match(nextLine(r), /^Next: build-from-spec \(step 6\) - the code changed since the build was closed/);
 });
 
 test('a spec edited after its approval stops the chain at define, wherever the build stands', () => {
@@ -213,7 +213,7 @@ test('a delivered change waits for the owner when green, and asks for landed whe
   sh(t.product, ['commit', '-q', '-am', 'fix: one more']);
   r = at(t.home);
   assert.match(r.lines.find((l) => /^\s+delivery/.test(l)), /OPEN EARLIER/);
-  assert.match(nextLine(r), /^Next: build \(step 6\)/);
+  assert.match(nextLine(r), /^Next: build-from-spec \(step 6\)/);
 });
 
 test('a change that landed is over, and its spec is not offered again', () => {
@@ -230,7 +230,7 @@ test('a change that landed is over, and its spec is not offered again', () => {
 test('a copy with no records knows what landed from the spec, and the approval still stands', () => {
   const t = setup();
   approve(t.spec);
-  assert.match(nextLine(at(t.home)), /^Next: build/);
+  assert.match(nextLine(at(t.home)), /^Next: build-from-spec/);
   assert.strictEqual(specs.markLanded(t.spec, '2026-12-19', 'https://github.com/acme/shop/pull/7'), true);
   const text = fs.readFileSync(t.spec, 'utf8');
   assert.match(text, /^Spec: approved .*\nLanded: 2026-12-19 · https:\/\/github\.com\/acme\/shop\/pull\/7\n/m);
@@ -262,7 +262,7 @@ test('a branch with work of its own and no record is said, and no build is opene
   let r = at(t.home);
   assert.strictEqual(r.flight, true);
   assert.match(nextLine(r), /^Next: nothing until the owner says what this branch is - "feat" carries 1 commit\(s\) that are in no main branch.*built in another copy, it is finished there/);
-  assert.ok(!r.lines.some((l) => l.startsWith('Next: build')));
+  assert.ok(!r.lines.some((l) => l.startsWith('Next: build-from-spec')));
   // A draft is still defined, with the note; with no spec waiting the session start stays silent.
   fs.writeFileSync(t.spec, TEXT);
   r = at(t.home);
@@ -280,7 +280,7 @@ test('a branch with work of its own and no record is said, and no build is opene
   assert.ok(!at(t.home).lines.some((l) => /carries 1 commit/.test(l)));
   sh(t.product, ['checkout', '-q', 'main']);
   sh(t.product, ['branch', '-q', '-D', 'feat']);
-  assert.match(nextLine(at(t.home)), /^Next: build/);
+  assert.match(nextLine(at(t.home)), /^Next: build-from-spec/);
 });
 
 // Briefly, 2026-12-19: the approved spec of P4 was committed on its branch and not on main, and
@@ -305,7 +305,7 @@ test('a branch whose own commits touch only its approved spec goes to build', ()
   // Two specs could be built: the one this branch carries is the one it is for.
   fs.utimesSync(other, new Date(), new Date(Date.now() + 60000));
   let r = at(root);
-  assert.match(nextLine(r), /^Next: build - .*02-contraseña\.md is approved and nothing was built/);
+  assert.match(nextLine(r), /^Next: build-from-spec - .*02-contraseña\.md is approved and nothing was built/);
   assert.ok(!r.lines.some((l) => /carries \d+ commit/.test(l)), r.lines.join('\n'));
   assert.ok(r.lines.some((l) => /^Also: .*01-other\.md \(approved\)/.test(l)));
   // One file more, and it may be a change built in another copy: the owner says.
@@ -339,10 +339,10 @@ test('a build left on another branch is named, and forgotten once that branch is
   built(t);
   sh(t.product, ['checkout', '-q', 'main']);
   const r = at(t.home);
-  assert.match(nextLine(r), /^Next: build - switch to "feat"/);
+  assert.match(nextLine(r), /^Next: build-from-spec - switch to "feat"/);
   sh(t.product, ['branch', '-q', '-D', 'feat']);
   // The spec is still approved and unbuilt as far as the records go.
-  assert.match(nextLine(at(t.home)), /^Next: build - .*approved and nothing was built/);
+  assert.match(nextLine(at(t.home)), /^Next: build-from-spec - .*approved and nothing was built/);
 });
 
 test('the hook speaks only when a change is under way, and in few lines', () => {
@@ -531,7 +531,7 @@ test('with no folder of specs configured, an approved spec is found next to the 
   const second = path.join(t.home, 'docs', 'specs', '02-labels.md');
   fs.writeFileSync(second, TEXT);
   approve(second);
-  assert.match(nextLine(at(t.home)), /^Next: build - .*02-labels\.md is approved and nothing was built/);
+  assert.match(nextLine(at(t.home)), /^Next: build-from-spec - .*02-labels\.md is approved and nothing was built/);
 });
 
 // ---------------------------------------------------------------- the model of a session
@@ -543,7 +543,7 @@ test('a project that names no model gets fable to define and opus to build, and 
   let line = at(t.home).lines.find((l) => l.startsWith('Model:'));
   assert.match(line, /^Model: the session of "write-spec" runs on fable \(`models` in \.claude\/bstack-web\.json names another\)/);
   approve(t.spec);
-  assert.match(at(t.home).lines.find((l) => l.startsWith('Model:')), /the session of "build" runs on opus/);
+  assert.match(at(t.home).lines.find((l) => l.startsWith('Model:')), /the session of "build-from-spec" runs on opus/);
   t = setup({ models: { define: 'opus' } });
   line = at(t.home).lines.find((l) => l.startsWith('Model:'));
   assert.match(line, /^Model: the project runs the session of "write-spec" on opus/);
@@ -559,8 +559,8 @@ test('a project that names no model gets fable to define and opus to build, and 
   sh(alone, ['branch', '-q', '-m', 'feat', 'gone']);
   sh(alone, ['checkout', '-q', 'main']);
   sh(alone, ['branch', '-q', '-D', 'gone']);
-  assert.match(at(alone).lines.join('\n'), /Next: build - .*\nModel: the session of "build" runs on opus/);
-  assert.match(at(alone).lines.find((l) => l.startsWith('Model:')), /ends with one line for the owner: "Next session: build, on opus"\.$/);
+  assert.match(at(alone).lines.join('\n'), /Next: build-from-spec - .*\nModel: the session of "build-from-spec" runs on opus/);
+  assert.match(at(alone).lines.find((l) => l.startsWith('Model:')), /ends with one line for the owner: "Next session: build-from-spec, on opus"\.$/);
 });
 
 // ---------------------------------------------------------------- worktrees and the order of the plan
@@ -591,7 +591,7 @@ test('a change built in a worktree is seen from the main checkout, with the fold
   // A worktree whose folder was deleted is not a copy any more.
   fs.rmSync(dir, { recursive: true });
   assert.deepStrictEqual(nexts.otherCopies(t.product), []);
-  assert.match(nextLine(at(t.home)), /^Next: build - .*approved and nothing was built/);
+  assert.match(nextLine(at(t.home)), /^Next: build-from-spec - .*approved and nothing was built/);
 });
 
 test('a change under way here comes first, and the one in a worktree is one more line', () => {
@@ -621,11 +621,11 @@ test('a build left on another branch waits when the signed plan puts a planned p
   assert.ok(!r.lines.some((l) => /approved and nothing was built/.test(l)), 'its spec is not offered as never built');
   // A plan nobody signed orders nothing.
   planned(t, false, ['planned', 'planned', 'planned']);
-  assert.match(nextLine(at(t.home)), /^Next: build - switch to "feat"/);
+  assert.match(nextLine(at(t.home)), /^Next: build-from-spec - switch to "feat"/);
   // Once what the plan puts first is done, the build left behind is what comes next.
   planned(t, true, ['verified', 'planned', 'planned']);
   r = at(t.home);
-  assert.match(nextLine(r), /^Next: build - switch to "feat"/);
+  assert.match(nextLine(r), /^Next: build-from-spec - switch to "feat"/);
   assert.ok(!r.lines.some((l) => l.startsWith('Also: "feat"')));
 });
 
@@ -657,7 +657,7 @@ test('between a build left here and a change in a worktree, the plan says which 
   built(t);
   sh(t.product, ['checkout', '-q', 'main']);
   let r = at(t.home);
-  assert.match(nextLine(r), /^Next: build - switch to "feat"/);
+  assert.match(nextLine(r), /^Next: build-from-spec - switch to "feat"/);
   assert.ok(r.lines.some((l) => l.startsWith('Also: "undo" in the worktree ' + dir)), r.lines.join('\n'));
   // The plan signed again with P3 before P2: the worktree is the change, the build here waits.
   fs.writeFileSync(path.join(t.home, 'docs', 'plan-prices.md'), PLAN(true, ['verified', 'planned', 'planned']).replace(/(\| P2 .*\n)(\| P3 .*\n)/, '$2$1'));

@@ -218,7 +218,7 @@ function fix(root, o) {
   const same = Boolean(before && before.kind === FIX && before.branch === branch);
   if (!same) {
     if (before && before.branch === branch) {
-      return refused(what, 'this branch is building ' + before.specFile + '. What is found in a change that is still being built goes back to it as a slice, through `build`; a fix is of code that already landed.');
+      return refused(what, 'this branch is building ' + before.specFile + '. What is found in a change that is still being built goes back to it as a slice, through `build-from-spec`; a fix is of code that already landed.');
     }
     const live = liveElsewhere(root, branch, before);
     if (live.length) {

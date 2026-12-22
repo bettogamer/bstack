@@ -174,7 +174,7 @@ function nextForPlan(plan) {
 }
 
 const nextForSpec = (w) => (w.kind === 'approved'
-  ? 'Next: build - ' + w.file + ' is approved and nothing was built from it. In a session other than the one that defined it.'
+  ? 'Next: build-from-spec - ' + w.file + ' is approved and nothing was built from it. In a session other than the one that defined it.'
   : w.kind === 'draft'
     ? 'Next: write-spec - ' + w.file + ' is a draft. Finish the interview, or show the criteria and wait for the owner to approve; nothing is built from a draft.'
     : 'Next: write-spec - ' + w.file + ': ' + w.why + '. Show the owner what changed; it needs a new approval.');
@@ -201,9 +201,9 @@ function chain(product, run, delivery) {
   else if (run.state === 'closed') lines.push(row('build', 'CLOSED EARLIER - the code changed since. Full check: ' + check.why));
   else lines.push(row('build', 'OPEN - ' + (need.length - missing.length) + ' of ' + need.length + ' criteria with a test seen red and then green' + (missing.length ? '; missing ' + missing.join(', ') : '')));
   if (!closed) {
-    if (run.state === 'open' && missing.length) say('build (step 4) - a slice for ' + missing.join(', ') + '. Each one by a new builder.');
-    else say('build (step 6) - ' + (run.state === 'closed' ? 'the code changed since the build was closed' : 'every slice is in') + ': the full check, then `build.js close`. Then on to the review, the walk and the delivery without waiting for the owner.');
-  } else if (dirty) say('build - there are changes that are not committed. Commit them as a slice or put them away: nothing unrecorded is delivered.');
+    if (run.state === 'open' && missing.length) say('build-from-spec (step 4) - a slice for ' + missing.join(', ') + '. Each one by a new builder.');
+    else say('build-from-spec (step 6) - ' + (run.state === 'closed' ? 'the code changed since the build was closed' : 'every slice is in') + ': the full check, then `build.js close`. Then on to the review, the walk and the delivery without waiting for the owner.');
+  } else if (dirty) say('build-from-spec - there are changes that are not committed. Commit them as a slice or put them away: nothing unrecorded is delivered.');
 
   const review = reviews.stampCovers(product);
   lines.push(row('review', (review.ok ? 'CLOSED - ' : 'NOT CLOSED - ') + review.why));
@@ -213,7 +213,7 @@ function chain(product, run, delivery) {
   const stamp = walks.readStamp(product);
   lines.push(row('walk', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
   if (!walk.ok) {
-    if (stamp && stamp.tree === head && stamp.verdict === 'fail') say('build - the walk of this code ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a walk by a new walker.');
+    if (stamp && stamp.tree === head && stamp.verdict === 'fail') say('build-from-spec - the walk of this code ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a walk by a new walker.');
     else say('walk - ' + walk.why + '.');
   }
 
@@ -329,8 +329,8 @@ const rank = (plan, id) => { const i = usable(plan) && id ? plan.phases.findInde
 const plannedBefore = (plan, id) => (usable(plan) && plan.signed && rank(plan, id) !== Infinity ? plan.phases.slice(0, rank(plan, id)).filter((p) => p.state === 'planned') : []);
 
 function model(place, next) {
-  const step = (next.match(/^Next: (write-spec|build)\b/) || [])[1];
-  const key = { 'write-spec': 'define' }[step] || step;
+  const step = (next.match(/^Next: (write-spec|build-from-spec)\b/) || [])[1];
+  const key = { 'write-spec': 'define', 'build-from-spec': 'build' }[step] || step;
   const m = step && place.models[key];
   if (typeof m !== 'string' || !m) return [];
   const whose = place.modelsNamed[key] === m ? 'the project runs the session of "' + step + '" on ' + m : 'the session of "' + step + '" runs on ' + m + ' (`models` in ' + CONFIG + ' names another)';
@@ -423,7 +423,7 @@ function route(o) {
   const held = !left || leftFirst ? [] : ['Also: ' + leftWhat + (before.length ? ' that waits: the plan puts ' + ids(before) + ' before it.' : ', left on that branch of this copy.')];
   if (leftFirst) {
     const r = out(['Change: "' + run.branch + '" in ' + product + (isFix ? ', a fix: "' + run.asked + '"' : ', spec ' + run.specFile), row(isFix ? 'fix' : 'build', (run.state === 'closed' ? 'CLOSED' : 'OPEN') + ' on "' + run.branch + '", and this is "' + branch + '"')],
-      'Next: ' + (isFix ? 'fix' : 'build') + ' - switch to "' + run.branch + '" and run this again: the records are of that branch.', leftSpec.concat(copySpecs));
+      'Next: ' + (isFix ? 'fix' : 'build-from-spec') + ' - switch to "' + run.branch + '" and run this again: the records are of that branch.', leftSpec.concat(copySpecs));
     r.lines.push(...copies.map(alsoCopy));
     return r;
   }

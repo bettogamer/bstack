@@ -2,6 +2,10 @@
   "base": "32bc858",
   "moves": [
     [
+      "plugins/bstack-web/skills/build/",
+      "skills/build-from-spec/"
+    ],
+    [
       "plugins/bstack-web/skills/define/",
       "skills/write-spec/"
     ],
@@ -187,6 +191,62 @@
       "re": "'\\)\\(\\[a-z\\]\\+\\)\\\\b/g",
       "to": "')([a-z-]+)\\b/g",
       "why": "A skill name now has hyphens."
+    },
+    {
+      "in": "^skills/build-from-spec/SKILL\\.md$",
+      "re": "^name: build$",
+      "flags": "m",
+      "to": "name: build-from-spec",
+      "why": "48 §6: build is build-from-spec."
+    },
+    {
+      "re": "`build`",
+      "to": "`build-from-spec`",
+      "why": "48 §6."
+    },
+    {
+      "re": "Next: build\\b(?!-)",
+      "to": "Next: build-from-spec",
+      "why": "The line names the skill to open."
+    },
+    {
+      "re": "say\\('build (?=[(-])",
+      "to": "say('build-from-spec ",
+      "why": "The same line, where next.js builds it."
+    },
+    {
+      "in": "^scripts/next\\.js$",
+      "re": "\\(isFix \\? 'fix' : 'build'\\) \\+ ' - switch",
+      "to": "(isFix ? 'fix' : 'build-from-spec') + ' - switch",
+      "why": "The same line, for a change that is on another branch. The row of the record keeps the word build."
+    },
+    {
+      "in": "^scripts/next\\.js$",
+      "re": "\\(write-spec\\|build\\)",
+      "to": "(write-spec|build-from-spec)",
+      "why": "The step the Model line is about."
+    },
+    {
+      "in": "^scripts/next\\.js$",
+      "re": "\\{ 'write-spec': 'define' \\}",
+      "to": "{ 'write-spec': 'define', 'build-from-spec': 'build' }",
+      "why": "The key the file of the project has for it."
+    },
+    {
+      "re": "the session of \"build\"",
+      "to": "the session of \"build-from-spec\"",
+      "why": "The Model line and the tests that read it."
+    },
+    {
+      "re": "\"build\" on opus",
+      "to": "\"build-from-spec\" on opus",
+      "why": "The same, in a test."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "\"Next session: build, on opus\"",
+      "to": "\"Next session: build-from-spec, on opus\"",
+      "why": "The line a session ends with names the step."
     }
   ],
   "gone": [
@@ -201,6 +261,12 @@
       "re": "`define`|Next: define\\b|^name: define$|skills/define/|(?<!\\(`)define-<app>",
       "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: `models.define` in the file of the project, and the verb in prose (\"the next to define is P2\")."
+    },
+    {
+      "name": "the skill build",
+      "re": "`build`|Next: build\\b(?!-)|^name: build$|skills/build/",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: build.js, the recipe build-<app>, the row `build` of a record, `models.build`, and the noun in prose (\"an open build\")."
     }
   ]
 }

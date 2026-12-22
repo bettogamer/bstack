@@ -20,7 +20,7 @@ skill. Writing a plan is the **plan** skill.
 One phase per session. Follow the steps in order and copy them to your task list.
 
 When the platform has its own procedure for building a change (in a web project, `write-spec` and
-then `build` to `deliver` of bstack), step 3 is that procedure and takes the sessions it
+then `build-from-spec` to `deliver` of bstack), step 3 is that procedure and takes the sessions it
 says. The phase is built when its change landed, not when the code was written.
 
 ## 1. See where the milestone stands

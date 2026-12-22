@@ -1,5 +1,5 @@
 ---
-name: build
+name: build-from-spec
 description: The procedure for building a web change from its approved spec, one acceptance criterion at a time, each slice written test first by an agent with a clean context. Use when a spec is approved and the owner says "build", "construye", "implementa" or "empecemos el código", or when a review or a walk sends work back to be fixed.
 ---
 

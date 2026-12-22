@@ -123,7 +123,7 @@ A prototype is throwaway code that answers one question. Its result is a decisio
 5. One round. Show the variants with your recommendation. "The header of B with the list of C"
    is an answer, not a reason for a second round.
 6. The answer becomes a row of the decisions of the spec: what was chosen, by whom, and the
-   name of the branch. `build` writes the chosen design again, test first; nothing is copied
+   name of the branch. `build-from-spec` writes the chosen design again, test first; nothing is copied
    from the prototype.
 
 ## 3c. When the project keeps a record of what its client said

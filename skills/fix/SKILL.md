@@ -1,6 +1,6 @@
 ---
 name: fix
-description: The short route for a fix or a change small enough that the owner's sentence is its whole contract. No spec and no approval. A reproduction seen failing, the cause, the least code, one reader, and a pull request the owner merges. Use when the owner reports something broken in code that already landed ("no funciona", "sale mal", "falla al", "arregla", "corrige", "fix"), or asks for a small change to what exists (a text, an order, a size). Not for what a review or a walk finds in a change still being built: that goes back to `build` as a slice.
+description: The short route for a fix or a change small enough that the owner's sentence is its whole contract. No spec and no approval. A reproduction seen failing, the cause, the least code, one reader, and a pull request the owner merges. Use when the owner reports something broken in code that already landed ("no funciona", "sale mal", "falla al", "arregla", "corrige", "fix"), or asks for a small change to what exists (a text, an order, a size). Not for what a review or a walk finds in a change still being built: that goes back to `build-from-spec` as a slice.
 ---
 
 # Fix

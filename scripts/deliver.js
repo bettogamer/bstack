@@ -116,7 +116,7 @@ function gather(root) {
   let criteria = [];
   let decisions = [];
   const fix = Boolean(run && run.branch === branch && run.kind === builds.FIX);
-  if (!run || run.branch !== branch) bad.push('no build was opened on this branch: a change is delivered from its approved spec, through `build`, and a fix from its reproduction, through `fix`');
+  if (!run || run.branch !== branch) bad.push('no build was opened on this branch: a change is delivered from its approved spec, through `build-from-spec`, and a fix from its reproduction, through `fix`');
   else {
     criteria = run.criteria;
     if (run.state !== 'closed' || !checks.sameCode(root, run.tree, head)) bad.push('the build: it is not closed on this code. `build.js close` closes it once every criterion has its test and the ' + (fix ? '' : 'full ') + 'check is green');
@@ -294,7 +294,7 @@ function watch(root, o, gh) {
   if (failed.length) {
     d.ci = 'red';
     write(root, d);
-    return { code: 1, lines: lines.concat(['Deliver: RED - ' + failed.length + ' check(s) failed on ' + d.url + '. Read the log of each. A failure the change caused goes back to `build` as a slice, and the change is delivered again. ' +
+    return { code: 1, lines: lines.concat(['Deliver: RED - ' + failed.length + ' check(s) failed on ' + d.url + '. Read the log of each. A failure the change caused goes back to `build-from-spec` as a slice, and the change is delivered again. ' +
       'A failure in something the change does not touch gets one new run: `watch --rerun`' + ((d.reruns || 0) >= 1 ? ' (already used for this commit: tell the owner)' : '') + '.']) };
   }
   if (pending.length || list.length === 0) return { code: 1, lines: lines.concat(['Deliver: WAITING - ' + (list.length === 0 ? 'no check has started' : pending.length + ' check(s) still running') + ' on ' + d.url + '. Run `watch` again.']) };

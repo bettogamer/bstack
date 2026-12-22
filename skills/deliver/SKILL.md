@@ -72,7 +72,7 @@ In the background: it waits for the checks. Then:
   for word. Then stop. Green checks do not ask for a merge. What the owner answers to a note of
   the walk is recorded when they say it (`notes.js answer`, in the `walk` skill): "leave it" is
   `--stays` with their words; "fix it" stays open until the commit is in.
-- **RED**: read the log of the failed check. If the change caused it, it goes back to `build`
+- **RED**: read the log of the failed check. If the change caused it, it goes back to `build-from-spec`
   as a slice (a test that fails for it, the fix, green), then check, walk and `open` again. If
   it is in something the change does not touch, `watch --rerun` gives it one new run; a second
   failure is the owner's to hear about, with the log.
@@ -88,7 +88,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" merge --method <as the recipe sa
 
 An answer to
 something the page asked ("take the shop's time zone") is not a merge: that is a change, and it
-goes through `build` first. If the owner merged it themselves, skip this step.
+goes through `build-from-spec` first. If the owner merged it themselves, skip this step.
 
 ## 6. Land
 
