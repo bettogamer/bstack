@@ -23,6 +23,16 @@
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/session-size.js"]
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/deploy-before-proof.js"]
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -43,6 +53,27 @@
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/session-next.js"]
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/session-errors.js"],
+            "timeout": 45
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/deploy-before-proof.js"]
           }
         ]
       }

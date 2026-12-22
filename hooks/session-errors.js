@@ -1,23 +1,26 @@
 #!/usr/bin/env node
 'use strict';
-// bstack-wow · SessionStart hook.
+// bstack · SessionStart hook.
 // When the session opens in an addon that ProvingGrounds watches, it reads what the bench saved and
 // puts in front of the agent the errors and blocked actions of that addon that happened since the
-// last notice, so the owner no longer has to report "it failed". The addon opts in by naming the
-// bench's reader in its AGENTS.md (a line with `-File <path>/read-pg.ps1 ... -Addon <Name>`).
+// last notice, so the owner no longer has to report "it failed". The project says which reader
+// and which addon in its file: the `proof.reader` of `.claude/bstack.json`, the command that
+// carries `-File <path>/read-pg.ps1 ... -Addon <Name>`, and the clients under `proof.clients`.
 // Each error is told once: the mark moves to the save it was read from, per client. Says nothing
-// when there is nothing new. Fails silent: an error of our own never stops a session.
+// when there is nothing new, and in a project that names no reader. Fails silent: an error of our
+// own never stops a session.
 
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const config = require('../scripts/lib/config.js');
 
 const FLAVORS = ['retail', 'forever'];
 const MAX = 5;                          // lines per client
 const FIRST_LOOK = 7 * 24 * 3600;      // with no mark yet, look back a week
-const HEAD = (addon) => `bstack-wow: ProvingGrounds saved new errors of ${addon} since the last notice. `
+const HEAD = (addon) => `bstack: ProvingGrounds saved new errors of ${addon} since the last notice. `
   + 'This is read from the saved file, not remembered. Name them to the owner in one line in your first '
   + 'message; the save only changes on a /reload, so "nothing new" is as of the time shown.';
 
@@ -31,16 +34,15 @@ function repoRoot(cwd) {
   }
 }
 
-// The reader and the addon, from the line of AGENTS.md that names read-pg.ps1; null if none.
+// The reader, the addon and the clients, from what the project wrote down: the command under
+// `proof.reader` names read-pg.ps1 and the addon. null when the project names no such reader.
 function findReader(root) {
-  let text;
-  try { text = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'); } catch (_) { return null; }
-  for (const line of text.split(/\r?\n/)) {
-    const file = line.match(/-File\s+([^\s`]*read-pg\.ps1)/);
-    const addon = line.match(/-Addon\s+([A-Za-z0-9_]+)/);
-    if (file && addon) return { script: path.resolve(root, file[1]), addon: addon[1] };
-  }
-  return null;
+  const p = config.proof(root);
+  if (!p.reader) return null;
+  const file = p.reader.match(/-File\s+("[^"]*read-pg\.ps1"|'[^']*read-pg\.ps1'|\S*read-pg\.ps1)/);
+  const addon = p.reader.match(/-Addon\s+([A-Za-z0-9_]+)/);
+  if (!file || !addon) return null;
+  return { script: path.resolve(root, file[1].replace(/^["']|["']$/g, '')), addon: addon[1], clients: p.clients.length ? p.clients : FLAVORS };
 }
 
 // Output of `read-pg.ps1 -Errors` for one client → { savedAt, head, lines } or null (no save).
@@ -80,7 +82,7 @@ function notice(cwd, { stateDir, run = runReader, now = Math.floor(Date.now() / 
   const marks = readMarks(root, stateDir);
   const parts = [];
   let fresh = false;
-  for (const flavor of FLAVORS) {
+  for (const flavor of reader.clients) {
     const since = marks[flavor] || now - FIRST_LOOK;
     const r = parse(run(reader.script, flavor, reader.addon, since));
     if (!r) continue;
@@ -103,7 +105,7 @@ if (require.main === module) {
     try {
       let input = {};
       try { input = JSON.parse(raw || '{}'); } catch (_) { input = {}; }
-      const stateDir = path.join(process.env.CLAUDE_PLUGIN_DATA || path.join(os.tmpdir(), 'bstack-wow'), 'session-errors');
+      const stateDir = path.join(process.env.CLAUDE_PLUGIN_DATA || path.join(os.tmpdir(), 'bstack'), 'session-errors');
       const text = notice(input.cwd || process.cwd(), { stateDir });
       if (text) process.stdout.write(text + '\n');
     } catch (_) { /* fail silent */ }

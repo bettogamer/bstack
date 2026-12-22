@@ -5,14 +5,17 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const gate = require('../hooks/deploy-gate.js');
+const gate = require('../hooks/deploy-before-proof.js');
 
-const HOOK = path.join(__dirname, '..', 'hooks', 'deploy-gate.js');
+const HOOK = path.join(__dirname, '..', 'hooks', 'deploy-before-proof.js');
 
-// A throwaway addon repo: .git marker, a .toc, one source file, a test file and a deploy script.
+// A throwaway addon repo, set up for bstack: .git marker, a .toc, one source file, a test file
+// and a deploy script.
 function makeRepo() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-wow-test-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-deploy-test-'));
   fs.mkdirSync(path.join(root, '.git'));
+  fs.mkdirSync(path.join(root, '.claude'));
+  fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), '{}\n');
   fs.mkdirSync(path.join(root, 'core'));
   fs.mkdirSync(path.join(root, 'tests'));
   fs.mkdirSync(path.join(root, 'scripts'));
@@ -95,49 +98,57 @@ test('does not count reading or searching the deploy script as a deploy', () => 
   ]) assert.ok(!gate.isDeployCommand(c), c);
 });
 
-test('the heading of a pull script is a request, in any language', () => {
-  for (const m of ['Listo.\n\n## Pull: panel de botones\n\n1. Abre el panel.', '### **Pull** - window resize\n1. Open it.', '**Pull: fuente nueva**\n1. Mira el título.']) {
-    assert.ok(gate.hasPullHeading(m), m);
+test('the heading of a proof is a request, in the form of now and in the one of before', () => {
+  for (const m of ['Listo.\n\n## Proof: P1, añadir una quest\nCliente: Forever.', '## Prueba: P1, añadir una quest\nCliente: Forever.', 'Listo.\n\n## Pull: panel de botones\n\n1. Abre el panel.', '### **Pull** - window resize\n1. Open it.', '**Pull: fuente nueva**\n1. Mira el título.']) {
+    assert.ok(gate.hasProofHeading(m), m);
   }
-  for (const m of ['I will pull the data from the dump.', 'Pull requests are not used here.', 'El pull salió bien.']) assert.ok(!gate.hasPullHeading(m), m);
+  for (const m of ['I will pull the data from the dump.', 'Pull requests are not used here.', 'El pull salió bien.', 'The proof passed.', 'La prueba pasó.']) assert.ok(!gate.hasProofHeading(m), m);
 });
 
-test('recognises the pull skill by name, with or without the plugin prefix', () => {
-  assert.ok(gate.isPullSkill({ skill: 'bstack-wow:pull' }));
-  assert.ok(gate.isPullSkill({ skill: 'pull' }));
-  assert.ok(!gate.isPullSkill({ skill: 'bstack-wow:ready-check' }));
-  assert.ok(!gate.isPullSkill({ skill: 'other:pull-request' }));
-  assert.ok(!gate.isPullSkill(undefined));
+test('recognises the prove-it-works skill by name, with or without the plugin prefix', () => {
+  assert.ok(gate.isProofSkill({ skill: 'bstack:prove-it-works' }));
+  assert.ok(gate.isProofSkill({ skill: 'prove-it-works' }));
+  assert.ok(!gate.isProofSkill({ skill: 'bstack:run-checks' }));
+  assert.ok(!gate.isProofSkill({ skill: 'other:prove-it-works-later' }));
+  assert.ok(!gate.isProofSkill(undefined));
 });
 
-test('blocks on a pull heading even when no sentence reads as a request', () => {
+test('the deploy of a proof counts as a deploy, and looking at its status does not', () => {
+  assert.ok(gate.isDeployCommand('node "/plugins/bstack/scripts/proof.js" deploy --repo /c/Spotter'));
+  assert.ok(gate.isDeployCommand('node /plugins/bstack/scripts/proof.js deploy'));
+  assert.ok(!gate.isDeployCommand('node /plugins/bstack/scripts/proof.js --status'));
+  assert.ok(!gate.isDeployCommand('node /plugins/bstack/scripts/proof.js record'));
+});
+
+test('blocks on the heading of a proof even when no sentence reads as a request', () => {
   const repo = makeRepo();
-  assert.match(stop(repo, 'F2 hecha.\n\n## Pull: panel\n\n1. El panel muestra 3 botones.'), /deploy-before-test/);
+  assert.match(stop(repo, 'F2 hecha.\n\n## Proof: panel\n\nCliente: Forever.'), /^bstack \[deploy-before-proof\]/);
+  assert.match(stop(repo, 'F2 hecha.\n\n## Pull: panel\n\n1. El panel muestra 3 botones.'), /deploy-before-proof/);
 });
 
-test('the pull skill opened in this turn makes a mention of the game count', () => {
+test('the prove-it-works skill opened in this turn makes a mention of the game count', () => {
   const repo = makeRepo();
   const message = 'Está listo; se ve con un `/reload`.';
   assert.strictEqual(stop(repo, message, { prompt_id: 'turn-1' }), null);
-  gate.recordPull(repo.root, repo.state, 'turn-1');
-  assert.match(stop(repo, message, { prompt_id: 'turn-1' }), /deploy-before-test/);
-  assert.strictEqual(stop(repo, message, { prompt_id: 'turn-2' }), null, 'a later turn is not a pull');
+  gate.recordProof(repo.root, repo.state, 'turn-1');
+  assert.match(stop(repo, message, { prompt_id: 'turn-1' }), /deploy-before-proof/);
+  assert.strictEqual(stop(repo, message, { prompt_id: 'turn-2' }), null, 'a later turn is not a proof');
   assert.strictEqual(stop(repo, 'The ready check failed; nothing to test yet.', { prompt_id: 'turn-1' }), null);
 });
 
-test('recording a pull keeps the deploy time, and the other way round', () => {
+test('recording a proof keeps the deploy time, and the other way round', () => {
   const repo = makeRepo();
   gate.recordDeploy(repo.root, repo.state, 1234);
-  gate.recordPull(repo.root, repo.state, 'turn-9');
+  gate.recordProof(repo.root, repo.state, 'turn-9');
   assert.strictEqual(gate.readLastDeploy(repo.root, repo.state), 1234);
   gate.recordDeploy(repo.root, repo.state, 5678);
-  assert.match(stop(repo, 'Se ve con un `/reload`.', { prompt_id: 'turn-9' }) || '', /deploy-before-test/);
+  assert.match(stop(repo, 'Se ve con un `/reload`.', { prompt_id: 'turn-9' }) || '', /deploy-before-proof/);
 });
 
 test('blocks when there is no record of a deploy', () => {
   const repo = makeRepo();
   const reason = stop(repo, 'Done. Please /reload and test.');
-  assert.match(reason, /deploy-before-test/);
+  assert.match(reason, /deploy-before-proof/);
   assert.match(reason, /no record of a deploy/);
 });
 
@@ -173,6 +184,19 @@ test('does nothing in a repository without a .toc', () => {
   const repo = makeRepo();
   fs.rmSync(path.join(repo.root, 'MyAddon.toc'));
   assert.strictEqual(stop(repo, 'Run /reload in the game.'), null);
+});
+
+test('does nothing in an addon whose project is not set up for bstack', () => {
+  const repo = makeRepo();
+  fs.rmSync(path.join(repo.root, '.claude'), { recursive: true });
+  assert.strictEqual(stop(repo, 'Done. Please /reload and test.'), null);
+});
+
+test('names the deploy command the project wrote down, for its first client', () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo.root, '.claude', 'bstack.json'), JSON.stringify({ proof: { clients: ['forever', 'retail'], deploy: 'powershell -File scripts/deploy-local.ps1 -Flavor {client}' } }));
+  const reason = stop(repo, 'Done. Please /reload and test.');
+  assert.match(reason, /`proof\.js deploy` does it and prints what to say\. Otherwise run `powershell -File scripts\/deploy-local\.ps1 -Flavor forever` \(the deploy \.claude\/bstack\.json names\) now/);
 });
 
 test('never blocks twice in the same turn', () => {

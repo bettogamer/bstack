@@ -8,16 +8,20 @@ const path = require('node:path');
 const hook = require('../hooks/session-errors.js');
 
 const HOOK = path.join(__dirname, '..', 'hooks', 'session-errors.js');
-const LINE = 'Leer: `powershell -NoProfile -ExecutionPolicy Bypass -File ../Bench/scripts/read-pg.ps1 -Flavor forever -Brief -Addon Spotter -Script <id>`';
+const READER = 'powershell -NoProfile -ExecutionPolicy Bypass -File ../Bench/scripts/read-pg.ps1 -Flavor {client} -Brief -Addon Spotter -Script {script}';
 
-// A workspace with an addon repo whose AGENTS.md names the reader, and the reader next to it.
-function makeRepo(agents = LINE) {
-  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-wow-se-'));
+// A workspace with an addon repo whose project file names the reader, and the reader next to it.
+// `proof` is what the file says under that key; null leaves the project with no file.
+function makeRepo(proof = { reader: READER, clients: ['retail', 'forever'] }) {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-se-'));
   const root = path.join(ws, 'Spotter');
   fs.mkdirSync(path.join(root, '.git'), { recursive: true });
   fs.mkdirSync(path.join(ws, 'Bench', 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(ws, 'Bench', 'scripts', 'read-pg.ps1'), '# reader\n');
-  if (agents !== null) fs.writeFileSync(path.join(root, 'AGENTS.md'), '# Spotter\n\n' + agents + '\n');
+  if (proof !== null) {
+    fs.mkdirSync(path.join(root, '.claude'));
+    fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), JSON.stringify({ proof }));
+  }
   return { root, state: path.join(ws, '.state') };
 }
 
@@ -32,16 +36,19 @@ function fakeReader(byFlavor) {
   return { run, calls };
 }
 
-test('findReader takes the script and the addon from the line of AGENTS.md', () => {
+test('findReader takes the script, the addon and the clients from the file of the project', () => {
   const repo = makeRepo();
   const r = hook.findReader(repo.root);
   assert.strictEqual(r.addon, 'Spotter');
   assert.strictEqual(r.script, path.resolve(repo.root, '../Bench/scripts/read-pg.ps1'));
+  assert.deepStrictEqual(r.clients, ['retail', 'forever']);
+  // A project that names one client is asked about that one alone.
+  assert.deepStrictEqual(hook.findReader(makeRepo({ reader: READER, clients: ['forever'] }).root).clients, ['forever']);
 });
 
-test('a repo without the reader line in AGENTS.md pays nothing', () => {
-  for (const agents of [null, '# no bench here']) {
-    const repo = makeRepo(agents);
+test('a project that is not set up, or that names no reader of the bench, pays nothing', () => {
+  for (const proof of [null, {}, { reader: 'node read.js {client}' }]) {
+    const repo = makeRepo(proof);
     const f = fakeReader({});
     assert.strictEqual(hook.notice(repo.root, { stateDir: repo.state, run: f.run }), null);
     assert.strictEqual(f.calls.length, 0);
@@ -82,7 +89,7 @@ test('a client with no save, or a reader that fails, is skipped and keeps its ma
 });
 
 test('the hook prints nothing and exits 0 outside an addon that uses the bench', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-wow-se-none-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-se-none-'));
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ cwd: dir }), encoding: 'utf8',
     env: Object.assign({}, process.env, { CLAUDE_PLUGIN_DATA: path.join(dir, '.data') }) });
   assert.strictEqual(r.status, 0);

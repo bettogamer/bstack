@@ -1,20 +1,26 @@
 #!/usr/bin/env node
 'use strict';
-// bstack-wow · deploy gate (PostToolUse + Stop hook).
-// Rule: the agent deploys the addon to the game folder before asking the owner to test in-game.
-//  - PostToolUse (Bash, PowerShell): a deploy script ran, so the time is recorded for this repo.
-//  - PostToolUse (Skill): the pull skill was opened, so this turn is a test request.
-//  - Stop: the turn asks for an in-game test, and addon source is newer than the last recorded
-//    deploy (or there is none), so the turn does not end: the agent is told to deploy first.
-// A turn asks for a test when, strongest signal first: its message carries the heading of a pull
-// script, the pull skill was opened in it and the message names the game, or a sentence of the
-// message is an instruction to the owner.
-// Only acts in a repo that contains a .toc file. Fails open: an error of our own never stops the work.
+// bstack · the rule `deploy-before-proof` (PostToolUse + Stop hook).
+// The agent deploys the addon to the game folder before asking the owner for anything in the game.
+// Inside a proof this cannot be skipped: `proof.js deploy` runs the deploy itself, and nothing is
+// asked of the owner before it. This hook is for the rest: a probe during a fix, a look the
+// agent asks for outside a proof.
+//  - PostToolUse (Bash, PowerShell): a deploy script ran, or `proof.js deploy`, so the time is
+//    recorded for this repo.
+//  - PostToolUse (Skill): the prove-it-works skill was opened, so this turn is a request.
+//  - Stop: the turn asks for something in the game, and addon source is newer than the last
+//    recorded deploy (or there is none), so the turn does not end: the agent is told to deploy first.
+// A turn asks when, strongest signal first: its message carries the heading of a proof
+// (`## Proof:`, or the `## Pull:` of before), the prove-it-works skill was opened in it and the
+// message names the game, or a sentence of the message is an instruction to the owner.
+// Only acts in an addon (a repository with a .toc file) whose project is set up for bstack
+// (it has `.claude/bstack.json`). Fails open: an error of our own never stops the work.
 
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const config = require('../scripts/lib/config.js');
 
 // Deciding whether a message ASKS the owner to test in the game. Naming the game is not asking:
 // in real sessions about half of all closing messages mention "/reload" or "in-game", mostly as
@@ -47,11 +53,12 @@ function sentenceAsks(s) {
   return reload && !RELOAD_AS_CONTEXT.test(s) && !NOT_DONE.test(s);
 }
 
-// The fixed heading of the script that the pull skill writes: "## Pull: <what is tested>".
-const PULL_HEADING = /^[ \t]*(?:#{1,6}[ \t]*\**|\*\*)[ \t]*pull\b/im;
-const hasPullHeading = (message) => typeof message === 'string' && PULL_HEADING.test(message);
+// The fixed heading `proof.js deploy` prints for the owner: "## Proof: <the title of the script>".
+// The agent says it in the owner's language, and sessions from before wrote "## Pull: ...".
+const PROOF_HEADING = /^[ \t]*(?:#{1,6}[ \t]*\**|\*\*)[ \t]*(?:proof|prueba|pull)\b/im;
+const hasProofHeading = (message) => typeof message === 'string' && PROOF_HEADING.test(message);
 const namesTheGame = (message) => typeof message === 'string' && (GAME.test(message) || RELOAD.test(message));
-const isPullSkill = (toolInput) => !!toolInput && typeof toolInput.skill === 'string' && /(?:^|:)pull$/i.test(toolInput.skill.trim());
+const isProofSkill = (toolInput) => !!toolInput && typeof toolInput.skill === 'string' && /(?:^|:)prove-it-works$/i.test(toolInput.skill.trim());
 
 function asksForInGameTest(message) {
   return typeof message === 'string' && sentences(message).some(sentenceAsks);
@@ -59,6 +66,8 @@ function asksForInGameTest(message) {
 
 // A deploy script by name: deploy.ps1, deploy-local.ps1, deploy_local.bat, deploy-local.sh ...
 const DEPLOY_SCRIPT = /\bdeploy(?:[-_][\w-]+)?\.(?:ps1|bat|cmd|sh)\b/i;
+// The deploy of a proof: `proof.js deploy` runs the command of the project itself.
+const PROOF_DEPLOY = /\bproof\.js["']?\s+deploy\b/;
 // Commands that only look at a file: naming the script in one of these is not running it.
 const READ_ONLY = /^\s*(?:cat|type|more|less|head|tail|grep|rg|findstr|select-string|get-content|gc|ls|dir|get-childitem|gci|git|code|wc|test-path|echo|write-output|write-host)\b/i;
 
@@ -72,7 +81,7 @@ const MAX_FILES = 20000;
 
 function isDeployCommand(command) {
   if (typeof command !== 'string') return false;
-  return command.split(/&&|\|\||[;|\n]/).some((part) => DEPLOY_SCRIPT.test(part) && !READ_ONLY.test(part));
+  return command.split(/&&|\|\||[;|\n]/).some((part) => (DEPLOY_SCRIPT.test(part) || PROOF_DEPLOY.test(part)) && !READ_ONLY.test(part));
 }
 
 // The nearest folder at or above `cwd` that holds a .git entry; `cwd` itself when there is none.
@@ -130,10 +139,10 @@ function writeState(root, stateDir, changes) {
 const readLastDeploy = (root, stateDir) => readState(root, stateDir).deployedAt || 0;
 const recordDeploy = (root, stateDir, now) => writeState(root, stateDir, { deployedAt: now });
 // The prompt id is the same for every hook call of one turn.
-const recordPull = (root, stateDir, promptId) => writeState(root, stateDir, { pullPromptId: promptId || null });
+const recordProof = (root, stateDir, promptId) => writeState(root, stateDir, { proofPromptId: promptId || null });
 
-function pullOpenedThisTurn(root, stateDir, promptId) {
-  return !!promptId && readState(root, stateDir).pullPromptId === promptId;
+function proofOpenedThisTurn(root, stateDir, promptId) {
+  return !!promptId && readState(root, stateDir).proofPromptId === promptId;
 }
 
 // Returns null to let the turn end, or the reason to keep going.
@@ -141,10 +150,10 @@ function checkStop(input, stateDir) {
   if (input.stop_hook_active) return null; // already told once this turn: never loop
   const message = input.last_assistant_message;
   const root = repoRoot(input.cwd || process.cwd());
-  const asks = hasPullHeading(message)
-    || (pullOpenedThisTurn(root, stateDir, input.prompt_id) && namesTheGame(message))
+  const asks = hasProofHeading(message)
+    || (proofOpenedThisTurn(root, stateDir, input.prompt_id) && namesTheGame(message))
     || asksForInGameTest(message);
-  if (!asks) return null;
+  if (!asks || !config.setUp(root)) return null;
   const { hasToc, newest } = scanSource(root);
   if (!hasToc || newest.length === 0) return null;
   const last = readLastDeploy(root, stateDir);
@@ -153,22 +162,26 @@ function checkStop(input, stateDir) {
   const what = last
     ? 'Addon source changed after the last deploy (' + stale.map((f) => f.file).join(', ') + (stale.length === newest.length ? ', ...' : '') + ').'
     : 'There is no record of a deploy from this repository.';
-  return 'bstack-wow [deploy-before-test]: you asked for an in-game test, but the game is not running this code. ' + what +
-    ' Owner rule: the agent deploys before asking for an in-game test, without asking for permission.' +
-    ' Run the deploy script of this repository now (usually `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-local.ps1`,' +
-    ' with its flavor argument if it takes one), check that it succeeded, and then ask for the test again.' +
-    ' If this repository has no deploy script, say so to the owner instead of asking for the test.';
+  const p = config.proof(root);
+  const how = p.deploy
+    ? '`' + p.deploy.replace(/\{client\}/g, p.clients[0] || '<client>') + '` (the deploy ' + config.project(root).named + ' names)'
+    : 'the deploy script of this repository (usually `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-local.ps1`, with its flavor argument if it takes one)';
+  return 'bstack [deploy-before-proof]: you asked the owner for something in the game, but the game is not running this code. ' + what +
+    ' Owner rule: the agent deploys before asking for anything in the game, without asking for permission.' +
+    ' When this is the proof of a change, `proof.js deploy` does it and prints what to say. Otherwise run ' + how + ' now,' +
+    ' check that it succeeded, and then ask again.' +
+    ' If this repository has no way to deploy, say so to the owner instead of asking.';
 }
 
 function main() {
   let input;
   try { input = JSON.parse(fs.readFileSync(0, 'utf8')); } catch (_) { return; }
   if (!input) return;
-  const stateDir = path.join(process.env.CLAUDE_PLUGIN_DATA || path.join(os.tmpdir(), 'bstack-wow'), 'deploys');
+  const stateDir = path.join(process.env.CLAUDE_PLUGIN_DATA || path.join(os.tmpdir(), 'bstack'), 'deploys');
 
   if (input.hook_event_name === 'PostToolUse') {
     const root = repoRoot(input.cwd || process.cwd());
-    if (input.tool_name === 'Skill') { if (isPullSkill(input.tool_input)) recordPull(root, stateDir, input.prompt_id); return; }
+    if (input.tool_name === 'Skill') { if (isProofSkill(input.tool_input)) recordProof(root, stateDir, input.prompt_id); return; }
     if (isDeployCommand(input.tool_input && input.tool_input.command)) recordDeploy(root, stateDir, Date.now());
     return;
   }
@@ -183,4 +196,4 @@ if (require.main === module) {
   process.exit(0);
 }
 
-module.exports = { asksForInGameTest, sentenceAsks, hasPullHeading, isPullSkill, recordPull, isDeployCommand, repoRoot, scanSource, readLastDeploy, recordDeploy, checkStop };
+module.exports = { asksForInGameTest, sentenceAsks, hasProofHeading, isProofSkill, recordProof, isDeployCommand, repoRoot, scanSource, readLastDeploy, recordDeploy, checkStop };
