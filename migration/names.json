@@ -108,7 +108,12 @@
       "why": "The plugin is gone: its steps are steps of bstack."
     }
   ],
-  "added": [],
+  "added": [
+    {
+      "file": "tests/records.test.js",
+      "why": "Pins the folder and the name of each record of a change, so a rename never hides the records of a change under way."
+    }
+  ],
   "hand": [
     {
       "file": "hooks/hooks.json",
@@ -410,9 +415,9 @@
       "why": "The same line, where next.js builds it."
     },
     {
-      "re": "walk(\\\\?)\\.js",
+      "re": "walk(\\\\?)\\.js(?!on)",
       "to": "proof$1.js",
-      "why": "Decision 11: the script follows its step with a short root."
+      "why": "Decision 11: the script follows its step with a short root. The record walk.json keeps its name."
     },
     {
       "re": "walk-before-pr",
@@ -843,7 +848,7 @@
     },
     {
       "name": "the skill walk, its script, its rule, its recipe and its agent",
-      "re": "`walk`(?= skill)|(?<=\\b[Tt]he )walk(?= (and fix )?skills?\\b)|(?<=skill `)walk(?=`)|Next: walk\\b(?!-)|^name: walk$|skills/walk/|walk(\\\\?)\\.js|walk-before-pr|(?<!\\(`)walk-<app>|\\bwalker\\b|row\\('walk'|- Walk: ",
+      "re": "`walk`(?= skill)|(?<=\\b[Tt]he )walk(?= (and fix )?skills?\\b)|(?<=skill `)walk(?=`)|Next: walk\\b(?!-)|^name: walk$|skills/walk/|walk(\\\\?)\\.js(?!on)|walk-before-pr|(?<!\\(`)walk-<app>|\\bwalker\\b|row\\('walk'|- Walk: ",
       "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: `walk` as what a criterion is proven by, which every spec already written carries; walk-run.json and the folder walk/ of a record; and the word in prose, because in a web project the proof is a walk."
     },

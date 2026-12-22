@@ -53,7 +53,7 @@ function dir(root) {
   return d === null ? null : path.dirname(d);
 }
 const runFile = (root) => path.join(dir(root), 'walk-run.json');
-const stampFile = (root) => path.join(dir(root), 'proof.json');
+const stampFile = (root) => path.join(dir(root), 'walk.json');
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
 const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n'); };
 const readStamp = (root) => readJson(stampFile(root));
