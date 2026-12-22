@@ -163,6 +163,15 @@ test('a change is delivered only from a branch of its own, with every record gre
   assert.strictEqual(delivers.slug('https://gitlab.com/acme/shop.git'), null);
 });
 
+test('the page says when nobody read the screens for design, and why', () => {
+  const t = setup();
+  const stamp = JSON.parse(fs.readFileSync(walks.stampFile(t.root), 'utf8'));
+  writeJson(walks.stampFile(t.root), Object.assign(stamp, { noDesign: 'the project turned the reading off: an internal tool' }));
+  const fake = fakeGh(t);
+  assert.strictEqual(go(t, fake, ...openArgs(t)).code, 0);
+  assert.match(fake.s.body, /Walk: NOTES.*Its screens were not read for design: the project turned the reading off: an internal tool\./);
+});
+
 test('the page is written from the records, with what waits for the owner on top', () => {
   const t = setup();
   const fake = fakeGh(t);

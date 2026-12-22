@@ -71,7 +71,7 @@ function read(root, change) {
   const r = run(root);
   const report = JSON.parse(fs.readFileSync(r.report, 'utf8'));
   const design = { opened: report.criteria.flatMap((c) => Object.values(c.evidence)).filter(Boolean), read: ['src/export.tsx'],
-    screens: [{ screen: 'export', answers: Object.fromEntries(walks.QUESTIONS.map((q) => [q, { at: 'src/export.tsx:10', says: 'nothing here harms the person' }])) }], findings: [] };
+    screens: [{ screen: 'export', captures: ['C1-phone.png'], answers: Object.fromEntries(walks.QUESTIONS.map((q) => [q, { at: 'src/export.tsx:10', says: 'nothing here harms the person' }])) }], findings: [] };
   if (change) change(design, r);
   fs.writeFileSync(r.design, JSON.stringify(design));
 }
@@ -267,7 +267,7 @@ test('a walk that would pass is not recorded until its screens were read for des
   fs.rmSync(run(root).design);
   const asked = go(root, { command: 'record' });
   assert.strictEqual(asked.code, 1);
-  assert.match(verdict(asked), /^Verdict: NOT RECORDED - the walk is whole and nobody has read its screens for design yet\. Launch the design reader.*design\.json/);
+  assert.match(verdict(asked), /^Verdict: NOT RECORDED - the walk is whole and nobody has read its screens for design yet\. Launch the design reader.*screens\.md.*design\.json/);
   assert.strictEqual(walks.readStamp(root), null, 'nothing is stamped before the reading');
 
   read(root, (design) => { design.opened.pop(); design.read = []; design.findings.push({ class: 'defect', text: 'Enter in a quantity accepts the whole transfer' }); });
@@ -301,6 +301,7 @@ test('a design reading answers the eight questions for each screen, and says whe
     design.screens[0].answers.focus = { at: 'src/export.tsx:10', says: ' ' };
     design.screens[0].answers.back = { at: 'the code', says: 'it goes to the list' };
     design.screens[0].answers.extremes = { at: 'C1-phone.png', says: 'the total stays in view' };
+    design.screens[0].captures = ['C9-phone.png'];
     design.screens.push({ screen: '', answers: {} });
   });
   const holed = go(root, { command: 'record' });
@@ -308,8 +309,9 @@ test('a design reading answers the eight questions for each screen, and says whe
   assert.match(text, /export: no answer to accident, focus\n/);
   assert.match(text, /export: the answer to back does not say where it was looked at/);
   assert.match(text, /screen 2 has no name/);
+  assert.match(text, /export: the capture C9-phone\.png is not in the evidence folder/);
   assert.doesNotMatch(text, /extremes/);
-  assert.match(verdict(holed), /^Verdict: NOT RECORDED - 3 hole\(s\) in the design reading/);
+  assert.match(verdict(holed), /^Verdict: NOT RECORDED - 4 hole\(s\) in the design reading/);
   assert.strictEqual(walks.readStamp(root), null);
 
   read(root);
@@ -344,4 +346,74 @@ test('a note the next walk does not repeat is not lost: it is said until it is a
   const notes = require('../scripts/notes.js');
   assert.strictEqual(notes.notes(notes.parseArgs(['answer', 'N1', '--stays', 'the owner reads it well', '--repo', root])).code, 0);
   assert.doesNotMatch(go(root, { command: 'record' }).lines.join('\n'), /N1/);
+});
+
+test('the platform file the reader is handed exists, and core and web together ask the eight questions', () => {
+  const core = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'agents', 'design-reader.md'), 'utf8');
+  const web = fs.readFileSync(path.join(__dirname, '..', 'screens.md'), 'utf8');
+  for (const q of walks.QUESTIONS) assert.strictEqual([core, web].filter((t) => new RegExp('^\\s*- `' + q + '`, \\*\\*', 'm').test(t)).length, 1, q + ' is asked in one place');
+});
+
+test('a screen no capture shows is recorded as read only in the code, and does not hold the walk', () => {
+  const root = makeRepo();
+  go(root, { command: 'start', criteria: criteriaFile() });
+  fill(root);
+  read(root, (design) => { delete design.screens[0].captures; });
+  assert.match(go(root, { command: 'record' }).lines.join('\n'), /export: "captures" does not say which images show it/);
+  read(root, (design) => { design.screens.push(Object.assign({}, design.screens[0], { screen: 'export, the confirmation', captures: [] })); });
+  const done = go(root, { command: 'record' });
+  assert.match(done.lines.join('\n'), /Read only in the code, because no capture of the walk shows them: export, the confirmation\./);
+  assert.match(verdict(done), /^Verdict: PASS/);
+  assert.deepStrictEqual(walks.readStamp(root).unseen, ['export, the confirmation']);
+});
+
+// The configuration lives in the repository the session is in, which may not be the product.
+const project = (design) => {
+  const dir = tmp('bstack-web-project-');
+  fs.mkdirSync(path.join(dir, '.claude'));
+  fs.writeFileSync(path.join(dir, '.claude', 'bstack-web.json'), JSON.stringify({ design }));
+  return dir;
+};
+
+test('a project turns the design reading off with a reason, and the record carries it', () => {
+  const root = makeRepo();
+  const file = criteriaFile();
+  for (const wrong of [{ off: true }, { off: ' ' }, { screens: 'src/**' }, { screens: [] }, 'off']) {
+    assert.match(verdict(go(root, { command: 'start', criteria: file, project: project(wrong) })), /^Verdict: BLOCKED - .*cannot be followed/, JSON.stringify(wrong));
+  }
+  const open = go(root, { command: 'start', criteria: file, project: project({ off: 'an internal tool, two users' }) });
+  assert.match(open.lines.join('\n'), /will not be read for design: the project turned the reading off: an internal tool, two users\./);
+  assert.strictEqual(run(root).design, null);
+  fill(root);
+  const done = go(root, { command: 'record' });
+  assert.match(done.lines.join('\n'), /Screens not read for design: the project turned the reading off: an internal tool, two users\./);
+  assert.match(verdict(done), /^Verdict: PASS/);
+  assert.strictEqual(walks.readStamp(root).designRead, false);
+  assert.match(walks.readStamp(root).noDesign, /an internal tool/);
+});
+
+test('a change that touches none of the listed screens is not read for design; in doubt, it is', () => {
+  const root = makeRepo();
+  const file = criteriaFile();
+  const dir = project({ screens: ['web/**'] });
+  const design = () => { assert.strictEqual(go(root, { command: 'start', criteria: file, project: dir }).code, 0); return run(root).design; };
+  const commit = (name) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), 'export const b = 2;\n');
+    sh(root, ['add', '-A']);
+    sh(root, ['commit', '-q', '-m', 'feat: ' + name]);
+    checks.check({ repo: root, script: null, maxLines: 40, status: false }, () => ({ status: 0, output: '' }));
+  };
+  // The review of makeRepo names a commit as its base, so the change is what came after it.
+  commit('api/total.ts');
+  assert.strictEqual(design(), null);
+  assert.match(run(root).noDesign, /touches none of the screens the project lists \(web\/\*\*\)/);
+  commit('web/con espacio y ñ.tsx');
+  assert.match(design(), /design\.json$/);
+
+  fs.rmSync(reviews.stampFile(root));
+  const other = makeRepo();
+  fs.rmSync(reviews.stampFile(other));
+  go(other, { command: 'start', criteria: file, project: dir });
+  assert.match(run(other).design, /design\.json$/, 'with no review nothing says what the change touches');
 });

@@ -184,7 +184,7 @@ function page(g, own) {
   lines.push('- Check: ' + g.check.why + '.');
   lines.push('- Review' + (g.axes.length < reviews.AXES.length ? ' (read only on ' + g.axes.join(', ') + ')' : '') + ': ' + (g.review.total || 0) + ' finding(s): ' + (g.review.fixed || 0) + ' fixed, ' + declined + ' declined, ' + (g.review.owner || 0) + ' for the owner.');
   if (g.noWalk) lines.push('- Walk: none. No criterion of this fix is seen in the application.');
-  else lines.push('- Walk: ' + String(g.walk.verdict || 'none').toUpperCase() + (g.walk.verdict === 'waived' ? '' : ', ' + met.size + ' of ' + g.criteria.length + ' criteria met') + (g.walk.evidence ? '. Evidence on the machine that walked it: `' + g.walk.evidence + '`' : '') + '.');
+  else lines.push('- Walk: ' + String(g.walk.verdict || 'none').toUpperCase() + (g.walk.verdict === 'waived' ? '' : ', ' + met.size + ' of ' + g.criteria.length + ' criteria met') + (g.walk.evidence ? '. Evidence on the machine that walked it: `' + g.walk.evidence + '`' : '') + '.' + (g.walk.noDesign ? ' Its screens were not read for design: ' + one(g.walk.noDesign) + '.' : ''));
   lines.push('', '<details><summary>Criterion by criterion</summary>', '', '| ID | Criterion | Proven by | Test | Walk |', '|---|---|---|---|---|');
   for (const c of g.criteria) {
     const s = slices[c.id];

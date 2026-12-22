@@ -94,7 +94,7 @@ the records say.
 
 ## Models
 
-The six agents of this layer name their own model. When `.claude/bstack-web.json` of the
+The five agents of this layer, and the `design-reader` of the core, name their own model. When `.claude/bstack-web.json` of the
 project names another under `models` for an agent (`builder`, `walker`, `design-reader`,
 `standards-reviewer`, `spec-reviewer`, `bug-hunter`), pass that one when you launch it.
 
@@ -107,7 +107,7 @@ size) ends with the line the `Model:` line gives, so the owner opens the next on
 ## When the project has no `.claude/bstack-web.json`
 
 It is needed when the product is another repository than the one sessions open in, or to see
-specs nobody has built yet. Three keys, all optional, paths relative to the repository that
+specs nobody has built yet. Three keys here, all optional, paths relative to the repository that
 holds the file:
 
 ```json
@@ -115,3 +115,4 @@ holds the file:
 ```
 
 Take `product` and `specs` from the recipes `build-<app>` and `define-<app>`; do not guess them.
+`fix` (skill `fix`) and `design` (skill `walk`) go in the same file.

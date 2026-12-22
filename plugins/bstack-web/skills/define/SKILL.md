@@ -79,10 +79,13 @@ what it sits next to.
    role, the size when it matters, and the values: fold it into a criterion that already exists
    before you add one. What changes what the user gets is asked to the owner. A choice between
    structures goes to 3b.
-4. Write nothing else. A moment that leaves nothing open is not written down. Neither is a choice
+4. When the screen is already drawn (a canvas, a mock-up), have it read by someone who did not
+   draw it: the `screens` skill of the core, job `design`. Each finding you agree with is one more
+   open point for step 3, under the same rule as the moments.
+5. Write nothing else. A moment that leaves nothing open is not written down. Neither is a choice
    no user can tell (the name of a parameter, which component, one form or two): it belongs to
-   whoever builds. And nothing enters a criterion that did not come out of one of the six moments.
-5. Something wrong on this same screen as it is today, that the change did not cause, does not
+   whoever builds. And nothing enters a criterion that did not come out of one of the six moments or of that reading.
+6. Something wrong on this same screen as it is today, that the change did not cause, does not
    enter the change: one line in "Out", as a fix for the `fix` route. Other screens are not yours
    to report here.
 

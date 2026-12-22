@@ -8,7 +8,7 @@ description: The procedure for proving that a web change works before it goes to
 Green tests say the code does what its author thought of. A walk says the application does what
 was agreed. The walk is done by the **walker** agent, in a clean context, and its verdict is
 written by a script from what the walk left on disk. A walk that stops nothing is then read
-for design by the **design-reader** agent, from the screens the walker captured and their code,
+for design by the **design-reader** agent of the core, from the screens the walker captured and their code,
 and what it finds counts for the verdict. You coordinate: you never walk the
 application yourself in a session that wrote or fixed the code, and you never choose the verdict.
 
@@ -39,12 +39,24 @@ code against itself.
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/check.js" --repo <product repository>
-node "${CLAUDE_PLUGIN_ROOT}/scripts/walk.js" start --criteria <file.md> --repo <product repository>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/walk.js" start --criteria <file.md> --project <the repository the session is in> --repo <product repository>
 ```
 
 Skip the check when `check.js --status` is already green; it is long, run it in the
 background. Add `--viewports` only when the recipe names
 other viewports than phone and desktop.
+
+`start` says when the screens will not be read for design, and why: a fix, a change that touches
+none of the screens the project lists, or a project that turned the reading off. Those two live
+under `design` in `.claude/bstack-web.json` of the project:
+
+```json
+{ "design": { "screens": ["apps/web/src/**", "packages/ui/**"] } }
+{ "design": { "off": "<the owner's reason>" } }
+```
+
+`screens` names every folder that draws something, shared components included; without it, every
+change is read. `off` is the owner's to ask for, never yours to propose so that a walk ends sooner.
 
 ## 4. Send the walker
 
@@ -64,9 +76,10 @@ Do not edit the report. What the script answers decides what you do:
 
 - **NOT RECORDED**, holes in the report: send the list to the same walker and record again.
 - **NOT RECORDED**, nobody has read the screens for design: the walk is whole. Launch the
-  `bstack-web:design-reader` agent with the four paths the script names and nothing else, then
-  record again. Holes in its reading go back to the same reader. Its model follows the same
-  rule as the walker's.
+  `bstack:design-reader` agent with the paths the script names and nothing else, then record
+  again. When that agent does not exist here, the core of bstack is missing or older than 0.18.0:
+  tell the owner, and do not read the screens yourself. Holes in its reading go back to the same
+  reader. Its model follows the same rule as the walker's.
 - **BLOCKED**: the environment, not the change. Tell the owner what blocks and stop.
 - **FAIL**: do what it says, from step 3. After two rounds of fixes, a third FAIL stops the
   work: report it.
@@ -89,8 +102,9 @@ owner's answer and never yours.
 
 To the owner, in this order: the verdict line; decisions that are theirs (the `decision`
 findings), each with your recommendation; the other notes, with their IDs, those of earlier
-walks included; what was not run; the evidence
-folder. If the walker named gaps in the recipe, fix the recipe now and say so.
+walks included; what was not run; the screens
+read only in the code, or that nobody read them for design and why; the evidence folder. If the
+walker named gaps in the recipe, fix the recipe now and say so.
 
 ## When there is no recipe
 
