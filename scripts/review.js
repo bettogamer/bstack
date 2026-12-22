@@ -17,7 +17,7 @@
 //   node review.js close [--repo <dir>]
 //   node review.js --status [--repo <dir>]
 //
-// The criteria are read as walk.js reads them. Without --criteria the spec axis does not run,
+// The criteria are read as proof.js reads them. Without --criteria the spec axis does not run,
 // and the record says so. --axes names the axes that read, for a fix, which gets one reader:
 // the record keeps which ones did, and the delivery of a change built from a spec refuses a
 // review that left one out. Exit code: 0 when the command did what it was asked, 1 otherwise.
@@ -27,7 +27,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 const checks = require('./check.js');
-const walks = require('./walk.js');
+const walks = require('./proof.js');
 const specs = require('./spec.js');
 const builds = require('./build.js');
 

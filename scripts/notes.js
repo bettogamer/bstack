@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// The notes of the walks: what a walker or a design reader saw that does not stop the change
+// The notes of the walks: what a acceptance-tester or a design reader saw that does not stop the change
 // (`design`, `decision`). The record of a walk is replaced by the next one, so a note that the
 // second reader did not repeat was gone from the pull request, and one nobody answered was
 // found again two changes later. Here each note keeps its ID until someone answers it: it was
@@ -11,7 +11,7 @@
 //   node notes.js answer <ID> --stays "<the owner's reason>" [--repo <dir>]
 //   node notes.js answer <ID> --same <ID> [--repo <dir>]      it says what another note already says
 //
-// `walk.js record` adds them. They live in the git directory every worktree shares: a worktree
+// `proof.js record` adds them. They live in the git directory every worktree shares: a worktree
 // that is removed after its merge does not take them with it.
 // Exit code: 0 when it did what it was asked, 1 otherwise.
 

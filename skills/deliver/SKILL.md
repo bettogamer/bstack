@@ -70,7 +70,7 @@ In the background: it waits for the checks. Then:
 
 - **READY**: one message to the owner with the link and the "For you" part of the page, word
   for word. Then stop. Green checks do not ask for a merge. What the owner answers to a note of
-  the walk is recorded when they say it (`notes.js answer`, in the `walk` skill): "leave it" is
+  the walk is recorded when they say it (`notes.js answer`, in the `prove-it-works` skill): "leave it" is
   `--stays` with their words; "fix it" stays open until the commit is in.
 - **RED**: read the log of the failed check. If the change caused it, it goes back to `build-from-spec`
   as a slice (a test that fails for it, the fix, green), then check, walk and `open` again. If

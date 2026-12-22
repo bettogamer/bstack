@@ -9,7 +9,7 @@ const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
-const walks = require('../scripts/walk.js');
+const walks = require('../scripts/proof.js');
 const delivers = require('../scripts/deliver.js');
 const gate = require('../hooks/pr-gate.js');
 
@@ -169,7 +169,7 @@ test('the page says when nobody read the screens for design, and why', () => {
   writeJson(walks.stampFile(t.root), Object.assign(stamp, { noDesign: 'the project turned the reading off: an internal tool' }));
   const fake = fakeGh(t);
   assert.strictEqual(go(t, fake, ...openArgs(t)).code, 0);
-  assert.match(fake.s.body, /Walk: NOTES.*Its screens were not read for design: the project turned the reading off: an internal tool\./);
+  assert.match(fake.s.body, /Proof: NOTES.*Its screens were not read for design: the project turned the reading off: an internal tool\./);
 });
 
 test('the page is written from the records, with what waits for the owner on top', () => {
@@ -198,7 +198,7 @@ test('the page is written from the records, with what waits for the owner on top
   assert.match(body, /\+ {2}<ExportButton \/>/);
   assert.match(body, /Build: 3 criteria; 1 with a test seen failing and then passing, 1 covered by another slice\./);
   assert.match(body, /Review: 2 finding\(s\): 1 fixed, 0 declined, 1 for the owner\./);
-  assert.match(body, /Walk: NOTES, 3 of 3 criteria met/);
+  assert.match(body, /Proof: NOTES, 3 of 3 criteria met/);
   assert.match(body, /\| C1 \| .* \| walk \| - \| met \|/);
   assert.match(body, /\| C2 \| .* \| unit \| red → green \| met \|/);
   assert.match(body, /\| C3 \| .* \| unit \| covered by C2 \| met \|/);

@@ -2,6 +2,22 @@
   "base": "32bc858",
   "moves": [
     [
+      "plugins/bstack-web/skills/walk/",
+      "skills/prove-it-works/"
+    ],
+    [
+      "plugins/bstack-web/scripts/walk.js",
+      "scripts/proof.js"
+    ],
+    [
+      "plugins/bstack-web/tests/walk.test.js",
+      "tests/proof.test.js"
+    ],
+    [
+      "plugins/bstack-web/agents/walker.md",
+      "agents/acceptance-tester.md"
+    ],
+    [
       "plugins/bstack-web/skills/review/",
       "skills/code-review/"
     ],
@@ -107,13 +123,13 @@
       "why": "The router sends work to the steps of the route, to plan and to investigate. The other four that were skills of the core are tools nobody is sent to by it, as before the move."
     },
     {
-      "in": "^tests/walk\\.test\\.js$",
+      "in": "^tests/proof\\.test\\.js$",
       "re": "__dirname, '\\.\\.', '\\.\\.', '\\.\\.', 'agents'",
       "to": "__dirname, '..', 'agents'",
       "why": "The agents of the core and of the route are in one folder now."
     },
     {
-      "in": "^(tests/walk\\.test|scripts/walk)\\.js$",
+      "in": "^(tests/proof\\.test|scripts/proof)\\.js$",
       "re": "__dirname, '\\.\\.', 'screens\\.md'",
       "to": "__dirname, '..', 'tech', 'web', 'screens.md'",
       "why": "The file of what the web adds to the reading of screens is under tech/web/."
@@ -320,6 +336,98 @@
       "re": "Not for reading code \\(`review`\\)",
       "to": "Not for reading code (`code-review`)",
       "why": "The description names the skill."
+    },
+    {
+      "in": "^skills/prove-it-works/SKILL\\.md$",
+      "re": "^name: walk$",
+      "flags": "m",
+      "to": "name: prove-it-works",
+      "why": "48 §6."
+    },
+    {
+      "re": "`walk`(?= skill)",
+      "to": "`prove-it-works`",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=\\b[Tt]he )walk(?= (and fix )?skills?\\b)",
+      "to": "prove-it-works",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=skill `)walk(?=`)",
+      "to": "prove-it-works",
+      "why": "48 §6."
+    },
+    {
+      "re": "Next: walk\\b(?!-)",
+      "to": "Next: prove-it-works",
+      "why": "The line names the skill to open."
+    },
+    {
+      "re": "say\\('walk (?=[(-])",
+      "to": "say('prove-it-works ",
+      "why": "The same line, where next.js builds it."
+    },
+    {
+      "re": "walk(\\\\?)\\.js",
+      "to": "proof$1.js",
+      "why": "Decision 11: the script follows its step with a short root."
+    },
+    {
+      "re": "walk-before-pr",
+      "to": "proof-before-pr",
+      "why": "Decision 11: so does the rule."
+    },
+    {
+      "in": "^skills/prove-it-works/SKILL\\.md$",
+      "re": "named `walk-<app>`:",
+      "to": "named `proof-<app>` (`walk-<app>` in a project set up before the step was renamed):",
+      "why": "Decision 11: the recipes of a project are read under both names while the migration lasts."
+    },
+    {
+      "re": "(?<!\\(`)walk-<app>",
+      "to": "proof-<app>",
+      "why": "Decision 11: so does the recipe."
+    },
+    {
+      "re": "\\bwalker\\b",
+      "to": "acceptance-tester",
+      "why": "48 §6: the agent says what it tests against."
+    },
+    {
+      "in": "^scripts/next\\.js$",
+      "re": "row\\('walk'",
+      "to": "row('proof'",
+      "why": "The row of the record is named as its script."
+    },
+    {
+      "re": "- Walk: ",
+      "to": "- Proof: ",
+      "why": "The line of the pull request page, named as the record."
+    },
+    {
+      "re": "`walk` and `deliver`",
+      "to": "`prove-it-works` and `deliver`",
+      "why": "The table of the router lists the steps of the route."
+    },
+    {
+      "in": "^skills/screens/SKILL\\.md$",
+      "re": "\\(`walk`, which asks",
+      "to": "(`prove-it-works`, which asks",
+      "why": "The description names the skill."
+    },
+    {
+      "in": "^tests/deliver\\.test\\.js$",
+      "re": "/Walk: NOTES",
+      "to": "/Proof: NOTES",
+      "why": "The line of the pull request page, as the test reads it."
+    },
+    {
+      "in": "^tests/fix\\.test\\.js$",
+      "re": "/walk\\\\s\\+NOT NEEDED/",
+      "to": "/proof\\s+NOT NEEDED/",
+      "why": "The row of the record, as the test reads it."
     }
   ],
   "gone": [
@@ -352,6 +460,12 @@
       "re": "`review`(?= skill)|(?<=\\b[Tt]he )review(?= (and fix )?skills?\\b)|(?<=skill `)review(?=`)|Next: review\\b(?!-)|^name: review$|skills/review/|then `review`,",
       "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: review.js, the recipe review-<app>, the row and the folder `review` of a record, the rule review-before-pr."
+    },
+    {
+      "name": "the skill walk, its script, its rule, its recipe and its agent",
+      "re": "`walk`(?= skill)|(?<=\\b[Tt]he )walk(?= (and fix )?skills?\\b)|(?<=skill `)walk(?=`)|Next: walk\\b(?!-)|^name: walk$|skills/walk/|walk(\\\\?)\\.js|walk-before-pr|(?<!\\(`)walk-<app>|\\bwalker\\b|row\\('walk'|- Walk: ",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: `walk` as what a criterion is proven by, which every spec already written carries; walk-run.json and the folder walk/ of a record; and the word in prose, because in a web project the proof is a walk."
     }
   ]
 }

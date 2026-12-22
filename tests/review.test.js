@@ -251,7 +251,7 @@ test('the gate asks for the review after the check and before the walk, and the 
   assert.match(gate.evaluate('gh pr create --fill', root).reason, /has 1 finding\(s\) without an answer/);
   answerAll(root, 'declined');
   go(root, { command: 'close' });
-  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'walk-before-pr');
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'proof-before-pr');
   const s = spawnSync(process.execPath, [SCRIPT, '--status', '--repo', root], { encoding: 'utf8' });
   assert.strictEqual(s.status, 0);
   assert.match(s.stdout, /^Review: CLOSED - review closed/);

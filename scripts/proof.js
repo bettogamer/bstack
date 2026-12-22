@@ -9,15 +9,15 @@
 // chooses "pass".
 // A walk that would pass is not recorded until the screens it captured were read for design by a
 // second agent (the design reader of the core), which answers the same eight questions for each
-// screen: its findings count for the verdict like the walker's. The reading is not asked for on a
+// screen: its findings count for the verdict like the acceptance-tester's. The reading is not asked for on a
 // fix, on a project that turned it off, or on a change that touches none of the screens the
 // project lists (`design` in .claude/bstack-web.json of --project:
 // { "off": "<the owner's reason>", "screens": ["apps/web/src/**"] }), and the record says why.
 //
-//   node walk.js start --criteria <file.md> [--project <dir>] [--repo <dir>] [--viewports phone,desktop]
-//   node walk.js record [--repo <dir>]
-//   node walk.js waive --note "<the owner's reason>" [--repo <dir>]
-//   node walk.js --status [--repo <dir>]
+//   node proof.js start --criteria <file.md> [--project <dir>] [--repo <dir>] [--viewports phone,desktop]
+//   node proof.js record [--repo <dir>]
+//   node proof.js waive --note "<the owner's reason>" [--repo <dir>]
+//   node proof.js --status [--repo <dir>]
 //
 // The criteria are the list or table under the `<!-- bstack:criteria -->` marker of a Markdown
 // file, each with an ID (C1, C2, AC-3...). The file may live in another repository. When it is
@@ -53,7 +53,7 @@ function dir(root) {
   return d === null ? null : path.dirname(d);
 }
 const runFile = (root) => path.join(dir(root), 'walk-run.json');
-const stampFile = (root) => path.join(dir(root), 'walk.json');
+const stampFile = (root) => path.join(dir(root), 'proof.json');
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
 const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n'); };
 const readStamp = (root) => readJson(stampFile(root));
@@ -236,7 +236,7 @@ function record(root, o) {
   if (!run) return blocked('no walk is open in ' + root + '. Open one with `start --criteria <file.md>`.');
   const report = readJson(run.report);
   if (report && typeof report.blocked === 'string' && report.blocked.trim()) {
-    return blocked('the walker could not walk the application: ' + report.blocked.trim() + ' Nothing was recorded: this is neither a pass nor a fail. Tell the owner what blocks and stop.');
+    return blocked('the acceptance-tester could not walk the application: ' + report.blocked.trim() + ' Nothing was recorded: this is neither a pass nor a fail. Tell the owner what blocks and stop.');
   }
   const tree = checks.workingTree(root);
   if (tree !== run.tree) {
@@ -260,7 +260,7 @@ function record(root, o) {
     }
     const design = readJson(run.design);
     const wrong = designHoles(design, report, run);
-    if (wrong.length) return { code: 1, lines: ['The design reading cannot be counted:'].concat(wrong.map((b) => '  - ' + b), ['Verdict: NOT RECORDED - ' + wrong.length + ' hole(s) in the design reading. Send them to the same design reader; the walker has nothing to redo.']) };
+    if (wrong.length) return { code: 1, lines: ['The design reading cannot be counted:'].concat(wrong.map((b) => '  - ' + b), ['Verdict: NOT RECORDED - ' + wrong.length + ' hole(s) in the design reading. Send them to the same design reader; the acceptance-tester has nothing to redo.']) };
     unseen = design.screens.filter((s) => s.captures.length === 0).map((s) => s.screen.trim());
     read = (Array.isArray(design.findings) ? design.findings : []).map((f) => ({ class: f.class, evidence: f.evidence, text: String(f.text).trim() + (f.inferred ? ' (read in the code, not seen)' : ''), from: 'design-reader' }));
   }
@@ -292,7 +292,7 @@ function record(root, o) {
   if (!run.design && run.noDesign) lines.push('Screens not read for design: ' + run.noDesign + '.');
   const count = report.criteria.length - notMet.length - na.length + ' of ' + report.criteria.length + ' criteria met on ' + run.viewports.join(' and ');
   if (verdict === 'fail') {
-    lines.push('Verdict: FAIL - ' + count + '; ' + notMet.length + ' not met, ' + defects.length + ' defect(s). Each one goes back to be fixed with a test that fails first; then the check runs again and a NEW walker walks the new code. No pull request on this code.');
+    lines.push('Verdict: FAIL - ' + count + '; ' + notMet.length + ' not met, ' + defects.length + ' defect(s). Each one goes back to be fixed with a test that fails first; then the check runs again and a NEW acceptance-tester walks the new code. No pull request on this code.');
     return { code: 1, lines };
   }
   if (verdict === 'notes') {

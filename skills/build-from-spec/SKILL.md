@@ -97,7 +97,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" close --repo <product repository>
 The check is long: run it in the background. What `close` names as missing goes back to a
 builder; you do not record a red or a green for work you did not see.
 
-Then the `code-review` skill, the `walk` skill and the `deliver` skill, in that order, without
+Then the `code-review` skill, the `prove-it-works` skill and the `deliver` skill, in that order, without
 waiting for the owner: nobody has read this code or used the application yet. What they find
 comes back here as slices: a test that fails for the finding, the fix, green, commit, and
 `close` again, because the delivery asks for a build closed on the code it pushes.

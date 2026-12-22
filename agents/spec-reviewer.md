@@ -22,7 +22,7 @@ test that would fail if that place were removed. Then read the change once more 
 side: is there behaviour in it that no criterion asks for?
 
 A criterion that comes with `[proven by: ...]` says where its proof was agreed: `walk` means the
-walker will see it in the running application, and a test of it is still worth naming; any
+acceptance-tester will see it in the running application, and a test of it is still worth naming; any
 other word is the level of test that must exist. A test at another level is `partial`.
 
 When the output of `start` carries what the build recorded, it names for each criterion the

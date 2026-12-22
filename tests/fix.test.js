@@ -192,7 +192,7 @@ test('a fix is delivered on its quick check and one reader, and the page opens w
   assert.match(page, /- Fix: 1 criteria; 1 with a reproduction seen failing and then passing; 2 lines of product code\./);
   assert.match(page, /- Check: green check recorded/);
   assert.match(page, /- Review \(read only on bugs\)/);
-  assert.match(page, /- Walk: none\./);
+  assert.match(page, /- Proof: none\./);
 });
 
 test('next reads a fix in progress and names the step', () => {
@@ -212,6 +212,6 @@ test('next reads a fix in progress and names the step', () => {
   go(root, 'close');
   assert.match(next(), /fix \(step 5\)/);
   oneReader(root);
-  assert.ok(at().some((l) => /walk\s+NOT NEEDED/.test(l)));
+  assert.ok(at().some((l) => /proof\s+NOT NEEDED/.test(l)));
   assert.match(next(), /fix \(step 7\)/);
 });

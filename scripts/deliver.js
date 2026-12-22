@@ -28,7 +28,7 @@ const checks = require('./check.js');
 const specs = require('./spec.js');
 const builds = require('./build.js');
 const reviews = require('./review.js');
-const walks = require('./walk.js');
+const walks = require('./proof.js');
 const notes = require('./notes.js');
 
 const NEVER = ['main', 'master', 'production', 'prod', 'release', 'HEAD'];
@@ -163,7 +163,7 @@ function page(g, own) {
   const last = (g.walk.findings || []).filter((f) => !(f.note && answered.has(f.note)));
   for (const f of last) yours.push('- Seen on the walk' + (f.note ? ', ' + f.note : '') + ' (' + f.class + '): ' + one(f.text));
   for (const n of notes.open(g.kept, g.branch)) if (!last.some((f) => f.note === n.id)) yours.push('- Seen on an earlier walk, ' + n.id + ' (' + n.class + '): ' + one(n.text));
-  for (const id of g.walk.na || []) yours.push('- Not walked, ' + id + ': the walker could not reach it');
+  for (const id of g.walk.na || []) yours.push('- Not walked, ' + id + ': the acceptance-tester could not reach it');
   const covered = g.criteria.filter((c) => slices[c.id] && slices[c.id].covered);
   for (const c of covered) yours.push('- ' + c.id + ' has a test nobody saw fail: it passed on the code of ' + slices[c.id].covered.by);
   const declined = g.findings.filter((x) => x.answer === 'declined').length;
@@ -183,8 +183,8 @@ function page(g, own) {
     (g.fix && Number.isInteger(g.run.lines) ? '; ' + g.run.lines + ' lines of product code' : '') + '.');
   lines.push('- Check: ' + g.check.why + '.');
   lines.push('- Review' + (g.axes.length < reviews.AXES.length ? ' (read only on ' + g.axes.join(', ') + ')' : '') + ': ' + (g.review.total || 0) + ' finding(s): ' + (g.review.fixed || 0) + ' fixed, ' + declined + ' declined, ' + (g.review.owner || 0) + ' for the owner.');
-  if (g.noWalk) lines.push('- Walk: none. No criterion of this fix is seen in the application.');
-  else lines.push('- Walk: ' + String(g.walk.verdict || 'none').toUpperCase() + (g.walk.verdict === 'waived' ? '' : ', ' + met.size + ' of ' + g.criteria.length + ' criteria met') + (g.walk.evidence ? '. Evidence on the machine that walked it: `' + g.walk.evidence + '`' : '') + '.' + (g.walk.noDesign ? ' Its screens were not read for design: ' + one(g.walk.noDesign) + '.' : ''));
+  if (g.noWalk) lines.push('- Proof: none. No criterion of this fix is seen in the application.');
+  else lines.push('- Proof: ' + String(g.walk.verdict || 'none').toUpperCase() + (g.walk.verdict === 'waived' ? '' : ', ' + met.size + ' of ' + g.criteria.length + ' criteria met') + (g.walk.evidence ? '. Evidence on the machine that walked it: `' + g.walk.evidence + '`' : '') + '.' + (g.walk.noDesign ? ' Its screens were not read for design: ' + one(g.walk.noDesign) + '.' : ''));
   lines.push('', '<details><summary>Criterion by criterion</summary>', '', '| ID | Criterion | Proven by | Test | Walk |', '|---|---|---|---|---|');
   for (const c of g.criteria) {
     const s = slices[c.id];

@@ -7,12 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
-const walks = require('../scripts/walk.js');
+const walks = require('../scripts/proof.js');
 const reviews = require('../scripts/review.js');
 const gate = require('../hooks/pr-gate.js');
 
 const HOOK = path.join(__dirname, '..', 'hooks', 'pr-gate.js');
-const SCRIPT = path.join(__dirname, '..', 'scripts', 'walk.js');
+const SCRIPT = path.join(__dirname, '..', 'scripts', 'proof.js');
 const sh = (root, args) => {
   const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
@@ -131,7 +131,7 @@ test('the verdict is derived from the report: a criterion not met or a defect is
   const failed = go(root, { command: 'record' });
   assert.strictEqual(failed.code, 1);
   assert.match(failed.lines.join('\n'), /not met {2}C2 {2}the seller sees the button/);
-  assert.match(verdict(failed), /^Verdict: FAIL - 1 of 2 criteria met.*a NEW walker/);
+  assert.match(verdict(failed), /^Verdict: FAIL - 1 of 2 criteria met.*a NEW acceptance-tester/);
   assert.strictEqual(walks.readStamp(root).verdict, 'fail');
   assert.match(verdict(go(root, { status: true })), /ended in "fail"/);
 
@@ -204,14 +204,14 @@ test('a blocked walk records nothing, whatever else the report says', () => {
   fill(root, (report) => { report.blocked = 'port 3100 is taken by another instance.'; });
   const out = go(root, { command: 'record' });
   assert.strictEqual(out.code, 1);
-  assert.match(verdict(out), /^Verdict: BLOCKED - the walker could not walk the application: port 3100 is taken.*neither a pass nor a fail\. Tell the owner what blocks and stop\.$/);
+  assert.match(verdict(out), /^Verdict: BLOCKED - the acceptance-tester could not walk the application: port 3100 is taken.*neither a pass nor a fail\. Tell the owner what blocks and stop\.$/);
   assert.strictEqual(walks.readStamp(root), null);
 });
 
 test('the gate opens a pull request on a pass or on notes, and not on a fail or on code walked before a later commit', () => {
   const root = makeRepo();
   const file = criteriaFile();
-  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'walk-before-pr');
+  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'proof-before-pr');
   go(root, { command: 'start', criteria: file });
   fill(root, (report) => { report.criteria[0].result = 'not-met'; });
   go(root, { command: 'record' });
@@ -237,7 +237,7 @@ test('a waiver needs a note, opens the gate, and runs only when the owner asks f
   assert.strictEqual(gate.evaluate(command, root, () => 'abre el PR sin verificar, es un texto'), null);
   assert.strictEqual(gate.evaluate(command, root, () => 'waive it, copy change only'), null);
   assert.strictEqual(gate.evaluate('node "' + SCRIPT + '" record --repo "' + root + '"', root, () => null), null);
-  assert.strictEqual(gate.evaluate('git commit -m "docs: walk.js waive needs the owner"', root, () => null), null);
+  assert.strictEqual(gate.evaluate('git commit -m "docs: proof.js waive needs the owner"', root, () => null), null);
   assert.match(verdict(go(root, { command: 'waive', note: 'solo cambia un texto' })), /^Verdict: WAIVED/);
   assert.strictEqual(gate.evaluate('gh pr create --fill', root), null);
 });
@@ -251,7 +251,7 @@ test('the hook reads the owner\'s prompt from the transcript, and the script run
   const command = 'node "' + SCRIPT + '" waive --note "x" --repo "' + root + '"';
   prompt('abre el PR');
   assert.match(JSON.parse(call(command).stdout).hookSpecificOutput.permissionDecisionReason, /^bstack \[no-unasked-waiver\]: blocked\. /);
-  assert.match(JSON.parse(call('gh pr create --fill').stdout).hookSpecificOutput.permissionDecisionReason, /^bstack \[walk-before-pr\]: blocked\. /);
+  assert.match(JSON.parse(call('gh pr create --fill').stdout).hookSpecificOutput.permissionDecisionReason, /^bstack \[proof-before-pr\]: blocked\. /);
   prompt('dispensa el recorrido, es solo un texto');
   assert.strictEqual(call(command).stdout, '');
   const r = spawnSync(process.execPath, [SCRIPT, '--status', '--repo', root], { encoding: 'utf8' });

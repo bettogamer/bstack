@@ -8,7 +8,7 @@ const path = require('node:path');
 const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const specs = require('../scripts/spec.js');
-const walks = require('../scripts/walk.js');
+const walks = require('../scripts/proof.js');
 const reviews = require('../scripts/review.js');
 const gate = require('../hooks/pr-gate.js');
 

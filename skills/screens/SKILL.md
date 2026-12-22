@@ -1,6 +1,6 @@
 ---
 name: screens
-description: The procedure for having screens read by an agent that did not build them, in any kind of project. Three jobs, whether something stops or misleads the person using a screen, whether what was built matches its design, and whether a design is ready to be built. Use when the owner asks to look at a screen, a screenshot or a canvas ("revisa esta pantalla", "mira esta captura", "compárala con el diseño", "revisa el lienzo", "qué le mejorarías a esta pantalla"), or when `write-spec` has a drawn design to read before building. Not for reading code (`code-review`), not for proving that a change works (`walk`, which asks for its own reading), and not for drawing a design.
+description: The procedure for having screens read by an agent that did not build them, in any kind of project. Three jobs, whether something stops or misleads the person using a screen, whether what was built matches its design, and whether a design is ready to be built. Use when the owner asks to look at a screen, a screenshot or a canvas ("revisa esta pantalla", "mira esta captura", "compárala con el diseño", "revisa el lienzo", "qué le mejorarías a esta pantalla"), or when `write-spec` has a drawn design to read before building. Not for reading code (`code-review`), not for proving that a change works (`prove-it-works`, which asks for its own reading), and not for drawing a design.
 ---
 
 # Screens
@@ -32,7 +32,7 @@ go on. Ideas to improve the screen come only if the owner asked for them: say it
   any other layer in the same place). When its layer has none, the reading goes on with the
   common questions, and you say so.
 - **The images**, each by its path. Use the ones the owner gave you, or take them yourself when
-  the project has a way to (in a web project, the `walk-<app>` recipe). When only the owner can
+  the project has a way to (in a web project, the `proof-<app>` recipe). When only the owner can
   take them, as in a game, ask for all of them at once: which screen, in which state, at which
   size. Never pick up an image they did not point to.
 - **The design source** in a form that can be read: the file of the canvas, an export, an image.

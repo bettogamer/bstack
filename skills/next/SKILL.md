@@ -54,7 +54,7 @@ the script says and ask what the branch is.
 
 | It is | Route |
 |---|---|
-| A feature, or a change a user will notice | `write-spec`. When the owner has approved the spec, in a new session: `build-from-spec`, then `code-review`, `walk` and `deliver` in that same session |
+| A feature, or a change a user will notice | `write-spec`. When the owner has approved the spec, in a new session: `build-from-spec`, then `code-review`, `prove-it-works` and `deliver` in that same session |
 | An idea that needs more than one change: several specs, weeks of work, an iteration | `plan`, of the core. It cuts the idea into phases the owner signs; each phase is then one change, opened with `write-spec` (next section) |
 | The owner says a pull request was merged, or asks to merge | `deliver` |
 | A question, or something to find out | `investigate`, of the core. No branch, no records, no pull request |
@@ -95,7 +95,7 @@ the records say.
 ## Models
 
 The five agents of this layer, and the `design-reader` of the core, name their own model. When `.claude/bstack-web.json` of the
-project names another under `models` for an agent (`builder`, `walker`, `design-reader`,
+project names another under `models` for an agent (`builder`, `acceptance-tester`, `design-reader`,
 `standards-reviewer`, `spec-reviewer`, `bug-hunter`), pass that one when you launch it.
 
 A line starting with `Model:` names the model the session of `write-spec` or of `build-from-spec` runs on:
@@ -115,4 +115,4 @@ holds the file:
 ```
 
 Take `product` and `specs` from the recipes `build-<app>` and `spec-<app>`; do not guess them.
-`fix` (skill `fix`) and `design` (skill `walk`) go in the same file.
+`fix` (skill `fix`) and `design` (skill `prove-it-works`) go in the same file.

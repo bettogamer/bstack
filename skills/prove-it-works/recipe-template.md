@@ -1,6 +1,6 @@
 ---
-name: walk-<app>
-description: How to launch, drive and clean up <app> to prove a change works in the running application. Read by the walker of bstack before a walk.
+name: proof-<app>
+description: How to launch, drive and clean up <app> to prove a change works in the running application. Read by the acceptance-tester of bstack before a walk.
 ---
 
 # Walk <app>
