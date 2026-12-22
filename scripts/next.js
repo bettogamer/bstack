@@ -183,6 +183,24 @@ const nextForSpec = (w) => (w.kind === 'approved'
     ? 'Next: write-spec - ' + w.file + ' is a draft. Finish the interview, or show the criteria and wait for the owner to approve; nothing is built from a draft.'
     : 'Next: write-spec - ' + w.file + ': ' + w.why + '. Show the owner what changed; it needs a new approval.');
 
+// A proof in the game that is open on this code and has no verdict yet: the row that says it
+// and what comes next. null when there is none (or the code moved on, and it proves nothing).
+function inGame(product, head) {
+  const p = walks.pending(product);
+  if (!p || !checks.sameCode(product, p.tree, head)) return null;
+  const on = p.clients.join(' and ');
+  const since = String(p.since).slice(0, 16).replace('T', ' ');
+  if (p.state === 'waiting') {
+    return { row: 'WAITING FOR THE OWNER - the script "' + p.title + '" (' + p.id + ') is deployed to ' + on + ' since ' + since,
+      next: 'nothing until the owner says they walked it - the script "' + p.title + '" waits in the game, on ' + on + ', since ' + since + '. When they say so: `proof.js record` (the `prove-it-works` skill).' };
+  }
+  return { row: 'OPEN - the proof ' + p.id + ' was opened and its script was not deployed',
+    next: 'prove-it-works - write the script of ' + p.id + ' and run `proof.js deploy`: the owner has been asked nothing yet.' };
+}
+// Did the last proof of this code end in a fail? The proof of an addon stands for the code that
+// was deployed, script file included, so it is compared as code.
+const failedOn = (product, stamp, head) => Boolean(stamp && stamp.verdict === 'fail' && (stamp.tree === head || (stamp.driver === 'pg' && checks.sameCode(product, stamp.tree, head))));
+
 // The steps of the change being built on this branch, and the one that comes next.
 function chain(product, run, delivery) {
   const head = checks.headTree(product);
@@ -215,9 +233,13 @@ function chain(product, run, delivery) {
 
   const walk = walks.stampCovers(product, head);
   const stamp = walks.readStamp(product);
-  lines.push(row('proof', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
-  if (!walk.ok) {
-    if (stamp && stamp.tree === head && stamp.verdict === 'fail') say('build-from-spec - the walk of this code ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a walk by a new acceptance-tester.');
+  const wait = walk.ok ? null : inGame(product, head);
+  if (wait) { lines.push(row('proof', wait.row)); say(wait.next); }
+  else lines.push(row('proof', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
+  if (!walk.ok && !wait) {
+    if (failedOn(product, stamp, head)) say(stamp.driver === 'pg'
+      ? 'build-from-spec - the proof of this code in the game ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a new proof, with a new script.'
+      : 'build-from-spec - the walk of this code ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a walk by a new acceptance-tester.');
     else say('prove-it-works - ' + walk.why + '.');
   }
 
@@ -252,10 +274,14 @@ function fixChain(product, run, delivery, head, lines, say, next) {
   else {
     const walk = walks.stampCovers(product, head);
     const stamp = walks.readStamp(product);
-    lines.push(row('proof', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
-    if (!walk.ok) {
-      if (stamp && stamp.tree === head && stamp.verdict === 'fail') say('fix (step 3) - the walk of this code ended in FAIL: what the owner saw is still there. Back to the cause, not to another guard; then `close` and a walk by a new acceptance-tester.');
-      else say('fix (step 6) - the walk of the reported case: ' + walk.why + '.');
+    const wait = walk.ok ? null : inGame(product, head);
+    if (wait) { lines.push(row('proof', wait.row)); say(wait.next); }
+    else lines.push(row('proof', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
+    if (!walk.ok && !wait) {
+      if (failedOn(product, stamp, head)) say(stamp.driver === 'pg'
+        ? 'fix (step 3) - the proof of this code in the game ended in FAIL: what the owner saw is still there. Back to the cause, not to another guard; then `close` and a new proof, with a new script.'
+        : 'fix (step 3) - the walk of this code ended in FAIL: what the owner saw is still there. Back to the cause, not to another guard; then `close` and a walk by a new acceptance-tester.');
+      else say('fix (step 6) - the ' + (walks.pending(product) || (stamp && stamp.driver === 'pg') ? 'proof' : 'walk') + ' of the reported case: ' + walk.why + '.');
     }
   }
 

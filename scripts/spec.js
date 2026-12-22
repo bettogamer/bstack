@@ -18,8 +18,11 @@
 //   <!-- bstack:criteria -->                  a table: ID | criterion | proven by
 //   <!-- bstack:out -->                       a list of what stays out, each with where it goes
 //   <!-- bstack:decisions -->  (optional)     a table: ID | decision | answer | by | criteria
-// "Proven by" is `walk` when the criterion is seen in the running application, or the level of
-// the test that proves it (unit, integration, contract...). "By" is owner, agent or client.
+// "Proven by" says who proves the criterion. Seen in the running product: `walk` where an agent
+// can walk it (a web application), `owner` where only a person can (an addon, in the game); the
+// project has one of the two, by how its changes are proven (lib/tech.js), and the other word is
+// refused. Otherwise the level of the test that proves it (unit, integration, contract...).
+// "By" is owner, agent or client.
 // "Criteria" names the criteria a decision gave rise to, or `internal`.
 // When the repository keeps a record of what its client said (the `bstack-client` plugin writes
 // it), a decision is held against it: a `client` row cites the question it waits on, and that
@@ -35,6 +38,11 @@ const OUT_MARK = '<!-- bstack:out -->';
 const DECISIONS_MARK = '<!-- bstack:decisions -->';
 const MAX_LINES = 80;
 const WALK = 'walk';
+const OWNER = 'owner';
+// The two ways a criterion is proven in the running product instead of by a test.
+const SEEN = [WALK, OWNER];
+// Which of them a project uses, by the driver of its proofs.
+const WORD_OF = { browser: WALK, pg: OWNER };
 const BY = ['owner', 'agent', 'client'];
 
 const ID = '([A-Z]{1,5}-?\\d+[a-z]?)';
@@ -53,6 +61,7 @@ const FILE_NAME = /(?:[\w.@-]+\/)+[\w.@-]+\.[a-z]{1,5}\b|\b[\w-]+\.(?:tsx?|jsx|m
 
 // The record of a client, as `bstack-client` keeps it: `## <id>` and a `State:` line per question.
 const config = require('./lib/config.js');
+const tech = require('./lib/tech.js');
 const CLIENT_ID = '[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\\d+[a-z]?';
 
 const cells = (row) => row.split('|').map((c) => c.trim());
@@ -93,7 +102,28 @@ function parseCriteria(text) {
   return out;
 }
 
-const isWalked = (c) => c.proof === undefined || c.proof.split(/[\s,+]+/).includes(WALK);
+const words = (c) => (c.proof ? c.proof.split(/[\s,+]+/).filter(Boolean) : []);
+// Is the criterion proven in the running product, by an agent that walks it or by the owner?
+const isWalked = (c) => c.proof === undefined || words(c).some((w) => SEEN.includes(w));
+
+// How the changes of the project a file belongs to are proven: the driver of the repository that
+// holds the file, or of the product that repository names. null when nothing says it.
+function driverOf(file) {
+  const home = config.repoOf(path.dirname(path.resolve(file)));
+  if (!home) return null;
+  const named = config.project(home).values.product;
+  const product = typeof named === 'string' && named.trim() !== '' ? config.expand(named, home) : home;
+  return tech.driver(product, home);
+}
+
+// Why a criterion names the wrong word for this project, or null. With no driver, both are taken.
+function wrongWord(c, driver) {
+  const right = WORD_OF[driver];
+  if (!right) return null;
+  if (right === OWNER && words(c).includes(WALK)) return c.id + ' says `' + WALK + '`, and no agent can walk a game: here what is seen in the product is proven by the owner, with a script of the bench. Write `' + OWNER + '`';
+  if (right === WALK && words(c).includes(OWNER)) return c.id + ' says `' + OWNER + '`, and in this project what is seen in the application is proven by an agent that walks it. Write `' + WALK + '`; the owner looks at a phase after its merge';
+  return null;
+}
 
 // What the approval covers: every criterion, its text and how it is proven. Spacing and
 // emphasis do not count; a word does.
@@ -222,8 +252,10 @@ function refusal(text) {
   return null;
 }
 
-// What keeps a spec from being approved, as a list of sentences.
-function problems(text, maxLines) {
+// What keeps a spec from being approved, as a list of sentences. `driver` is how the project
+// proves its changes, when the caller knows it.
+function problems(text, maxLines, driver) {
+  const seen = WORD_OF[driver] || WALK;
   const bad = [];
   if (!SPEC_LINE.test(text)) bad.push('there is no `Spec: draft` line under the title');
   if (PHASE_LINE.test(text) && !phaseOf(text)) bad.push('the `Phase:` line names no phase: write the ID the plan gives it (`Phase: P3`), or remove the line');
@@ -233,7 +265,9 @@ function problems(text, maxLines) {
   else {
     for (const c of criteria) {
       ids.add(c.id);
-      if (c.proof === undefined || c.proof === '') bad.push(c.id + ' does not say how it is proven: the criteria are a table `ID | criterion | proven by`, and "proven by" is `' + WALK + '` or the level of the test');
+      if (c.proof === undefined || c.proof === '') bad.push(c.id + ' does not say how it is proven: the criteria are a table `ID | criterion | proven by`, and "proven by" is `' + seen + '` or the level of the test');
+      const wrong = wrongWord(c, driver);
+      if (wrong) bad.push(wrong);
       if (!c.text) bad.push(c.id + ' has no text');
     }
   }
@@ -294,14 +328,16 @@ function spec(o) {
   if (o.status) return { code: s.kind === 'approved' ? 0 : 1, lines: ['Spec: ' + s.kind.toUpperCase() + ' - ' + s.why + '.'] };
   if (o.command !== 'check' && o.command !== 'approve') return stop('unknown command "' + o.command + '". Use check, approve or --status.');
 
-  const bad = problems(text, o.maxLines).concat(clientProblems(text, clientRecord(file)));
+  const driver = driverOf(file);
+  const bad = problems(text, o.maxLines, driver).concat(clientProblems(text, clientRecord(file)));
   if (bad.length) return { code: 1, lines: ['The spec cannot be approved as it is:'].concat(bad.map((b) => '  - ' + b), ['Spec: NOT READY - ' + bad.length + ' problem(s). Fix the spec, not the check.']) };
   const criteria = parseCriteria(text);
   const walked = criteria.filter(isWalked);
-  const summary = criteria.length + ' criteria, ' + walked.length + ' proven by a walk and ' + (criteria.length - walked.length) + ' by a test';
+  const byOwner = WORD_OF[driver] === OWNER;
+  const summary = criteria.length + ' criteria, ' + walked.length + ' proven by ' + (byOwner ? 'the owner in the game' : 'a walk') + ' and ' + (criteria.length - walked.length) + ' by a test';
   if (o.command === 'check') {
     const lines = [];
-    if (walked.length === 0) lines.push('Note: no criterion is proven by a walk. Nobody will see this change in the running application.');
+    if (walked.length === 0) lines.push(byOwner ? 'Note: no criterion is proven by the owner. Nobody will see this change in the game.' : 'Note: no criterion is proven by a walk. Nobody will see this change in the running application.');
     lines.push('Spec: READY - ' + summary + '. It is ' + s.kind + ': ' + s.why + '.');
     return { code: 0, lines };
   }
@@ -317,4 +353,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { MARK, WALK, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, phaseOf, landedOf, markLanded, landedIn, refusal, problems, clientRecord, clientProblems };
+module.exports = { MARK, WALK, OWNER, SEEN, WORD_OF, driverOf, wrongWord, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, phaseOf, landedOf, markLanded, landedIn, refusal, problems, clientRecord, clientProblems };

@@ -19,15 +19,17 @@
 // A fix has no spec: what the owner reported is the request, and the reproduction is the
 // contract. `fix` opens a build of that kind from the owner's words and one to three criteria
 // written before the code, with no approval:
-//   node build.js fix --asked "<the owner's words>" --expect "<what must happen>" --proof <level|walk>
+//   node build.js fix --asked "<the owner's words>" --expect "<what must happen>" --proof <level|walk|owner>
 //                     [--expect ... --proof ...] [--project <dir>] [--repo <dir>]
+// `walk` where an agent can walk the product and `owner` where only a person can (an addon): the
+// one the project does not use is refused, as in a spec.
 // Then red, green and close as above. It closes on the quick check, and only while it is still
 // a fix: up to 60 lines of product code, tests apart, and no path the project says a fix never
 // touches (`fix` in .claude/bstack.json of --project: { "maxLines": 60, "never": ["**/migrations/**"] }).
 // 26 fixes of the pilot project: 13 lines of product code at the median, 7 minutes each.
 //
-// A criterion proven only by a walk needs no test here: the acceptance-tester proves it in the running
-// application. Exit code: 0 when the command did what it was asked, 1 otherwise. `--status`
+// A criterion proven only in the running product needs no test here: the acceptance-tester walks it
+// in the application, or the owner proves it in the game. Exit code: 0 when the command did what it was asked, 1 otherwise. `--status`
 // answers 0 only for a build that is closed on the code as it stands, so a build still open is 1.
 
 const fs = require('fs');
@@ -45,6 +47,7 @@ const MAX_FIX_CRITERIA = 3;
 const MAX_FIX_LINES = 60;
 const RECENT_DAYS = 7;
 const config = require('./lib/config.js');
+const tech = require('./lib/tech.js');
 // A file that is a test or belongs to one: it does not count towards the size of a fix.
 const TEST_FILE = /(?:^|\/)(?:e2e|tests?|__tests__|__mocks__|__snapshots__|fixtures)\/|\.(?:test|spec)\.[a-z]+$|\.snap$/i;
 
@@ -68,8 +71,9 @@ const one = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 // The fix being made on this branch, or null.
 const fixOn = (root) => { const run = read(root); return run && run.kind === FIX && run.branch === branchOf(root) ? run : null; };
 
-// Does the spec say a test proves this criterion? `walk` alone, or no proof at all, does not.
-const levels = (c) => (c.proof ? c.proof.split(/[\s,+]+/).filter((t) => t && t !== specs.WALK) : []);
+// Does the spec say a test proves this criterion? `walk` or `owner` alone, or no proof at all,
+// does not: those are proven in the running product.
+const levels = (c) => (c.proof ? c.proof.split(/[\s,+]+/).filter((t) => t && !specs.SEEN.includes(t)) : []);
 const needsTest = (c) => levels(c).length > 0;
 // What a record of red and green is about: the words of the criterion and how it is proven.
 const mark = (c) => crypto.createHash('sha256').update(specs.fingerprint([c])).digest('hex').slice(0, 12);
@@ -212,9 +216,13 @@ function fix(root, o) {
   if (!asked) return refused(what, '`fix` needs --asked "<what the owner said, in their words>": it is the first thing they read on the page before they merge.');
   if (o.expects.length === 0) return refused(what, '`fix` needs --expect "<what must happen instead>" followed by --proof <the level of the test that reproduces it, or walk>.');
   if (o.expects.length > MAX_FIX_CRITERIA) return refused(what, 'a fix holds up to ' + MAX_FIX_CRITERIA + ' criteria and this names ' + o.expects.length + '. That is a change: tell the owner, it goes through `write-spec`.');
+  const driver = tech.driver(root, config.home(root, o.project));
+  const inGame = specs.WORD_OF[driver] === specs.OWNER;
   for (const [i, e] of o.expects.entries()) {
     if (!one(e.text)) return refused(what, 'the --expect number ' + (i + 1) + ' is empty.');
-    if (!one(e.proof)) return refused(what, '"' + one(e.text) + '" does not say how it is proven: put --proof after it, with the level of the test that reproduces it (unit, integration, e2e...), or `walk` when only the running application shows it.');
+    if (!one(e.proof)) return refused(what, '"' + one(e.text) + '" does not say how it is proven: put --proof after it, with the level of the test that reproduces it (unit, integration, e2e...), or ' + (inGame ? '`owner` when only the game shows it.' : '`walk` when only the running application shows it.'));
+    const wrong = specs.wrongWord({ id: '"' + one(e.text) + '"', proof: one(e.proof).toLowerCase() }, driver);
+    if (wrong) return refused(what, wrong + '.');
   }
 
   const before = read(root);
@@ -252,12 +260,12 @@ function fix(root, o) {
   const lines = ['Fix opened on "' + branch + '" (' + criteria.length + ' criteria). The owner asked: "' + asked + '"'];
   lines.push.apply(lines, ledger(read(root)));
   lines.push('It stays a fix up to ' + limits.maxLines + ' lines of product code, tests apart' + (limits.never.length ? ', and away from: ' + limits.never.join(', ') + '.' : '. The project names no path a fix must never touch.'));
-  lines.push('Criteria file, for the reader and the walk: ' + note);
+  lines.push('Criteria file, for the reader and the ' + (inGame ? 'proof' : 'walk') + ': ' + note);
   const recent = landedSince(o.project ? path.resolve(o.project) : root, new Date(now.getTime() - RECENT_DAYS * 864e5));
   if (recent.length) lines.push('Landed in the last ' + RECENT_DAYS + ' days: ' + recent.map((l) => l.url + ' (' + String(l.at).slice(0, 10) + ')').join(', ') + '. If what is broken came with one of them and users are hitting it now, ask the owner whether to revert first.');
   lines.push(criteria.some(needsTest)
     ? 'Now the reproduction, before any fix: `red --criterion <ID> -- <command that runs only it>`. It has to fail the way the owner saw it fail.'
-    : 'No criterion names a test, so nothing here will be seen failing: the walk is the only proof. Say so if a test could reproduce it.');
+    : 'No criterion names a test, so nothing here will be seen failing: the ' + (inGame ? 'owner in the game' : 'walk') + ' is the only proof. Say so if a test could reproduce it.');
   lines.push.apply(lines, config.forWork(config.home(root, o.project), []));
   return { code: 0, lines };
 }
@@ -265,7 +273,7 @@ function fix(root, o) {
 function stateOf(run, c) {
   const s = run.slices[c.id];
   if (s && s.covered) return 'covered by ' + s.covered.by + (s.covered.byWalk ? ' (walk)' : '') + ', never seen failing';
-  if (!needsTest(c)) return s && s.green ? 'green (not asked for)' : 'walk';
+  if (!needsTest(c)) return s && s.green ? 'green (not asked for)' : c.proof && c.proof.split(/[\s,+]+/).includes(specs.OWNER) ? specs.OWNER : specs.WALK;
   if (!s || !s.red) return 'no test seen failing';
   if (!s.green) return 'red, not yet green';
   return 'green';
@@ -412,6 +420,7 @@ function close(root, o) {
   run.tree = head;
   write(root, run);
   const walked = run.criteria.filter((c) => specs.isWalked({ proof: c.proof || undefined })).map((c) => c.id);
+  const inGame = specs.WORD_OF[tech.driver(root, config.home(root))] === specs.OWNER;
   const leaning = run.criteria.filter((c) => run.slices[c.id] && run.slices[c.id].covered).map((c) => c.id);
   if (isFix) {
     run.lines = size.lines;
@@ -419,13 +428,13 @@ function close(root, o) {
     lines.push('Build: CLOSED - the fix: ' + run.criteria.filter((c) => needsTest(c) && proven(run.slices[c.id])).length + ' reproduction(s) seen failing and then passing, ' + size.lines + ' lines of product code, ' + cover.why + '.' +
       (leaning.length ? ' Test never seen failing: ' + leaning.join(', ') + '.' : ''));
     lines.push('Next: one reader (`review.js start --axes bugs --criteria ' + run.specFile + '`), ' +
-      (walked.length ? 'then the walk of ' + walked.join(', ') + ' with those same criteria, ' : 'no walk, because no criterion is seen in the application, ') + 'then the delivery.');
+      (walked.length ? 'then the ' + (inGame ? 'proof in the game' : 'walk') + ' of ' + walked.join(', ') + ' with those same criteria, ' : 'no ' + (inGame ? 'proof in the game, because no criterion is seen there, ' : 'walk, because no criterion is seen in the application, ')) + 'then the delivery.');
     return { code: 0, lines };
   }
   lines.push('Build: CLOSED - ' + run.criteria.filter((c) => needsTest(c) && proven(run.slices[c.id])).length + ' criteria with a test seen red and then green; the full check is green.' +
     (leaning.length ? ' Covered by another slice, test never seen failing: ' + leaning.join(', ') + '.' : '') +
-    (walked.length ? ' For the walk: ' + walked.join(', ') + '.' : ''));
-  lines.push('Next: the review, then the walk. Nobody has read this code or used the application yet.');
+    (walked.length ? (inGame ? ' For the owner, in the game: ' : ' For the walk: ') + walked.join(', ') + '.' : ''));
+  lines.push(inGame ? 'Next: the review, then the proof in the game. Nobody has read this code or seen the addon run yet.' : 'Next: the review, then the walk. Nobody has read this code or used the application yet.');
   return { code: 0, lines };
 }
 

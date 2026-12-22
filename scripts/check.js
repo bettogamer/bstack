@@ -90,13 +90,21 @@ const headTree = (root) => git(root, ['rev-parse', 'HEAD^{tree}']);
 // of `docs/` (specs, plans, notes). A commit that touches only these leaves a check, a walk and
 // a closed build standing. An edit to the criteria of a spec is caught by the spec, not here.
 const notCode = (file) => file.startsWith('.claude/') || (file.startsWith('docs/') && file.endsWith('.md'));
+// The script file an addon rewrites for each proof in the game (`proof.script` of its project
+// file) is not the product either: it says what the owner is asked, it is written after the
+// check and it never reaches a release. null when the project names none.
+function proofScript(root) {
+  const named = config.proof(config.home(root)).script;
+  return named ? named.replace(/\\/g, '/').replace(/^\.\//, '') : null;
+}
 // Are two trees the same code? Equal, or apart only in files the application never runs.
 function sameCode(root, a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
   const names = git(root, ['diff', '--name-only', '--no-renames', a, b]);
   if (names === null || names === '') return false;
-  return names.split('\n').every((n) => notCode(n.trim()));
+  const script = proofScript(root);
+  return names.split('\n').every((n) => notCode(n.trim()) || n.trim() === script);
 }
 
 // The stamp lives inside the git directory: per repository, never committed, and found the same
@@ -273,4 +281,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { FULL, QUICK, CHAIN, check, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, readStamp, writeStamp, stampCovers, stampFile };
+module.exports = { FULL, QUICK, CHAIN, check, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, proofScript, readStamp, writeStamp, stampCovers, stampFile };
