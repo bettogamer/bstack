@@ -9,7 +9,7 @@ bstack grows in layers, and a project installs the core plus the layer for its p
 | Plugin | Scope | Status |
 |---|---|---|
 | `bstack` | The core: what holds in any project, whatever the language or platform. | v0.18.0 (one hook with five rules, a session size notice, a scoreboard, a phase tracker, a decision record keeper, six skills, one agent) |
-| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.10.0 (two hooks, three skills, three agents) |
+| `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.11.0 (two hooks, three skills, three agents, a reference for reading screens) |
 | `bstack-web` | Web projects: the owner approves a short spec with the acceptance criteria, each criterion is built test first by an agent with a clean context, the checks are a gate before a pull request, three agents that did not write the code read the change, a fourth walks the running application, the design reader of the core reads the screens that walk captured for what would stop or mislead the person using them, a script delivers it as a pull request the owner merges, and another reads the records of all of it to say which step comes next. | v0.18.0 (eight scripts, two hooks, seven skills, five agents) |
 | `bstack-client` | Projects with a client: what the client said is kept word for word, what they did not say is a question with the answer taken meanwhile, and a question closes only with the file that proves the answer. | v0.5.0 (the record and its script, two skills, the bridge with `define`) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
@@ -130,7 +130,7 @@ The `investigate` skill (`/bstack:investigate`, and Claude reaches for it when y
 
 The `screens` skill (`/bstack:screens`, and Claude reaches for it when you ask to look at a screen, a screenshot or a canvas) has screens read by an agent that did not build them, in any kind of project. It does one of three jobs: `use` (does something stop or mislead the person?), `fidelity` (is what was built what was designed?, each difference being the same, a limit of the platform, a decision in force with its citation, different, missing or not seen) and `design` (is the design ready to be built?). Up to three ideas to improve the screen come only when you ask for them, apart from the findings, and stop nothing. Nothing is fixed there: each finding goes to the route of the project.
 
-The agent, `agents/design-reader.md`, holds what is true everywhere: the method, the classes, the evidence and five questions put to every screen (what fires an action that cannot be undone, where the answer of an action shows, whether a signal means two things, whether the person is corrected too early or cut in silence, and what happens with no data or a lot of it). A platform layer adds its own in a file named `screens.md`; today only bstack-web has one. A project says where its design is and which source rules in a local skill `screens-<app>`, written from `skills/screens/recipe-template.md`. No script checks a reading asked for this way; the one of a web walk is checked by `walk.js`.
+The agent, `agents/design-reader.md`, holds what is true everywhere: the method, the classes, the evidence and five questions put to every screen (what fires an action that cannot be undone, where the answer of an action shows, whether a signal means two things, whether the person is corrected too early or cut in silence, and what happens with no data or a lot of it). A platform layer adds its own in a file named `screens.md`; bstack-web and bstack-wow have one. A project says where its design is and which source rules in a local skill `screens-<app>`, written from `skills/screens/recipe-template.md`. No script checks a reading asked for this way; the one of a web walk is checked by `walk.js`.
 
 ### Decision records
 
@@ -157,7 +157,7 @@ node scripts/adr.js check                        # exit 1 when something does no
 
 A repository that already keeps records keeps its folder (`docs/adr`, `docs/decisions`, what `.adr-dir` says), its numbering and its own shape: `new` writes the title the way the last record does and says which record to copy the sections from. When a decision changes, the new record names what is dropped and the old one stays, opened by a `Superseded by` line the script writes, so a citation by number still resolves; a decision that changes in part is rewritten whole. `check` fails a title whose number is not the file's, a repeated number, a record with nothing under its title, a dead link between records, an index that misses a record, and every `ADR-NNNN` cited anywhere in the repository that does not exist or was superseded, naming the one that holds. `--also <dir>` reads the citations of another repository, as a product kept apart from its documents needs. `plan` reads `list` before asking, so a milestone does not decide again what is on record.
 
-## What's inside bstack-wow (v0.10.0)
+## What's inside bstack-wow (v0.11.0)
 
 Lives in `plugins/bstack-wow/`. It only acts in a repository that contains a `.toc` file.
 
@@ -187,6 +187,10 @@ Three subagents in `plugins/bstack-wow/agents/`, installed once instead of copie
 | `inspect` | Sonnet | The owner gives screenshot paths and wants to know what is wrong with a screen. Writes one prioritized report. |
 
 An agent of the same name under `.claude/agents/` in a repository is a separate agent (`scribe` next to `bstack-wow:scribe`). Delete the local copy once its project context has moved to `AGENTS.md`.
+
+### Reading screens
+
+`screens.md` is what the game adds to the `design-reader` agent of the core: three questions that only exist here (what Escape closes, what happens in combat, what is read over the world), what the common ones look like in an addon, what a capture of the game can get wrong, and which differences with a design are limits of the game. What a component of the UI library does not allow is not one of them.
 
 ## What's inside bstack-web (v0.18.0)
 
