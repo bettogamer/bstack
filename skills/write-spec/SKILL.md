@@ -128,7 +128,7 @@ A prototype is throwaway code that answers one question. Its result is a decisio
 
 ## 3c. When the project keeps a record of what its client said
 
-The recipe says so, or the repository has `.claude/bstack-client.json` or
+The recipe says so, or `.claude/bstack.json` of the repository has a `client` key, or it has
 `docs/client/questions.md`. The record is written only by `client.js` of the `bstack-client`
 plugin (its `intake` skill gives the line that runs it); never open its files or write in
 them by hand.
@@ -216,6 +216,8 @@ without loading them whole; who decides what (the owner, a client) and what to d
 client's answer is pending; the words of the domain and the language specs are written in; the
 rules every change of this product must meet (roles, sizes, permissions). Write
 `.claude/skills/spec-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`, with real
-paths and names, nothing left as a placeholder. Write the folder of specs in `.claude/bstack-web.json` too,
-as `{ "specs": "<folder>" }`, keeping any key the file already has: the router reads it to see
-a spec that waits to be built.
+paths and names, nothing left as a placeholder. In a project that has `.claude/bstack.json`,
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/setup.js" --specs <folder> --write` adds the folder of specs
+to it: the router reads it to see a spec that waits to be built. In one that has no such file,
+tell the owner that `/bstack:setup-project` writes it; whether this project uses bstack is theirs
+to say.
