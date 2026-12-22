@@ -364,7 +364,7 @@ function run(argv) {
   const coming = state === 'built' ? null : after.phases.find((p) => p.state === 'planned');
   const nextLine = !coming ? ''
     : left >= UNTESTED_CAP ? `\nNext to open: ${coming.id}, once one of the built phases is tested.`
-      : `\nNext to open: ${coming.id} "${coming.name}", in a new session, not this one. End the session with one line that says so; in a web project the \`next\` script of bstack-web adds the step and the model it runs on.`;
+      : `\nNext to open: ${coming.id} "${coming.name}", in a new session, not this one. End the session with one line that says so; in a web project the \`next\` script of bstack adds the step and the model it runs on.`;
   return { code: 0, out: `${id}: ${value} recorded, state ${state}. Built and not tested: ${left} of ${UNTESTED_CAP}.${nextLine}` };
 }
 

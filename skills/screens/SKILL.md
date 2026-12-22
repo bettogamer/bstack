@@ -28,7 +28,7 @@ go on. Ideas to improve the screen come only if the owner asked for them: say it
   ask the owner where it is and write the recipe from
   `${CLAUDE_SKILL_DIR}/recipe-template.md` with what they answer.
 - **The platform**: the file `screens.md` of the layer this project works with
-  (`${CLAUDE_PLUGIN_ROOT}/plugins/bstack-web/screens.md` for a web project; look for the one of
+  (`${CLAUDE_PLUGIN_ROOT}/tech/web/screens.md` for a web project; look for the one of
   any other layer in the same place). When its layer has none, the reading goes on with the
   common questions, and you say so.
 - **The images**, each by its path. Use the ones the owner gave you, or take them yourself when

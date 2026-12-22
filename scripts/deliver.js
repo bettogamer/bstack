@@ -1,0 +1,385 @@
+#!/usr/bin/env node
+'use strict';
+// bstack · delivers a change that was built, checked, reviewed and walked: pushes its branch
+// and opens the pull request. It is the one way the agent publishes without being asked, so it
+// is narrow on purpose: it refuses the branches a deploy reads, it refuses code whose records
+// are not all green, it never forces a push, and it merges only what it delivered.
+//
+// The body of the pull request is the page the owner reads before merging, not a review of the
+// diff (14 pull requests of the pilot project were merged 3.5 minutes after they were opened).
+// This script writes it from what the other scripts recorded, with what waits for the owner on
+// top. The agent adds two things in a file: a drawing of the change and the door.
+//
+//   node deliver.js open --remote <name> --base <branch> --title <text> --body <file.md> [--dry-run]
+//   node deliver.js watch [--rerun]
+//   node deliver.js merge [--method merge|squash|rebase]
+//   node deliver.js landed [--mirror <remote>]
+//   node deliver.js --status
+// A fix (scripts/build.js fix) is delivered the same way with less behind it: the quick check,
+// one reader, and a walk only when something of it is seen in the application. Its page opens
+// with what the owner asked and how it was understood, since nobody approved a spec.
+// Every command takes --repo <dir>. Exit code: 0 when the command did what it was asked.
+
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { bin } = require('./lib/bin.js');
+const checks = require('./check.js');
+const specs = require('./spec.js');
+const builds = require('./build.js');
+const reviews = require('./review.js');
+const walks = require('./walk.js');
+const notes = require('./notes.js');
+
+const NEVER = ['main', 'master', 'production', 'prod', 'release', 'HEAD'];
+const MAX_OWN = 25;
+const METHODS = ['merge', 'squash', 'rebase'];
+const WHAT = '## What changes';
+const DOOR = '## Door';
+
+function git(root, args) {
+  const r = spawnSync(bin('git'), args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return { status: r.status === null ? 1 : r.status, out: (r.stdout || '').replace(/\s+$/, ''), err: (r.stderr || '').replace(/\s+$/, '') };
+}
+const gitOut = (root, args) => { const r = git(root, args); return r.status === 0 ? r.out : null; };
+function spawnGh(args, root) {
+  const r = spawnSync(bin('gh'), args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.error) return { status: 127, out: '', err: String(r.error.message) };
+  return { status: r.status === null ? 1 : r.status, out: (r.stdout || '').replace(/\s+$/, ''), err: (r.stderr || '').replace(/\s+$/, '') };
+}
+
+const file = (root) => { const d = checks.stampFile(root); return d === null ? null : path.join(path.dirname(d), 'deliver.json'); };
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return null; } };
+const read = (root) => readJson(file(root));
+function write(root, value) {
+  fs.mkdirSync(path.dirname(file(root)), { recursive: true });
+  fs.writeFileSync(file(root), JSON.stringify(value, null, 2) + '\n');
+}
+const branchOf = (root) => gitOut(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+const headOf = (root) => gitOut(root, ['rev-parse', 'HEAD']);
+
+function parseArgs(argv) {
+  const o = { command: null, repo: process.cwd(), remote: null, base: null, title: null, body: null, mirror: null, method: 'merge', dryRun: false, rerun: false, status: false, now: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--repo') o.repo = argv[++i];
+    else if (a === '--remote') o.remote = argv[++i];
+    else if (a === '--base') o.base = argv[++i];
+    else if (a === '--title') o.title = argv[++i];
+    else if (a === '--body') o.body = argv[++i];
+    else if (a === '--mirror') o.mirror = argv[++i];
+    else if (a === '--method') o.method = argv[++i];
+    else if (a === '--dry-run') o.dryRun = true;
+    else if (a === '--rerun') o.rerun = true;
+    else if (a === '--status') o.status = true;
+    else if (!a.startsWith('--') && o.command === null) o.command = a;
+  }
+  return o;
+}
+
+// `owner/name` of a GitHub remote, from its URL, or null.
+function slug(url) {
+  const m = String(url || '').trim().match(/github\.com[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i);
+  return m ? m[1] + '/' + m[2] : null;
+}
+
+const refused = (what, why) => ({ code: 1, lines: ['Deliver: ' + what + ' - ' + why] });
+const one = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+// What the agent wrote: the drawing and the door. Returns { what, door, bad }.
+function ownPart(text) {
+  const bad = [];
+  const lines = String(text).replace(/\s+$/, '').split(/\r?\n/);
+  const a = lines.findIndex((l) => l.trim() === WHAT);
+  const b = lines.findIndex((l) => l.trim() === DOOR);
+  if (a < 0 || b < 0 || b < a) return { bad: ['it needs two parts, in this order: `' + WHAT + '` (the smallest drawing that explains the change) and `' + DOOR + '`'] };
+  if (lines.slice(0, a).some((l) => l.trim())) bad.push('nothing goes before `' + WHAT + '`: the rest of the page is written from the records');
+  const what = lines.slice(a + 1, b).join('\n').trim();
+  const door = lines.slice(b + 1).join('\n').trim();
+  if (!what) bad.push('`' + WHAT + '` is empty');
+  if (!/^\**Door:\**\s*(one-way|two-way)\b/im.test(door)) bad.push('`' + DOOR + '` needs a line `Door: one-way` or `Door: two-way`: can this merge be walked back?');
+  if (!/^\**Blast radius:\**\s*\S/im.test(door)) bad.push('`' + DOOR + '` needs a line `Blast radius: <what else this can break, in a few words>`');
+  if (/^\**Door:\**\s*one-way\b/im.test(door) && door.split('\n').filter((l) => l.trim()).length < 3) bad.push('a one-way door says in one more line what cannot be undone and why it is safe');
+  if (/^\**Door:\**\s*one-way\b/im.test(door) && !/^\**Way back:\**\s*\S/im.test(door)) bad.push('a one-way door needs a line `Way back: <what is done if it goes wrong once merged, and what would be lost>`. "None" is an answer only with what is lost next to it');
+  const count = lines.filter((l) => l.trim()).length;
+  if (count > MAX_OWN) bad.push('it has ' + count + ' lines and the limit is ' + MAX_OWN + ': the owner reads this page in minutes. Keep the one drawing that explains the change');
+  return { what, door, bad };
+}
+
+// Everything the records say about this code, or the reasons it cannot be delivered.
+function gather(root) {
+  const bad = [];
+  const head = checks.headTree(root);
+  const branch = branchOf(root);
+  if (checks.workingTree(root) !== head) bad.push('there are changes that are not committed');
+  const run = builds.read(root);
+  let criteria = [];
+  let decisions = [];
+  const fix = Boolean(run && run.branch === branch && run.kind === builds.FIX);
+  if (!run || run.branch !== branch) bad.push('no build was opened on this branch: a change is delivered from its approved spec, through `build`, and a fix from its reproduction, through `fix`');
+  else {
+    criteria = run.criteria;
+    if (run.state !== 'closed' || !checks.sameCode(root, run.tree, head)) bad.push('the build: it is not closed on this code. `build.js close` closes it once every criterion has its test and the ' + (fix ? '' : 'full ') + 'check is green');
+    let text = null;
+    try { text = fs.readFileSync(run.specFile, 'utf8'); } catch (_) { text = null; }
+    if (text === null) bad.push('the spec ' + run.specFile + ' can no longer be read');
+    else {
+      const why = specs.refusal(text);
+      const now = specs.parseCriteria(text);
+      if (why) bad.push('the spec: ' + why);
+      else if (now.error || specs.fingerprint(now) !== specs.fingerprint(run.criteria)) bad.push('the criteria of the spec are not the ones that were built');
+      decisions = specs.parseDecisions(text);
+    }
+  }
+  const check = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(root, head, fix);
+  if (!check.ok) bad.push((fix ? 'the check: ' : 'the full check: ') + check.why);
+  const review = reviews.stampCovers(root);
+  const reviewStamp = reviews.readStamp(root) || {};
+  const axes = Array.isArray(reviewStamp.axes) ? reviewStamp.axes : reviews.AXES;
+  if (!review.ok) bad.push('the review: ' + review.why);
+  else if (!axes.includes('bugs')) bad.push('the review: nobody read this change for what it breaks (it read only on ' + axes.join(', ') + ')');
+  else if (!fix && !axes.includes('standards')) bad.push('the review: it read only on ' + axes.join(', ') + '. One reader is for a fix; a change built from a spec is read on every axis');
+  // A fix nobody can see in the application has nothing to walk; the page says so.
+  const noWalk = fix && !criteria.some((c) => specs.isWalked({ proof: c.proof || undefined }));
+  const walk = walks.stampCovers(root, head);
+  if (!noWalk && !walk.ok) bad.push('the walk: ' + walk.why);
+  // The notes of every walk of this branch, not only of the last one: its record is all that is
+  // left of a walk, and the next walk replaces it.
+  let kept = [];
+  try { kept = notes.read(root); } catch (e) { bad.push(e.message); }
+  const findings = reviewStamp.folder ? readJson(path.join(reviewStamp.folder, 'findings.json')) : null;
+  return { bad, head, branch, kept, run, fix, noWalk, axes, criteria, decisions, check, review: reviewStamp, findings: Array.isArray(findings) ? findings : [], walk: noWalk ? {} : walks.readStamp(root) || {} };
+}
+
+// The page: what waits for the owner, the agent's drawing, the evidence, the door.
+function page(g, own) {
+  const slices = (g.run && g.run.slices) || {};
+  const yours = [];
+  for (const d of g.decisions.filter((x) => x.by === 'agent')) yours.push('- Decided by the agent, ' + d.id + ': ' + one(d.decision) + ' → ' + one(d.answer));
+  for (const d of g.decisions.filter((x) => x.by === 'client')) yours.push('- Waiting for the client, ' + d.id + ': ' + one(d.decision) + ' → taken meanwhile: ' + one(d.answer));
+  for (const f of g.findings.filter((x) => x.answer === 'owner')) yours.push('- Review finding left for you, ' + f.id + ' [' + f.weight + '] ' + (f.where || '') + ': ' + one(f.text) + ' → ' + one(f.note));
+  if (g.walk.verdict === 'waived') yours.push('- Nobody walked the application: ' + one(g.walk.note));
+  const answered = new Set(g.kept.filter((n) => n.answer).map((n) => n.id));
+  const last = (g.walk.findings || []).filter((f) => !(f.note && answered.has(f.note)));
+  for (const f of last) yours.push('- Seen on the walk' + (f.note ? ', ' + f.note : '') + ' (' + f.class + '): ' + one(f.text));
+  for (const n of notes.open(g.kept, g.branch)) if (!last.some((f) => f.note === n.id)) yours.push('- Seen on an earlier walk, ' + n.id + ' (' + n.class + '): ' + one(n.text));
+  for (const id of g.walk.na || []) yours.push('- Not walked, ' + id + ': the walker could not reach it');
+  const covered = g.criteria.filter((c) => slices[c.id] && slices[c.id].covered);
+  for (const c of covered) yours.push('- ' + c.id + ' has a test nobody saw fail: it passed on the code of ' + slices[c.id].covered.by);
+  const declined = g.findings.filter((x) => x.answer === 'declined').length;
+
+  const lines = ['## For you', ''];
+  if (g.fix) {
+    lines.push('You asked: "' + one(g.run.asked) + '"', '', 'It was understood as:');
+    for (const c of g.criteria) lines.push('- ' + c.id + ': ' + one(c.text));
+    lines.push('', 'This is a fix and took the short route: nobody approved a spec, one reader read it for what it breaks instead of three, and the full check runs only in this pull request' +
+      (g.noWalk ? '. Nobody walked the application: the fix was written down as something no user sees.' : '.'), '');
+  }
+  lines.push.apply(lines, yours.length ? yours : ['Nothing waits for you: no decision taken alone, no finding left open, no note from the walk.']);
+  lines.push('', WHAT, '', own.what, '', '## Evidence', '');
+  const met = new Set(g.walk.met || []);
+  const proven = g.criteria.filter((c) => slices[c.id] && slices[c.id].red && slices[c.id].green).length;
+  lines.push('- ' + (g.fix ? 'Fix' : 'Build') + ': ' + g.criteria.length + ' criteria; ' + proven + ' with a ' + (g.fix ? 'reproduction' : 'test') + ' seen failing and then passing' + (covered.length ? ', ' + covered.length + ' covered by another slice' : '') +
+    (g.fix && Number.isInteger(g.run.lines) ? '; ' + g.run.lines + ' lines of product code' : '') + '.');
+  lines.push('- Check: ' + g.check.why + '.');
+  lines.push('- Review' + (g.axes.length < reviews.AXES.length ? ' (read only on ' + g.axes.join(', ') + ')' : '') + ': ' + (g.review.total || 0) + ' finding(s): ' + (g.review.fixed || 0) + ' fixed, ' + declined + ' declined, ' + (g.review.owner || 0) + ' for the owner.');
+  if (g.noWalk) lines.push('- Walk: none. No criterion of this fix is seen in the application.');
+  else lines.push('- Walk: ' + String(g.walk.verdict || 'none').toUpperCase() + (g.walk.verdict === 'waived' ? '' : ', ' + met.size + ' of ' + g.criteria.length + ' criteria met') + (g.walk.evidence ? '. Evidence on the machine that walked it: `' + g.walk.evidence + '`' : '') + '.' + (g.walk.noDesign ? ' Its screens were not read for design: ' + one(g.walk.noDesign) + '.' : ''));
+  lines.push('', '<details><summary>Criterion by criterion</summary>', '', '| ID | Criterion | Proven by | Test | Walk |', '|---|---|---|---|---|');
+  for (const c of g.criteria) {
+    const s = slices[c.id];
+    const test = s && s.covered ? 'covered by ' + s.covered.by : s && s.red && s.green ? 'red → green' : builds.needsTest(c) ? 'MISSING' : '-';
+    const walked = met.has(c.id) ? 'met' : (g.walk.na || []).includes(c.id) ? 'n/a' : (g.walk.notMet || []).includes(c.id) ? 'NOT MET' : '-';
+    lines.push('| ' + c.id + ' | ' + one(c.text).replace(/\|/g, '\\|') + ' | ' + (c.proof || '-') + ' | ' + test + ' | ' + walked + ' |');
+  }
+  lines.push('', '</details>', '', DOOR, '', own.door, '');
+  return lines.join('\n');
+}
+
+function prOf(root, gh, repo, branch) {
+  const r = gh(['pr', 'view', branch, '-R', repo, '--json', 'number,state,url,headRefOid,mergedAt,mergeCommit'], root);
+  if (r.status !== 0) return null;
+  try { return JSON.parse(r.out); } catch (_) { return null; }
+}
+
+function open(root, o, gh) {
+  const what = 'NOT DELIVERED';
+  for (const [k, hint] of [['remote', 'the remote the branch goes to'], ['base', 'the branch the pull request merges into'], ['title', 'the title of the pull request'], ['body', 'the file with `' + WHAT + '` and `' + DOOR + '`']]) {
+    if (!o[k]) return refused(what, '`open` needs --' + k + ': ' + hint + '. The recipe `deliver-<app>` of the project says which.');
+  }
+  const branch = branchOf(root);
+  if (branch === null || NEVER.includes(branch) || branch === o.base) {
+    return refused(what, 'this is "' + String(branch) + '", a branch that is deployed or merged into. This script delivers the branch of one change and nothing else; what reaches "' + String(branch) + '" is the owner\'s to merge.');
+  }
+  const url = gitOut(root, ['config', '--get', 'remote.' + o.remote + '.url']);
+  if (url === null) return refused(what, '"' + o.remote + '" is not a remote of ' + root + '.');
+  const repo = slug(url);
+  if (repo === null) return refused(what, 'the remote "' + o.remote + '" (' + url + ') is not a GitHub repository, and this script opens pull requests with `gh`.');
+  let text;
+  try { text = fs.readFileSync(path.resolve(o.body), 'utf8'); } catch (_) { return refused(what, 'the body file ' + path.resolve(o.body) + ' cannot be read.'); }
+  const own = ownPart(text);
+  const g = gather(root);
+  const bad = g.bad.concat((own.bad || []).map((b) => 'the body: ' + b));
+
+  // The base as the remote has it now: a change that no longer merges cleanly is other code.
+  let behind = 0;
+  if (git(root, ['fetch', '--quiet', o.remote, o.base]).status !== 0) bad.push('`git fetch ' + o.remote + ' ' + o.base + '` failed: the base cannot be read');
+  else {
+    const baseRef = o.remote + '/' + o.base;
+    behind = Number(gitOut(root, ['rev-list', '--count', 'HEAD..' + baseRef]) || 0);
+    if (behind > 0 && git(root, ['merge-tree', '--write-tree', '--name-only', baseRef, 'HEAD']).status === 1) {
+      bad.push('"' + baseRef + '" moved ' + behind + ' commit(s) ahead and no longer merges without conflicts. Bringing it in makes new code: merge it into the branch, then the check and a new walk');
+    }
+  }
+  if (bad.length) return { code: 1, lines: bad.map((b) => '  - ' + b).concat(['Deliver: ' + what + ' - ' + bad.length + ' thing(s) in the way. Nothing was pushed.']) };
+
+  const body = page(g, own);
+  if (o.dryRun) return { code: 0, lines: body.split('\n').concat(['Deliver: DRY RUN - nothing was pushed. It would push "' + branch + '" to "' + o.remote + '" and open a pull request on ' + repo + ' into "' + o.base + '".']) };
+
+  const push = git(root, ['push', '--set-upstream', o.remote, branch]);
+  if (push.status !== 0) return { code: 1, lines: push.err.split('\n').slice(-6).map((l) => '  | ' + l).concat(['Deliver: ' + what + ' - the push of "' + branch + '" was rejected. Never force it: find out what is on the remote branch.']) };
+  const bodyFile = path.join(path.dirname(file(root)), 'deliver-body.md');
+  fs.mkdirSync(path.dirname(bodyFile), { recursive: true });
+  fs.writeFileSync(bodyFile, body);
+  const before = prOf(root, gh, repo, branch);
+  const again = before && before.state === 'OPEN';
+  const r = again
+    ? gh(['pr', 'edit', String(before.number), '-R', repo, '--title', o.title, '--body-file', bodyFile], root)
+    : gh(['pr', 'create', '-R', repo, '--base', o.base, '--head', branch, '--title', o.title, '--body-file', bodyFile], root);
+  if (r.status !== 0) return { code: 1, lines: (r.err || r.out).split('\n').slice(-6).map((l) => '  | ' + l).concat(['Deliver: ' + what + ' - the branch was pushed and `gh` could not ' + (again ? 'update' : 'open') + ' the pull request. Fix what it says and run `open` again.']) };
+  const pr = prOf(root, gh, repo, branch) || {};
+  const now = o.now || new Date();
+  const earlier = read(root);
+  write(root, { state: 'open', branch, kind: g.fix ? builds.FIX : 'change', specFile: g.run && !g.fix ? g.run.specFile : null, remote: o.remote, base: o.base, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, at: now.toISOString(),
+    reruns: earlier && earlier.branch === branch && earlier.sha === headOf(root) ? earlier.reruns || 0 : 0 });
+  const lines = ['Deliver: ' + (again ? 'UPDATED' : 'OPENED') + ' - ' + (pr.url || r.out.split('\n').pop()) + '  ("' + branch + '" into "' + o.base + '" of ' + repo + ').'];
+  if (behind > 0) lines.push('Note: "' + o.remote + '/' + o.base + '" is ' + behind + ' commit(s) ahead of where this branch started. It merges without conflicts; the checks of the pull request run on the merged code.');
+  lines.push('Next: `watch`, in the background. Do not tell the owner it is ready before its checks are green.');
+  return { code: 0, lines };
+}
+
+// The delivery of this branch, or a refusal.
+function current(root, what) {
+  const d = read(root);
+  if (!d) return { error: refused(what, 'nothing was delivered from ' + root + '. `open` comes first.') };
+  return { d };
+}
+
+function watch(root, o, gh) {
+  const got = current(root, 'NOT WATCHED');
+  if (got.error) return got.error;
+  const { d } = got;
+  const pr = prOf(root, gh, d.repo, String(d.number));
+  if (pr && pr.state === 'MERGED') return { code: 0, lines: ['Deliver: MERGED - ' + d.url + ' is already merged. Run `landed`.'] };
+  if (pr && pr.headRefOid && pr.headRefOid !== d.sha) return refused('NOT WATCHED', 'the pull request is at ' + pr.headRefOid.slice(0, 8) + ' and what was delivered is ' + d.sha.slice(0, 8) + '. Somebody pushed to the branch another way; deliver it again with `open`.');
+  if (o.rerun) {
+    if ((d.reruns || 0) >= 1) return refused('NOT RERUN', 'the checks of this commit already had their one new run. A check that fails twice is not flaky: read it, and if the change did not cause it, tell the owner.');
+    const runs = gh(['run', 'list', '-R', d.repo, '--commit', d.sha, '--status', 'failure', '--json', 'databaseId'], root);
+    let ids = [];
+    try { ids = JSON.parse(runs.out).map((x) => x.databaseId); } catch (_) { ids = []; }
+    if (ids.length === 0) return refused('NOT RERUN', 'no failed run was found for ' + d.sha.slice(0, 8) + '.');
+    for (const id of ids) gh(['run', 'rerun', String(id), '-R', d.repo, '--failed'], root);
+    d.reruns = (d.reruns || 0) + 1;
+    write(root, d);
+    return { code: 0, lines: ['Deliver: RERUN - ' + ids.length + ' failed run(s) started again, once. Run `watch` again, in the background.'] };
+  }
+  gh(['pr', 'checks', String(d.number), '-R', d.repo, '--watch', '--interval', '30'], root);
+  const r = gh(['pr', 'checks', String(d.number), '-R', d.repo, '--json', 'name,bucket,link'], root);
+  let list = null;
+  try { list = JSON.parse(r.out); } catch (_) { list = null; }
+  if (!Array.isArray(list)) return refused('NOT WATCHED', '`gh pr checks` gave no answer for ' + d.url + ': ' + one(r.err || r.out));
+  const failed = list.filter((c) => c.bucket === 'fail' || c.bucket === 'cancel');
+  const pending = list.filter((c) => c.bucket === 'pending');
+  const lines = list.map((c) => '  ' + (c.bucket + '     ').slice(0, 8) + c.name + (c.bucket === 'fail' ? '  ' + c.link : ''));
+  if (failed.length) {
+    d.ci = 'red';
+    write(root, d);
+    return { code: 1, lines: lines.concat(['Deliver: RED - ' + failed.length + ' check(s) failed on ' + d.url + '. Read the log of each. A failure the change caused goes back to `build` as a slice, and the change is delivered again. ' +
+      'A failure in something the change does not touch gets one new run: `watch --rerun`' + ((d.reruns || 0) >= 1 ? ' (already used for this commit: tell the owner)' : '') + '.']) };
+  }
+  if (pending.length || list.length === 0) return { code: 1, lines: lines.concat(['Deliver: WAITING - ' + (list.length === 0 ? 'no check has started' : pending.length + ' check(s) still running') + ' on ' + d.url + '. Run `watch` again.']) };
+  d.ci = 'green';
+  write(root, d);
+  return { code: 0, lines: lines.concat(['Deliver: READY - every check is green on ' + d.url + '. Tell the owner, in one message: the link, and the "For you" part of the page. The merge is theirs to ask for.']) };
+}
+
+function merge(root, o, gh) {
+  const what = 'NOT MERGED';
+  const got = current(root, what);
+  if (got.error) return got.error;
+  const { d } = got;
+  if (!METHODS.includes(o.method)) return refused(what, '--method is merge, squash or rebase.');
+  const pr = prOf(root, gh, d.repo, String(d.number));
+  if (!pr) return refused(what, '`gh` could not read ' + d.url + '.');
+  if (pr.state === 'MERGED') return { code: 0, lines: ['Deliver: MERGED - ' + d.url + ' was already merged. Run `landed`.'] };
+  if (pr.state !== 'OPEN') return refused(what, d.url + ' is ' + pr.state + '.');
+  if (pr.headRefOid !== d.sha) return refused(what, 'the pull request is at ' + String(pr.headRefOid).slice(0, 8) + ' and what was checked, reviewed and walked is ' + d.sha.slice(0, 8) + '. Nobody verified the code that would be merged: deliver it again.');
+  const r = gh(['pr', 'checks', String(d.number), '-R', d.repo, '--json', 'name,bucket'], root);
+  let list = null;
+  try { list = JSON.parse(r.out); } catch (_) { list = null; }
+  const notGreen = Array.isArray(list) ? list.filter((c) => c.bucket !== 'pass' && c.bucket !== 'skipping') : null;
+  if (notGreen === null || list.length === 0 || notGreen.length) {
+    return refused(what, (notGreen && notGreen.length ? notGreen.length + ' check(s) of the pull request are not green (' + notGreen.map((c) => c.name + ': ' + c.bucket).join(', ') + ')' : 'the checks of the pull request could not be read or have not run') + '. The owner asked for a merge of green code.');
+  }
+  const m = gh(['pr', 'merge', String(d.number), '-R', d.repo, '--' + o.method, '--match-head-commit', d.sha], root);
+  if (m.status !== 0) return { code: 1, lines: (m.err || m.out).split('\n').slice(-6).map((l) => '  | ' + l).concat(['Deliver: ' + what + ' - `gh pr merge` was refused. Do not look for another route.']) };
+  const after = prOf(root, gh, d.repo, String(d.number)) || {};
+  if (after.state !== 'MERGED') return { code: 1, lines: ['Deliver: QUEUED - `gh` accepted the merge and ' + d.url + ' reads ' + String(after.state) + ', not merged. Check again with `landed` before saying it landed.'] };
+  d.state = 'merged';
+  write(root, d);
+  return { code: 0, lines: ['Deliver: MERGED - ' + d.url + ' into "' + d.base + '" of ' + d.repo + '. Run `landed`.'] };
+}
+
+function landed(root, o, gh) {
+  const what = 'NOT LANDED';
+  const got = current(root, what);
+  if (got.error) return got.error;
+  const { d } = got;
+  const pr = prOf(root, gh, d.repo, String(d.number));
+  if (!pr) return refused(what, '`gh` could not read ' + d.url + '.');
+  if (pr.state !== 'MERGED') return refused(what, d.url + ' is ' + pr.state + ', not merged.');
+  const commit = pr.mergeCommit && pr.mergeCommit.oid;
+  git(root, ['fetch', '--quiet', d.remote, d.base]);
+  const baseRef = d.remote + '/' + d.base;
+  if (!commit || git(root, ['merge-base', '--is-ancestor', commit, baseRef]).status !== 0) return refused(what, 'the merge commit ' + String(commit).slice(0, 8) + ' is not in "' + baseRef + '" yet. Fetch and look again.');
+  const now = o.now || new Date();
+  d.state = 'landed';
+  d.mergeCommit = commit;
+  d.landedAt = now.toISOString();
+  write(root, d);
+  const marked = d.specFile ? specs.markLanded(d.specFile, d.landedAt.slice(0, 10), d.url) : false;
+  const lines = ['Deliver: LANDED - ' + d.url + ' is in "' + baseRef + '" as ' + commit.slice(0, 8) + '.'];
+  if (marked) lines.push('Spec: ' + d.specFile + ' now carries a `Landed:` line. Commit it where the spec lives: that line is how every other copy of the project knows this change is in.');
+  if (marked === null) lines.push('Spec: ' + d.specFile + ' could not be marked as landed (it cannot be read, or has no `Spec:` line). Until it carries a `Landed:` line, `next.js` offers it again.');
+  if (o.mirror) {
+    const ok = git(root, ['fetch', '--quiet', o.mirror, d.base]).status === 0;
+    const n = ok ? Number(gitOut(root, ['rev-list', '--count', o.mirror + '/' + d.base + '..' + baseRef]) || 0) : null;
+    lines.push(n === null ? 'Mirror: "' + o.mirror + '" could not be read.' : n === 0 ? 'Mirror: "' + o.mirror + '/' + d.base + '" is up to date.' : 'Mirror: "' + o.mirror + '/' + d.base + '" is ' + n + ' commit(s) behind. Bringing it up to date is the owner\'s: tell them the number.');
+  }
+  lines.push('Next: what the recipe says comes after a merge (the deploy to look at, the branch to clean). The merged code is deployed code only when you have seen it answer.');
+  return { code: 0, lines };
+}
+
+function deliver(o, gh) {
+  const root = checks.repoRoot(path.resolve(o.repo));
+  if (!root) return { code: 1, lines: ['Deliver: ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
+  if (o.status) {
+    const d = read(root);
+    if (!d) return { code: 1, lines: ['Deliver: NONE - nothing was delivered from ' + root + '.'] };
+    const moved = d.branch === branchOf(root) && d.sha !== headOf(root);
+    return { code: d.state === 'landed' ? 0 : 1, lines: ['Deliver: ' + d.state.toUpperCase() + ' - ' + d.url + ', "' + d.branch + '" at ' + d.sha.slice(0, 8) + (d.ci ? ', checks ' + d.ci : '') + '.' + (moved ? ' The branch has commits that were not delivered.' : '')] };
+  }
+  if (o.command === 'open') return open(root, o, gh);
+  if (o.command === 'watch') return watch(root, o, gh);
+  if (o.command === 'merge') return merge(root, o, gh);
+  if (o.command === 'landed') return landed(root, o, gh);
+  return { code: 1, lines: ['Deliver: unknown command "' + o.command + '". Use open, watch, merge, landed or --status.'] };
+}
+
+if (require.main === module) {
+  const result = deliver(parseArgs(process.argv.slice(2)), spawnGh);
+  process.stdout.write(result.lines.filter((l) => l !== null && l !== undefined).join('\n') + '\n');
+  process.exit(result.code);
+}
+
+module.exports = { deliver, parseArgs, slug, ownPart, page, read, file, NEVER };

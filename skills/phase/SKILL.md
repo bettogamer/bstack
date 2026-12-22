@@ -20,7 +20,7 @@ skill. Writing a plan is the **plan** skill.
 One phase per session. Follow the steps in order and copy them to your task list.
 
 When the platform has its own procedure for building a change (in a web project, `define` and
-then `build` to `deliver` of bstack-web), step 3 is that procedure and takes the sessions it
+then `build` to `deliver` of bstack), step 3 is that procedure and takes the sessions it
 says. The phase is built when its change landed, not when the code was written.
 
 ## 1. See where the milestone stands
@@ -74,5 +74,5 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" verdict P3 fail --client "<client 
 - `waived` is the owner's word, never yours: `verdict P3 waived --note "<their reason>"`.
 
 Commit the plan with the new row. End the session with one line: the phase `verdict` names,
-and in a web project the step and model from the `next` script of bstack-web ("Next session:
+and in a web project the step and model from the `next` script of bstack ("Next session:
 P5, define, on fable"); the owner picks the model before opening it. Do not open it here.

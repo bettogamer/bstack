@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+'use strict';
+// bstack · SessionStart hook.
+// When the session opens in a project with a change under way, or with a plan that has a phase
+// to open, it puts what the records say in
+// front of the agent: the state of each step and the one that comes next. The owner used to
+// carry that line from one session to the next by hand. It says nothing when no change is under
+// way, or outside a web project, so a session about something else pays nothing. What it prints
+// is added to the agent's context. Fails silent: an error of our own never stops a session.
+
+const { next } = require('../scripts/next.js');
+
+const MAX = 12;
+const HEAD = 'bstack: there is work under way. This is read from its records and from the plan, not remembered; when the owner says to go on, open the skill the `Next:` line names.';
+
+// What to add to the context of a session opened in `cwd`, or null.
+function notice(cwd) {
+  const r = next({ repo: cwd });
+  if (r.code !== 0 || !r.flight) return null;
+  return [HEAD].concat(r.lines.slice(0, MAX)).join('\n');
+}
+
+if (require.main === module) {
+  let raw = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (c) => { raw += c; });
+  process.stdin.on('end', () => {
+    try {
+      let input = {};
+      try { input = JSON.parse(raw || '{}'); } catch (_) { input = {}; }
+      const text = notice(input.cwd || process.cwd());
+      if (text) process.stdout.write(text + '\n');
+    } catch (_) { /* fail silent */ }
+    process.exit(0);
+  });
+}
+
+module.exports = { notice, MAX };

@@ -371,7 +371,7 @@ test('a plan kept in docs/plan is found too, and the web layer finds the same on
   fs.writeFileSync(path.join(repo, 'docs', 'plan', 'iteration-02.md'), '# an older plan, with no phases table\n');
   assert.strictEqual(path.basename(findPlan(repo)), 'iteration-03.md');
   // The layer reads the plan with its own copy of these rules: they must agree.
-  const layer = require('../plugins/bstack-web/scripts/lib/plan.js');
+  const layer = require('../scripts/lib/plan.js');
   const seen = layer.find(repo);
   assert.strictEqual(seen.file, findPlan(repo));
   const core = parsePlan(PLAN);
@@ -388,7 +388,7 @@ test('a phases table inside a code fence is an example, not the plan of the repo
   const repo = tmp();
   fs.writeFileSync(path.join(repo, 'README.md'), fenced);
   assert.throws(() => findPlan(repo), /no plan with a/);
-  const layer = require('../plugins/bstack-web/scripts/lib/plan.js');
+  const layer = require('../scripts/lib/plan.js');
   assert.strictEqual(layer.find(repo), null);
   assert.match(parsePlan(fenced).errors.join('; '), /no "<!-- bstack:phases -->" marker/);
   // A plan that shows an example before its own table is read from its own table.

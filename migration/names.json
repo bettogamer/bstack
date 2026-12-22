@@ -1,9 +1,118 @@
 {
   "base": "32bc858",
-  "moves": [],
-  "removed": [],
+  "moves": [
+    [
+      "plugins/bstack-web/scripts/",
+      "scripts/"
+    ],
+    [
+      "plugins/bstack-web/tests/",
+      "tests/"
+    ],
+    [
+      "plugins/bstack-web/agents/",
+      "agents/"
+    ],
+    [
+      "plugins/bstack-web/skills/",
+      "skills/"
+    ],
+    [
+      "plugins/bstack-web/hooks/",
+      "hooks/"
+    ],
+    [
+      "plugins/bstack-web/screens.md",
+      "tech/web/screens.md"
+    ]
+  ],
+  "removed": [
+    {
+      "file": "plugins/bstack-web/scripts/lib/bin.js",
+      "why": "The same bytes as scripts/lib/bin.js of the core."
+    },
+    {
+      "file": "plugins/bstack-web/hooks/hooks.json",
+      "why": "Its two hooks are now in hooks/hooks.json."
+    },
+    {
+      "file": "plugins/bstack-web/.claude-plugin/plugin.json",
+      "why": "The plugin is gone: its steps are steps of bstack."
+    }
+  ],
   "added": [],
-  "hand": [],
-  "replace": [],
-  "gone": []
+  "hand": [
+    {
+      "file": "hooks/hooks.json",
+      "why": "Carries the two hooks bstack-web had: pr-gate.js on PreToolUse and session-next.js on SessionStart."
+    },
+    {
+      "file": ".claude-plugin/marketplace.json",
+      "why": "The entry of bstack-web is removed."
+    },
+    {
+      "file": "README.md",
+      "why": "Describes three plugins section by section; rewritten once, at the end of the step."
+    }
+  ],
+  "replace": [
+    {
+      "re": "plugins/bstack-web/screens\\.md",
+      "to": "tech/web/screens.md",
+      "why": "What a technology knows lives under tech/."
+    },
+    {
+      "re": "\\.\\./plugins/bstack-web/scripts/",
+      "to": "../scripts/",
+      "why": "tests/ and scripts/ are now siblings."
+    },
+    {
+      "re": "plugins/bstack-web/",
+      "to": "",
+      "why": "The files of the plugin are at the root."
+    },
+    {
+      "re": "(?<![.\\w])bstack-web(?!\\.json|\\\\\\.json|\\w)(?!(?<='bstack-web)')",
+      "to": "bstack",
+      "why": "One plugin, one namespace. The names of files and folders a project already has keep the old word: see gone."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "path\\.join\\(ROOT, '\\.\\.', '\\.\\.', 'skills'\\)",
+      "to": "path.join(ROOT, 'skills')",
+      "why": "The skills of the core and of the route are in one folder now."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "const PLUGINS = path\\.join\\(ROOT, '\\.\\.'\\);",
+      "to": "const PLUGINS = path.join(ROOT, 'plugins');",
+      "why": "The plugins that are left live under plugins/ of this root."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "skills\\.filter\\(\\(x\\) => x !== 'next'\\)",
+      "to": "skills.filter((x) => !['next', 'adr', 'phase', 'retro', 'screens'].includes(x))",
+      "why": "The router sends work to the steps of the route, to plan and to investigate. The other four that were skills of the core are tools nobody is sent to by it, as before the move."
+    },
+    {
+      "in": "^tests/walk\\.test\\.js$",
+      "re": "__dirname, '\\.\\.', '\\.\\.', '\\.\\.', 'agents'",
+      "to": "__dirname, '..', 'agents'",
+      "why": "The agents of the core and of the route are in one folder now."
+    },
+    {
+      "in": "^(tests/walk\\.test|scripts/walk)\\.js$",
+      "re": "__dirname, '\\.\\.', 'screens\\.md'",
+      "to": "__dirname, '..', 'tech', 'web', 'screens.md'",
+      "why": "The file of what the web adds to the reading of screens is under tech/web/."
+    }
+  ],
+  "gone": [
+    {
+      "name": "the plugin bstack-web",
+      "re": "(?<![.\\w])bstack-web(?!\\.json|\\\\\\.json|\\w)(?!(?<='bstack-web)')",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Still read under the old word, on purpose, until the step that retires double names: the file .claude/bstack-web.json (the single file comes with setup-project), and the folders bstack-web/ in the git directory and .bstack-web in the work tree, because Importaciones and Briefly both had a change under way when this was built."
+    }
+  ]
 }
