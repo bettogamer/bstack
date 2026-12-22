@@ -421,3 +421,18 @@ test('a change that touches none of the listed screens is not read for design; i
   go(other, { command: 'start', criteria: file, project: dir });
   assert.match(run(other).design, /design\.json$/, 'with no review nothing says what the change touches');
 });
+
+test('start says the model of the acceptance tester and of the screen reviewer when somebody changed it, and no language', () => {
+  const root = makeRepo();
+  const plain = go(root, { command: 'start', criteria: criteriaFile() }).lines;
+  assert.ok(!plain.some((l) => /^(Launch|Language):/.test(l)), plain.join('\n'));
+  const home = tmp('bstack-home-');
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.writeFileSync(path.join(home, '.claude', 'bstack.json'), JSON.stringify({ language: { code: 'en' }, models: { 'acceptance-tester': 'sonnet', 'screen-reviewer': 'sonnet' } }));
+  let lines = go(root, { command: 'start', criteria: criteriaFile(), project: home }).lines.filter((l) => /^(Launch|Language):/.test(l));
+  assert.deepStrictEqual(lines.map((l) => l.split(' on ')[0]), ['Launch: acceptance-tester', 'Launch: screen-reviewer']);
+  // The screens are not read: the screen reviewer is not launched, so nothing is said of it.
+  fs.writeFileSync(path.join(home, '.claude', 'bstack.json'), JSON.stringify({ design: { off: 'no design yet' }, models: { 'screen-reviewer': 'sonnet' } }));
+  lines = go(root, { command: 'start', criteria: criteriaFile(), project: home }).lines.filter((l) => /^Launch:/.test(l));
+  assert.deepStrictEqual(lines, []);
+});

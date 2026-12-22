@@ -12,7 +12,7 @@
 // and closes the review only when each finding has an answer. There is no pass or fail here: a
 // finding is a lead, and what the record says is whether every lead was answered.
 //
-//   node review.js start --base <ref> [--criteria <file.md>] [--axes bugs] [--repo <dir>]
+//   node review.js start --base <ref> [--criteria <file.md>] [--axes bugs] [--project <dir>] [--repo <dir>]
 //   node review.js record [--repo <dir>]
 //   node review.js close [--repo <dir>]
 //   node review.js --status [--repo <dir>]
@@ -30,6 +30,7 @@ const checks = require('./check.js');
 const walks = require('./proof.js');
 const specs = require('./spec.js');
 const builds = require('./build.js');
+const config = require('./lib/config.js');
 
 const KINDS = ['violation', 'judgement'];
 const STATES = ['implemented', 'partial', 'wrong', 'missing'];
@@ -100,12 +101,13 @@ function stampCovers(root) {
 }
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), base: null, criteria: null, axes: null, status: false, now: null };
+  const o = { command: null, repo: process.cwd(), base: null, criteria: null, axes: null, status: false, now: null, project: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
     else if (a === '--base') o.base = argv[++i];
     else if (a === '--criteria') o.criteria = argv[++i];
+    else if (a === '--project') o.project = argv[++i];
     else if (a === '--axes') o.axes = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
     else if (a === '--status') o.status = true;
     else if (!a.startsWith('--') && o.command === null) o.command = a;
@@ -197,6 +199,8 @@ function start(root, o) {
     }
   }
   if (specKind && specKind.kind === 'none') lines.push('Note: ' + specKind.why + '.');
+  const readers = [axes.includes('standards') && 'standards-reviewer', criteria && 'spec-reviewer', axes.includes('bugs') && 'bug-hunter'].filter(Boolean);
+  lines.push.apply(lines, config.forWork(config.home(root, o.project), readers));
   return { code: 0, lines };
 }
 

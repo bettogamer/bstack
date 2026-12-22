@@ -173,6 +173,14 @@ function launchLines(dir, agents, env = process.env) {
   return lines;
 }
 
+// What a `start` adds for whoever does the work it opens: the agents whose model somebody
+// changed, and the languages of the project when it names them (`language: false` leaves them out).
+function forWork(dir, agents, o = {}) {
+  const lines = launchLines(dir, agents, o.env);
+  const said = o.language === false ? null : languageLine(dir);
+  return said ? lines.concat([said]) : lines;
+}
+
 // Whether a pull request opened from `root` belongs to a project that is set up: the file is
 // in that repository, or in one of `sessions` (the repositories the session is in) and names
 // `root` as its product.
@@ -215,4 +223,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, BEFORE, CLIENT, LADDER, INHERIT, SESSIONS, readJson, before, project, setUp, client, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, covers, expand, repoOf, home };
+module.exports = { FILE, BEFORE, CLIENT, LADDER, INHERIT, SESSIONS, readJson, before, project, setUp, client, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home };

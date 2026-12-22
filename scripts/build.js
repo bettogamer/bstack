@@ -9,7 +9,7 @@
 // project; a run this script made and saw fail is harder to forget. It does not build and it
 // does not judge the test: it runs the command, reads the exit code and writes down what it saw.
 //
-//   node build.js start --spec <file.md> [--repo <dir>]
+//   node build.js start --spec <file.md> [--project <dir>] [--repo <dir>]
 //   node build.js red   --criterion <ID> [--repo <dir>] -- <command that runs the test>
 //   node build.js green --criterion <ID> [--repo <dir>] [-- <command>]
 //   node build.js covered --criterion <ID> --by <ID> [--repo <dir>] -- <command>
@@ -150,6 +150,9 @@ function start(root, o) {
   lines.push.apply(lines, ledger(read(root)));
   lines.push('For each criterion a test proves: `red --criterion <ID> -- <command that runs only its test>` before the code, `green --criterion <ID>` after it.');
   if (!criteria.some(needsTest)) lines.push('Note: no criterion of this spec names a test level, so nothing here asks for a test. The walk is the only proof.');
+  // Briefly, 2026-12-19: the first builder chose Spanish for the code, the others followed its
+  // commits, and nobody had a rule to cite. Moving it to English took two phases.
+  lines.push.apply(lines, config.forWork(config.home(root, o.project), ['builder']));
   return { code: 0, lines };
 }
 
@@ -255,6 +258,7 @@ function fix(root, o) {
   lines.push(criteria.some(needsTest)
     ? 'Now the reproduction, before any fix: `red --criterion <ID> -- <command that runs only it>`. It has to fail the way the owner saw it fail.'
     : 'No criterion names a test, so nothing here will be seen failing: the walk is the only proof. Say so if a test could reproduce it.');
+  lines.push.apply(lines, config.forWork(config.home(root, o.project), []));
   return { code: 0, lines };
 }
 

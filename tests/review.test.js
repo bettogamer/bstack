@@ -276,3 +276,20 @@ test('a criterion the spec proves by walking is not a finding for having no test
   assert.match(text, /## spec \(1\)\n {2}P1 {2}\[untested\] {2}app\.ts:1 {2}no test proves this criterion {2}<- C2: /);
   assert.doesNotMatch(text, /<- C1: /);
 });
+
+test('start says the model of the readers somebody changed, of the axes that run only, and the languages of the project', () => {
+  const root = makeRepo();
+  const plain = go(root, { command: 'start', base: 'main', criteria: criteriaFile() }).lines;
+  assert.ok(!plain.some((l) => /^(Launch|Language):/.test(l)), plain.join('\n'));
+  const home = tmp('bstack-home-');
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.writeFileSync(path.join(home, '.claude', 'bstack.json'), JSON.stringify({ language: { code: 'en' }, models: { 'bug-hunter': 'inherit', 'spec-reviewer': 'haiku', 'standards-reviewer': 'opus' } }));
+  let lines = go(root, { command: 'start', base: 'main', criteria: criteriaFile(), project: home }).lines.filter((l) => /^(Launch|Language):/.test(l));
+  assert.strictEqual(lines.length, 3);
+  assert.match(lines[0], /^Launch: spec-reviewer on haiku /);
+  assert.match(lines[1], /^Launch: bug-hunter on the model of this session /);
+  assert.match(lines[2], /^Language: the code is written in en /);
+  lines = go(root, { command: 'start', base: 'main', axes: ['bugs'], project: home }).lines.filter((l) => /^Launch:/.test(l));
+  assert.strictEqual(lines.length, 1);
+  assert.match(lines[0], /^Launch: bug-hunter /);
+});

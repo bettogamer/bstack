@@ -262,3 +262,19 @@ test('a criterion can lean on one proven by walking, and the record says nothing
   // One that asks for a test and has none seen is still refused.
   assert.match(last(go(root, 'covered', '--criterion', 'C2', '--by', 'C3', '--', 'node', '-e', 'process.exit(0)')), /C3 has no red and green of its own/);
 });
+
+// Briefly, 2026-12-19: the code came out in Spanish because nothing told the first builder.
+test('start says the languages of the project and the model of the builder when somebody changed it, and nothing otherwise', () => {
+  const { root, spec } = setup();
+  const plain = go(root, 'start', '--spec', spec).lines;
+  assert.ok(!plain.some((l) => /^(Launch|Language):/.test(l)), plain.join('\n'));
+  const home = tmp('bstack-home-');
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.writeFileSync(path.join(home, '.claude', 'bstack.json'), JSON.stringify({ language: { code: 'en', screens: ['es'] }, models: { builder: 'sonnet' } }));
+  const lines = go(root, 'start', '--spec', spec, '--project', home).lines;
+  assert.deepStrictEqual(lines.slice(plain.length), [
+    'Launch: builder on sonnet (.claude/bstack.json names it): pass that model when you launch it. Only opus is tested for this agent.',
+    'Language: the code is written in en (files, folders, functions, types, commands, routes, tables and columns); what a person reads on a screen is in es. The project says so in .claude/bstack.json.',
+  ]);
+  assert.deepStrictEqual(lines.slice(0, plain.length), plain);
+});

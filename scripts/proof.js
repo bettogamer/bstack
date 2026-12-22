@@ -159,6 +159,7 @@ function start(root, o) {
   lines.push('For each criterion: "result" is met, not-met or n/a (n/a needs a "note" saying why), and "evidence" names one file per viewport, saved in the evidence folder during this walk.');
   lines.push('"ran" lists every command you ran: { "command", "outcome" }. "findings" lists anything else you saw: { "class": defect | design | decision, "text", "evidence" }.');
   lines.push('If the environment kept you from walking, write why in "blocked" and stop. Leave the product code exactly as it is: `record` refuses a tree that changed.');
+  lines.push.apply(lines, config.forWork(config.home(root, o.project), skip ? ['acceptance-tester'] : ['acceptance-tester', 'screen-reviewer'], { language: false }));
   return { code: 0, lines };
 }
 
