@@ -195,6 +195,8 @@ test('start opens the proof on the first client, gives the script its id and nam
   assert.ok(r.lines.some((l) => /^Not proven on retail: each client costs the owner a trip\./.test(l)));
   assert.ok(r.lines.includes('Script file to rewrite: ' + path.join(root, 'Addon', 'dev', 'PGPull.lua')));
   assert.ok(r.lines.some((l) => l.startsWith('Script id:              ' + ID + ' ')));
+  const knowledge = r.lines.find((l) => l.startsWith('Knowledge: '));
+  assert.match(fs.readFileSync(knowledge.slice('Knowledge: '.length).split(' - ')[0], 'utf8'), /^# Proving a change of a World of Warcraft addon$/m);
   const opened = run(root);
   assert.deepStrictEqual([opened.driver, opened.state, opened.script.id, opened.clients], ['pg', 'open', ID, ['forever']]);
   assert.strictEqual(go(root, { command: 'start', criteria: criteriaFile(), clients: ['retail', 'forever'] }).code, 0);

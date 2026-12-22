@@ -68,6 +68,8 @@ const tech = require('./lib/tech.js');
 const pg = require('../tech/wow/proof.js');
 const BROWSER = tech.DRIVERS[tech.WEB];
 const PG = tech.DRIVERS[tech.WOW];
+// What an addon adds to the procedure of a proof: read by whoever writes the script.
+const IN_GAME = path.join(__dirname, '..', 'tech', 'wow', 'prove-it-works.md');
 // Why the screens of a proof in the game are not read for design.
 const NOT_READ_IN_GAME = 'the proof is in the game, and nothing reads the captures of the bench yet';
 // What the web adds to the questions of the design reader.
@@ -312,6 +314,7 @@ function startInGame(root, o, home) {
   lines.push('Script file to rewrite: ' + scriptFile);
   lines.push('Script id:              ' + id + '   (the script carries this id and no other: `deploy` refuses an old one)');
   lines.push('A step that proves a criterion starts its text with the ID ("' + criteria[0].id + ': ..."), and every criterion above has at least one. At most ' + pg.MAX.steps + ' steps; a text of up to ' + pg.MAX.text + ' bytes. Change nothing else of the product: only the script file moves between `start` and `deploy`.');
+  lines.push('Knowledge: ' + IN_GAME + ' - what goes to the owner and how a script is written. Read it before you write this one.');
   lines.push('Then `deploy`: it loads the file, deploys it and leaves the proof waiting for the owner.');
   return { code: 0, lines };
 }
