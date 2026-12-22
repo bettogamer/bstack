@@ -1,0 +1,27 @@
+---
+name: run-checks
+description: Use when code was edited and before a commit, a review, a proof or a pull request, or when the owner says "check", "corre los checks", "pasa la cadena", "run the checks" or "ready check". Runs the check of the project with one script, whatever its technology, and records which code passed it.
+---
+
+# Run the checks
+
+One script runs the check of the project: the `check:full` of a web project, the chain of an
+addon (`luac -p`, luacheck, taintlint, tests), or the command the project names. Its last line,
+`Verdict:`, says what the result allows. Do what that line says.
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/check.js" --repo <product repository>
+```
+
+Run it yourself, never through a subagent. A long one runs in the background.
+
+- `--status` runs nothing: it says whether the code as it is now already passed.
+- `--quick` closes a fix (the `fix` skill) and nothing else. In an addon it is the same chain.
+- In an addon, after editing a few files, add their paths (`... check.js Addon/core/Engine.lua`):
+  luac and luacheck look at those alone. `--only luac,luacheck` runs only those stages. A part
+  of the chain leaves no record, so it runs whole before a commit, a proof and a pull request.
+
+When you report, name every stage that was blocked or skipped: neither one ran.
+
+A green check says the code passes what a machine can run. It does not say the change works:
+that is `prove-it-works`. Report "check green" and "proven" as two claims.
