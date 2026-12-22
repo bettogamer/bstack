@@ -48,7 +48,7 @@ other viewports than phone and desktop.
 
 `start` says when the screens will not be read for design, and why: a fix, a change that touches
 none of the screens the project lists, or a project that turned the reading off. Those two live
-under `design` in `.claude/bstack-web.json` of the project:
+under `design` in `.claude/bstack.json` of the project:
 
 ```json
 { "design": { "screens": ["apps/web/src/**", "packages/ui/**"] } }
@@ -63,8 +63,8 @@ change is read. `off` is the owner's to ask for, never yours to propose so that 
 Launch the `bstack:acceptance-tester` agent. Give it the path of the product repository, the path of
 the recipe, and the output of `start` as it is (criteria, evidence folder, report). Give it
 nothing else: no summary of the change, no diff, no "this should work".
-When `.claude/bstack-web.json` of the project names a model for `acceptance-tester` under `models`, pass that
-model in the launch; otherwise the agent runs on the one it names itself.
+When `start` printed a `Launch:` line for the acceptance tester or for the screen reviewer, launch
+that one on the model it names.
 
 ## 5. Record
 
