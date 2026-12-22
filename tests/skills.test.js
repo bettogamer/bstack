@@ -29,5 +29,5 @@ test('a description says when the skill is used before anything else', () => {
 
 test('a skill only the owner opens says so, and the others can be opened by the model', () => {
   const byName = skills.filter((s) => /^disable-model-invocation: true$/m.test(s.front)).map((s) => s.name).sort();
-  assert.deepStrictEqual(byName, ['learn-from-mistakes']);
+  assert.deepStrictEqual(byName, ['learn-from-mistakes', 'setup-project']);
 });

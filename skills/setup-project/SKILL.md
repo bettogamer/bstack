@@ -1,0 +1,52 @@
+---
+name: setup-project
+description: Use when the owner types this skill's name to say a project uses bstack, or to see or change the models its sessions and agents run on. It writes `.claude/bstack.json` from what the project already has and asks only what cannot be seen.
+disable-model-invocation: true
+---
+
+# Set up a project
+
+`.claude/bstack.json` is how a project says it uses bstack. Without it, bstack says nothing when
+a session opens there and holds none of its pull requests to a check, a review and a proof.
+`setup.js` writes the file. You answer what it could not see, and nothing else.
+
+## 1. Look
+
+In the repository sessions open in:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/setup.js"
+```
+
+It writes nothing. Give the owner what it printed as it is: what it saw, the file it would
+write, and the files it would remove.
+
+## 2. Answer what it did not see
+
+Each `NOT SEEN` line names the flag that answers it. Run the script again with those flags.
+
+- The code is in another repository (`--product`): the recipe `build-<app>` names it. With no
+  recipe, ask.
+- The language of the code (`--code-language`): read the names the line lists and say the
+  language they are written in. Do not ask the owner what the names already say.
+- The languages of the screens (`--screen-languages`): ask the owner.
+
+Ask in one message everything that is theirs to answer. When the owner says something the
+script saw is wrong, their word goes in with the flag.
+
+## 3. Models
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/setup.js" models
+```
+
+Show the table and the lines under it as they are. Change a model only when the owner names
+one: `models --user <name>=<model>` when they mean all their projects (a quota ran out),
+`models --project <name>=<model>` when they mean this one.
+
+## 4. Write
+
+When the owner says so, run the script of step 1 with `--write` and the flags of step 2. It
+commits nothing: say what changed in the working tree and leave the commit to them.
+When it removed a file of before, say this too: a machine whose bstack is older than 0.20.0
+reads only that file, so it is updated before it pulls this commit.

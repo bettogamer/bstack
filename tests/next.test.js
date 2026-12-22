@@ -382,7 +382,7 @@ test('every skill the router names exists, and every skill of the layer is named
   const map = fs.readFileSync(path.join(ROOT, 'skills', 'whats-next', 'SKILL.md'), 'utf8');
   const table = map.slice(map.indexOf('## New work'), map.indexOf('## When the project has a plan'));
   const named = new Set((table.match(/`([a-z-]+)`/g) || []).map((s) => s.slice(1, -1)));
-  for (const s of skills.filter((x) => !['whats-next', 'record-decision', 'learn-from-mistakes', 'screen-review'].includes(x))) assert.ok(named.has(s), 'the table of `whats-next` does not name the skill `' + s + '`');
+  for (const s of skills.filter((x) => !['whats-next', 'record-decision', 'learn-from-mistakes', 'setup-project', 'screen-review'].includes(x))) assert.ok(named.has(s), 'the table of `whats-next` does not name the skill `' + s + '`');
   // The core is installed with every layer: the table and the script may send work to its skills.
   const CORE = path.join(ROOT, 'skills');
   const core = fs.readdirSync(CORE).filter((d) => fs.existsSync(path.join(CORE, d, 'SKILL.md')));
