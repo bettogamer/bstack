@@ -32,7 +32,7 @@ them: they are not yours to fix now, and at the end only the new lines are.
 
 ## 2. Keep what arrived, as it arrived
 
-Copy each file into the evidence folder (`docs/client/` unless `.claude/bstack-client.json`
+Copy each file into the evidence folder (`docs/client/` unless `client` in `.claude/bstack.json`
 says otherwise) and never edit it afterwards. Its name starts with the day the client sent
 it, `YYYY-MM-DD`, not today, and goes on as the newest files there do: the hour of the first
 message of the client that says something, the channel, who, what it is about.

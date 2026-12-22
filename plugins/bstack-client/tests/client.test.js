@@ -246,6 +246,28 @@ test('where the files live is the project\'s to say', () => {
   assert.strictEqual(fs.existsSync(path.join(dir, 'docs/discovery/said.md')), true);
 });
 
+test('the one file of the project says where the record and the specs are, over the two of before', () => {
+  const spec = ['# Reject a transfer', '', 'Spec: approved 2026-12-20 22:09 · criteria 2546169e0c09', '',
+    '<!-- bstack:decisions -->', '| ID | Decision | Answer | By | Criteria |', '|---|---|---|---|---|',
+    '| D5 | Whole or per product | Whole (Q-001) | client | C1 |', ''].join('\n');
+  const dir = repo({
+    '.claude/bstack.json': JSON.stringify({ specs: 'specs', client: { evidence: 'material', said: 'record/said.md', questions: 'record/questions.md' } }),
+    '.claude/bstack-client.json': '{ "questions": "old/questions.md" }',
+    '.claude/bstack-web.json': '{ "specs": "old/specs" }',
+    'material/call.txt': 'x', 'specs/23-reject.md': spec,
+  });
+  assert.strictEqual(client(dir, 'said', '--from', 'call.txt', 'I want it blue').code, 0);
+  assert.strictEqual(client(dir, 'ask', 'Whole or per product?', '--meanwhile', 'whole').code, 0);
+  assert.strictEqual(fs.existsSync(path.join(dir, 'record/said.md')), true);
+  assert.strictEqual(fs.existsSync(path.join(dir, 'record/questions.md')), true);
+  assert.strictEqual(fs.existsSync(path.join(dir, 'old')), false);
+  assert.match(client(dir, 'show', 'Q-001').out, /Cited by specs\/23-reject\.md D5 \(client\)/);
+  // A file with no `client` key: the default places.
+  const plain = repo({ '.claude/bstack.json': '{}', '.claude/bstack-client.json': '{ "said": "old/said.md" }', 'docs/client/call.txt': 'x' });
+  assert.strictEqual(client(plain, 'said', '--from', 'call.txt', 'x').code, 0);
+  assert.strictEqual(fs.existsSync(path.join(plain, 'docs/client/said.md')), true);
+});
+
 test('show gives an entry whole, find looks in both files without accents, note adds a dated line', () => {
   const dir = repo();
   client(dir, 'said', '--from', SHOT, 'Agregar el código de ítem del proveedor');
