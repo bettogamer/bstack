@@ -168,7 +168,7 @@ function check(opts, run) {
     return { code: 1, lines: out };
   }
   if (tree === null) {
-    out.push('Verdict: PASS, NOT RECORDED - "' + script + '" is green (' + seconds + ' s) but git could not describe the code, so no stamp was written.');
+    out.push('Verdict: PASS, NOT RECORDED - "' + script + '" is green (' + seconds + ' s) but git could not describe the code, so no stamp was written. Commit the code and run the check again: the stamp names the commit it was green on.');
     return { code: 1, lines: out };
   }
   writeStamp(root, { script, tree, at: new Date().toISOString(), seconds });

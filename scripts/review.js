@@ -128,7 +128,7 @@ function start(root, o) {
   const changed = list(git(root, ['diff', '--name-only', mergeBase]));
   const untracked = list(git(root, ['ls-files', '--others', '--exclude-standard']));
   const files = Array.from(new Set(changed.concat(untracked))).sort();
-  if (files.length === 0) return refused('nothing changed since "' + o.base + '" (' + mergeBase.slice(0, 8) + '). There is nothing to review.');
+  if (files.length === 0) return refused('nothing changed since "' + o.base + '" (' + mergeBase.slice(0, 8) + '). There is nothing to review. If the change is on another branch, switch to it; if it did not start from "' + o.base + '", give the base it did start from.');
 
   let criteria = null;
   let criteriaFile = null;
@@ -138,7 +138,7 @@ function start(root, o) {
     let text;
     try { text = fs.readFileSync(criteriaFile, 'utf8'); } catch (_) { return refused('the criteria file ' + criteriaFile + ' cannot be read.'); }
     criteria = walks.parseCriteria(text);
-    if (criteria.error) return refused('the criteria file ' + criteriaFile + ' cannot be used: ' + criteria.error);
+    if (criteria.error) return refused('the criteria file ' + criteriaFile + ' cannot be used: ' + criteria.error + '. Give the spec of the change; leaving --criteria out runs the review without its spec axis, and says so in the record.');
     const refusal = specs.refusal(text);
     if (refusal) return refused('the criteria of ' + criteriaFile + ' cannot be reviewed against: ' + refusal);
     specKind = specs.state(text);
@@ -333,7 +333,7 @@ function close(root, o) {
   const stamp = readStamp(root);
   if (!run || !stamp || stamp.name !== run.name || stamp.state !== 'open') return { code: 1, lines: ['Review: NOT CLOSED - no recorded review is open in ' + root + '. Run `record` first.'] };
   const findings = readJson(run.findings);
-  if (!Array.isArray(findings) || findings.length !== stamp.total) return { code: 1, lines: ['Review: NOT CLOSED - ' + run.findings + ' no longer holds the ' + stamp.total + ' finding(s) that were recorded. A finding is answered, never removed.'] };
+  if (!Array.isArray(findings) || findings.length !== stamp.total) return { code: 1, lines: ['Review: NOT CLOSED - ' + run.findings + ' no longer holds the ' + stamp.total + ' finding(s) that were recorded. A finding is answered, never removed. Put back the ones that are missing, each with its answer, and close again.'] };
   const bad = [];
   for (const f of findings) {
     if (!ANSWERS.includes(f.answer)) bad.push(f.id + ' has no answer (fixed, declined or owner)');

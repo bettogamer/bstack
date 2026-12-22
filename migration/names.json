@@ -1462,6 +1462,48 @@
       "re": "\\*\\*The bridge with `write-spec`\\*\\* of bstack",
       "to": "**The bridge with `write-spec`**",
       "why": "The README describes one plugin with the steps of a change and the tools around them."
+    },
+    {
+      "in": "^scripts\\/check\\.js$",
+      "re": "but git could not describe the code, so no stamp was written\\.'\\);",
+      "to": "but git could not describe the code, so no stamp was written. Commit the code and run the check again: the stamp names the commit it was green on.');",
+      "why": "48 §16, decision 16: a refusal says what to do next."
+    },
+    {
+      "in": "^scripts\\/pr\\.js$",
+      "re": "is not a GitHub repository, and this script opens pull requests with `gh`\\.'\\);",
+      "to": "is not a GitHub repository, and this script opens pull requests with `gh`. Do not deliver another way: tell the owner, who decides where this change goes.');",
+      "why": "48 §16, decision 16: a refusal says what to do next."
+    },
+    {
+      "in": "^scripts\\/pr\\.js$",
+      "re": "' thing\\(s\\) in the way\\. Nothing was pushed\\.'\\]",
+      "to": "' thing(s) in the way. Nothing was pushed. Each one goes back to the step that leaves that record; `next.js` says which comes first.']",
+      "why": "48 §16, decision 16: a refusal says what to do next."
+    },
+    {
+      "in": "^scripts\\/review\\.js$",
+      "re": "\\)\\. There is nothing to review\\.'\\);",
+      "to": "). There is nothing to review. If the change is on another branch, switch to it; if it did not start from \"' + o.base + '\", give the base it did start from.');",
+      "why": "48 §16, decision 16: a refusal says what to do next."
+    },
+    {
+      "in": "^scripts\\/review\\.js$",
+      "re": " finding\\(s\\) that were recorded\\. A finding is answered, never removed\\.'\\] \\};",
+      "to": " finding(s) that were recorded. A finding is answered, never removed. Put back the ones that are missing, each with its answer, and close again.'] };",
+      "why": "48 §16, decision 16: a refusal says what to do next."
+    },
+    {
+      "in": "^scripts\\/build\\.js$",
+      "re": "'the spec ' \\+ specFile \\+ ' cannot be used: ' \\+ criteria\\.error\\);",
+      "to": "'the spec ' + specFile + ' cannot be used: ' + criteria.error + '. Fix its table through `write-spec`: a spec changed after its approval is approved again.');",
+      "why": "48 §16, decision 16: a refusal says what to do next."
+    },
+    {
+      "in": "^scripts\\/review\\.js$",
+      "re": "'the criteria file ' \\+ criteriaFile \\+ ' cannot be used: ' \\+ criteria\\.error\\);",
+      "to": "'the criteria file ' + criteriaFile + ' cannot be used: ' + criteria.error + '. Give the spec of the change; leaving --criteria out runs the review without its spec axis, and says so in the record.');",
+      "why": "48 §16, decision 16: a refusal says what to do next."
     }
   ],
   "gone": [

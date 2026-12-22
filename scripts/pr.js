@@ -214,7 +214,7 @@ function open(root, o, gh) {
   const url = gitOut(root, ['config', '--get', 'remote.' + o.remote + '.url']);
   if (url === null) return refused(what, '"' + o.remote + '" is not a remote of ' + root + '.');
   const repo = slug(url);
-  if (repo === null) return refused(what, 'the remote "' + o.remote + '" (' + url + ') is not a GitHub repository, and this script opens pull requests with `gh`.');
+  if (repo === null) return refused(what, 'the remote "' + o.remote + '" (' + url + ') is not a GitHub repository, and this script opens pull requests with `gh`. Do not deliver another way: tell the owner, who decides where this change goes.');
   let text;
   try { text = fs.readFileSync(path.resolve(o.body), 'utf8'); } catch (_) { return refused(what, 'the body file ' + path.resolve(o.body) + ' cannot be read.'); }
   const own = ownPart(text);
@@ -231,7 +231,7 @@ function open(root, o, gh) {
       bad.push('"' + baseRef + '" moved ' + behind + ' commit(s) ahead and no longer merges without conflicts. Bringing it in makes new code: merge it into the branch, then the check and a new walk');
     }
   }
-  if (bad.length) return { code: 1, lines: bad.map((b) => '  - ' + b).concat(['PR: ' + what + ' - ' + bad.length + ' thing(s) in the way. Nothing was pushed.']) };
+  if (bad.length) return { code: 1, lines: bad.map((b) => '  - ' + b).concat(['PR: ' + what + ' - ' + bad.length + ' thing(s) in the way. Nothing was pushed. Each one goes back to the step that leaves that record; `next.js` says which comes first.']) };
 
   const body = page(g, own);
   if (o.dryRun) return { code: 0, lines: body.split('\n').concat(['PR: DRY RUN - nothing was pushed. It would push "' + branch + '" to "' + o.remote + '" and open a pull request on ' + repo + ' into "' + o.base + '".']) };

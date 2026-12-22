@@ -112,7 +112,7 @@ function start(root, o) {
   let text;
   try { text = fs.readFileSync(specFile, 'utf8'); } catch (_) { return refused('NOT OPENED', 'the spec ' + specFile + ' cannot be read.'); }
   const criteria = specs.parseCriteria(text);
-  if (criteria.error) return refused('NOT OPENED', 'the spec ' + specFile + ' cannot be used: ' + criteria.error);
+  if (criteria.error) return refused('NOT OPENED', 'the spec ' + specFile + ' cannot be used: ' + criteria.error + '. Fix its table through `write-spec`: a spec changed after its approval is approved again.');
   const refusal = specs.refusal(text);
   if (refusal) return refused('NOT OPENED', 'nothing is built from ' + specFile + ': ' + refusal);
   const kind = specs.state(text);
