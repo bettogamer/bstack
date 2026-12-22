@@ -103,7 +103,7 @@ const countImages = (content) => (Array.isArray(content) ? content.filter((b) =>
 // records: the parsed lines of one session file.
 function summarizeSession(records) {
   const s = { start: null, prompts: 0, firstContext: 0, peakContext: 0, bigResults: 0, pass: 0, fail: 0, incomplete: 0, blocks: {},
-    resultChars: {}, bigBy: {}, promptImages: 0, resultImages: 0 };
+    resultChars: {}, bigBy: {}, promptImages: 0, resultImages: 0, skills: {} };
   const calls = new Map(); // tool_use id -> { name, target }
   const add = (bag, k, n) => { bag[k] = (bag[k] || 0) + n; };
   const block = (text) => {
@@ -116,7 +116,13 @@ function summarizeSession(records) {
       const t = Date.parse(r.timestamp);
       if (s.start === null && !Number.isNaN(t)) s.start = t;
       const content = r.message.content;
-      if (r.origin && r.origin.kind === 'human' && !r.isMeta) { s.prompts++; s.promptImages += countImages(content); }
+      if (r.origin && r.origin.kind === 'human' && !r.isMeta) {
+        s.prompts++;
+        s.promptImages += countImages(content);
+        // A skill the owner opened by typing its name.
+        const slash = /^\s*(?:<command-name>)?\/([\w:-]+)/.exec(textOf(content));
+        if (slash) add(s.skills, slash[1].split(':').pop(), 1);
+      }
       if (Array.isArray(content)) {
         for (const b of content) {
           if (!b || b.type !== 'tool_result') continue;
@@ -135,6 +141,7 @@ function summarizeSession(records) {
       if (Array.isArray(r.message.content)) {
         for (const b of r.message.content) {
           if (b && b.type === 'tool_use' && b.id) calls.set(b.id, { name: String(b.name), target: targetOf(b.name, b.input) });
+          if (b && b.type === 'tool_use' && b.name === 'Skill' && b.input && b.input.skill) add(s.skills, String(b.input.skill).split(':').pop(), 1);
         }
       }
       const v = verdictOf(textOf(r.message.content));
@@ -172,6 +179,7 @@ function summarizeSessions(sessions, from, to, big) {
   return {
     resultChars: merged('resultChars'),
     bigBy: merged('bigBy'),
+    skills: merged('skills'),
     promptImages: sum((s) => s.promptImages || 0),
     resultImages: sum((s) => s.resultImages || 0),
     sessions: w.length,
@@ -270,6 +278,38 @@ function rows(score, big) {
   return r.map(([label, f, src]) => [label, f(src.before), f(src.now)]);
 }
 
+// The text this checkout of bstack carries: its skills and agents, and their descriptions, which
+// every session loads whether it uses them or not. Counted in characters.
+function carried(root) {
+  const list = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return []; } };
+  const roots = [root, ...list(path.join(root, 'plugins')).filter((d) => d.isDirectory()).map((d) => path.join(root, 'plugins', d.name))];
+  const c = { skills: 0, agents: 0, descriptions: 0, names: [] };
+  const describe = (text) => { c.descriptions += ((text.match(/^description: (.*)$/m) || [])[1] || '').length; };
+  for (const r of roots) {
+    for (const d of list(path.join(r, 'skills'))) {
+      let text;
+      try { text = fs.readFileSync(path.join(r, 'skills', d.name, 'SKILL.md'), 'utf8'); } catch (_) { continue; }
+      c.skills += text.length; c.names.push(d.name); describe(text);
+    }
+    for (const d of list(path.join(r, 'agents'))) {
+      if (!d.name.endsWith('.md')) continue;
+      const text = fs.readFileSync(path.join(r, 'agents', d.name), 'utf8');
+      c.agents += text.length; describe(text);
+    }
+  }
+  c.names.sort();
+  return c;
+}
+
+// The skills opened in the current window, most opened first, and the ones of this checkout
+// that nobody opened.
+function skillLines(opened, names) {
+  const used = Object.keys(opened).sort((a, b) => opened[b] - opened[a] || (a < b ? -1 : 1));
+  const never = names.filter((n) => !opened[n]);
+  return ['  Skills opened in the last window: ' + (used.map((k) => k + ' ' + opened[k]).join(', ') || 'none')]
+    .concat(never.length ? ['    never opened: ' + never.join(', ')] : []);
+}
+
 // What filled the context in the current window: which tools returned the most text, which
 // calls returned the oversized results, and how many images came in.
 const TOP = 5;
@@ -303,8 +343,13 @@ function render(scores, opts) {
     const w1 = Math.max(...table.map((t) => t[1].length));
     for (const t of table) lines.push('  ' + t[0].padEnd(w0) + '  ' + t[1].padEnd(w1) + '  ' + t[2]);
     if (score.sessions) lines.push(...contextLines(score.sessions.now));
+    if (score.sessions && opts.carries) lines.push(...skillLines(score.sessions.now.skills || {}, opts.carries.names));
     if (score.oldestSession) lines.push('  oldest transcript on disk: ' + score.oldestSession);
     lines.push('');
+  }
+  if (opts.carries) {
+    const c = opts.carries;
+    lines.push('bstack carries ' + chars(c.skills) + ' chars in ' + c.names.length + ' skills and ' + chars(c.agents) + ' in its agents; every session loads their descriptions, ' + chars(c.descriptions) + ' chars.', '');
   }
   return lines.join('\n');
 }
@@ -337,11 +382,12 @@ function main() {
     days: args.days,
     big: args.big,
     projectsRoot: projectsDir(),
+    carries: carried(path.join(__dirname, '..')),
   };
   const scores = args.repos.map((r) => scoreRepo(r, opts));
-  process.stdout.write(args.json ? JSON.stringify({ until: new Date(opts.now).toISOString(), days: opts.days, big: opts.big, scores }, null, 2) + '\n' : render(scores, opts));
+  process.stdout.write(args.json ? JSON.stringify({ until: new Date(opts.now).toISOString(), days: opts.days, big: opts.big, carries: opts.carries, scores }, null, 2) + '\n' : render(scores, opts));
 }
 
 if (require.main === module) main();
 
-module.exports = { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs, rows, targetOf, contextLines, scoreRepo, FIGURES, projectsDir };
+module.exports = { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, carried, skillLines, median, parseArgs, rows, targetOf, contextLines, scoreRepo, FIGURES, projectsDir };

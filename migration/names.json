@@ -157,6 +157,10 @@
     {
       "file": "tests/skills.test.js",
       "why": "48 §16: what a test can check of how a skill is written."
+    },
+    {
+      "file": "tests/scoreboard-skills.test.js",
+      "why": "48 §16: the figures of the scoreboard about the skills."
     }
   ],
   "hand": [
@@ -1120,6 +1124,72 @@
       "re": "description: The procedure for having screens read by an agent that did not build them, in any kind of project\\. Three jobs, whether something stops or misleads the person using a screen, whether what was built matches its design, and whether a design is ready to be built\\. Use when the owner asks to look at a screen, a screenshot or a canvas \\(\"revisa esta pantalla\", \"mira esta captura\", \"compárala con el diseño\", \"revisa el lienzo\", \"qué le mejorarías a esta pantalla\"\\), or when `write-spec` has a drawn design to read before building\\. Not for reading code \\(`review`\\), not for proving that a change works \\(`walk`, which asks for its own reading\\), and not for drawing a design\\.",
       "to": "description: Use when the owner asks to look at a screen, a screenshot or a canvas (\"revisa esta pantalla\", \"mira esta captura\", \"compárala con el diseño\", \"revisa el lienzo\", \"qué le mejorarías a esta pantalla\"), or when `write-spec` has a drawn design to read before building. The procedure for having screens read by an agent that did not build them, in any kind of project. Three jobs, whether something stops or misleads the person using a screen, whether what was built matches its design, and whether a design is ready to be built. Not for reading code (`review`), not for proving that a change works (`walk`, which asks for its own reading), and not for drawing a design.",
       "why": "48 §16, decision 15: a description says first when the skill is used, because the list of skills of a session cuts long descriptions."
+    },
+    {
+      "in": "^scripts\\/scoreboard\\.js$",
+      "re": "    resultChars: \\{\\}, bigBy: \\{\\}, promptImages: 0, resultImages: 0 \\};",
+      "to": "    resultChars: {}, bigBy: {}, promptImages: 0, resultImages: 0, skills: {} };",
+      "why": "48 §16, decisions 6 and 17: the scoreboard says how much text bstack carries and which skills were opened, so a skill nobody opens is seen."
+    },
+    {
+      "in": "^scripts\\/scoreboard\\.js$",
+      "re": "      if \\(r\\.origin && r\\.origin\\.kind === 'human' && !r\\.isMeta\\) \\{ s\\.prompts\\+\\+; s\\.promptImages \\+= countImages\\(content\\); \\}",
+      "to": "      if (r.origin && r.origin.kind === 'human' && !r.isMeta) {\n        s.prompts++;\n        s.promptImages += countImages(content);\n        // A skill the owner opened by typing its name.\n        const slash = /^\\s*(?:<command-name>)?\\/([\\w:-]+)/.exec(textOf(content));\n        if (slash) add(s.skills, slash[1].split(':').pop(), 1);\n      }",
+      "why": "48 §16, decisions 6 and 17: the scoreboard says how much text bstack carries and which skills were opened, so a skill nobody opens is seen."
+    },
+    {
+      "in": "^scripts\\/scoreboard\\.js$",
+      "re": "          if \\(b && b\\.type === 'tool_use' && b\\.id\\) calls\\.set\\(b\\.id, \\{ name: String\\(b\\.name\\), target: targetOf\\(b\\.name, b\\.input\\) \\}\\);",
+      "to": "          if (b && b.type === 'tool_use' && b.id) calls.set(b.id, { name: String(b.name), target: targetOf(b.name, b.input) });\n          if (b && b.type === 'tool_use' && b.name === 'Skill' && b.input && b.input.skill) add(s.skills, String(b.input.skill).split(':').pop(), 1);",
+      "why": "48 §16, decisions 6 and 17: the scoreboard says how much text bstack carries and which skills were opened, so a skill nobody opens is seen."
+    },
+    {
+      "in": "^scripts\\/scoreboard\\.js$",
+      "re": "    bigBy: merged\\('bigBy'\\),",
+      "to": "    bigBy: merged('bigBy'),\n    skills: merged('skills'),",
+      "why": "48 §16, decisions 6 and 17: the scoreboard says how much text bstack carries and which skills were opened, so a skill nobody opens is seen."
+    },
+    {
+      "in": "^scripts\\/scoreboard\\.js$",
+      "re": "\\/\\/ What filled the context in the current window: which tools returned the most text, which",
+      "to": "// The text this checkout of bstack carries: its skills and agents, and their descriptions, which\n// every session loads whether it uses them or not. Counted in characters.\nfunction carried(root) {\n  const list = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return []; } };\n  const roots = [root, ...list(path.join(root, 'plugins')).filter((d) => d.isDirectory()).map((d) => path.join(root, 'plugins', d.name))];\n  const c = { skills: 0, agents: 0, descriptions: 0, names: [] };\n  const describe = (text) => { c.descriptions += ((text.match(/^description: (.*)$$/m) || [])[1] || '').length; };\n  for (const r of roots) {\n    for (const d of list(path.join(r, 'skills'))) {\n      let text;\n      try { text = fs.readFileSync(path.join(r, 'skills', d.name, 'SKILL.md'), 'utf8'); } catch (_) { continue; }\n      c.skills += text.length; c.names.push(d.name); describe(text);\n    }\n    for (const d of list(path.join(r, 'agents'))) {\n      if (!d.name.endsWith('.md')) continue;\n      const text = fs.readFileSync(path.join(r, 'agents', d.name), 'utf8');\n      c.agents += text.length; describe(text);\n    }\n  }\n  c.names.sort();\n  return c;\n}\n\n// The skills opened in the current window, most opened first, and the ones of this checkout\n// that nobody opened.\nfunction skillLines(opened, names) {\n  const used = Object.keys(opened).sort((a, b) => opened[b] - opened[a] || (a < b ? -1 : 1));\n  const never = names.filter((n) => !opened[n]);\n  return ['  Skills opened in the last window: ' + (used.map((k) => k + ' ' + opened[k]).join(', ') || 'none')]\n    .concat(never.length ? ['    never opened: ' + never.join(', ')] : []);\n}\n\n// What filled the context in the current window: which tools returned the most text, which",
+      "why": "48 §16, decisions 6 and 17: the scoreboard says how much text bstack carries and which skills were opened, so a skill nobody opens is seen."
+    },
+    {
+      "in": "^scripts\\/scoreboard\\.js$",
+      "re": "    if \\(score\\.sessions\\) lines\\.push\\(\\.\\.\\.contextLines\\(score\\.sessions\\.now\\)\\);",
+      "to": "    if (score.sessions) lines.push(...contextLines(score.sessions.now));\n    if (score.sessions && opts.carries) lines.push(...skillLines(score.sessions.now.skills || {}, opts.carries.names));",
+      "why": "48 §16, decisions 6 and 17: the scoreboard says how much text bstack carries and which skills were opened, so a skill nobody opens is seen."
+    },
+    {
+      "in": "^scripts\\/scoreboard\\.js$",
+      "re": "    lines\\.push\\(''\\);\\n  \\}\\n  return lines\\.join\\('\\\\n'\\);",
+      "to": "    lines.push('');\n  }\n  if (opts.carries) {\n    const c = opts.carries;\n    lines.push('bstack carries ' + chars(c.skills) + ' chars in ' + c.names.length + ' skills and ' + chars(c.agents) + ' in its agents; every session loads their descriptions, ' + chars(c.descriptions) + ' chars.', '');\n  }\n  return lines.join('\\n');",
+      "why": "48 §16, decisions 6 and 17: the scoreboard says how much text bstack carries and which skills were opened, so a skill nobody opens is seen."
+    },
+    {
+      "in": "^scripts\\/scoreboard\\.js$",
+      "re": "    projectsRoot: projectsDir\\(\\),\\n  \\};",
+      "to": "    projectsRoot: projectsDir(),\n    carries: carried(path.join(__dirname, '..')),\n  };",
+      "why": "48 §16, decisions 6 and 17: the scoreboard says how much text bstack carries and which skills were opened, so a skill nobody opens is seen."
+    },
+    {
+      "in": "^scripts\\/scoreboard\\.js$",
+      "re": "JSON\\.stringify\\(\\{ until: new Date\\(opts\\.now\\)\\.toISOString\\(\\), days: opts\\.days, big: opts\\.big, scores \\}",
+      "to": "JSON.stringify({ until: new Date(opts.now).toISOString(), days: opts.days, big: opts.big, carries: opts.carries, scores }",
+      "why": "48 §16, decisions 6 and 17: the scoreboard says how much text bstack carries and which skills were opened, so a skill nobody opens is seen."
+    },
+    {
+      "in": "^scripts\\/scoreboard\\.js$",
+      "re": "summarizeSession, summarizeSessions, median,",
+      "to": "summarizeSession, summarizeSessions, carried, skillLines, median,",
+      "why": "48 §16, decisions 6 and 17: the scoreboard says how much text bstack carries and which skills were opened, so a skill nobody opens is seen."
+    },
+    {
+      "in": "^tests\\/scoreboard\\.test\\.js$",
+      "re": "    resultChars: \\{\\}, bigBy: \\{\\}, promptImages: 0, resultImages: 0 \\}\\);",
+      "to": "    resultChars: {}, bigBy: {}, skills: {}, promptImages: 0, resultImages: 0 });",
+      "why": "The figures of a window now carry the skills that were opened."
     }
   ],
   "gone": [

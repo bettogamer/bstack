@@ -132,7 +132,7 @@ test('session figures cover sessions that start in the window and have a prompt'
   ];
   const r = summarizeSessions(sessions, day(5), day(15), 150000);
   assert.deepStrictEqual(r, { sessions: 3, prompts: 6, medianFirstContext: 0, medianPeakContext: 180000, bigSessions: 2, bigResults: 3, pass: 3, fail: 2, incomplete: 0, blocks: { 'no-push': 3 },
-    resultChars: {}, bigBy: {}, promptImages: 0, resultImages: 0 });
+    resultChars: {}, bigBy: {}, skills: {}, promptImages: 0, resultImages: 0 });
 });
 
 const says = (text) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
