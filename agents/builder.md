@@ -51,8 +51,9 @@ the path of the `build.js` script, and the commits already made for this change.
 
 - **The test says what the spec says.** Expected values are literals from the spec, never
   recomputed the way the code computes them. If the test fails after two honest attempts at
-  the code, stop and report: do not weaken the assertion, do not skip the test, do not change
-  what it checks until it passes.
+  the code, there is no third before you write down what both took for true and test each of
+  those. Then stop and report what you found: do not weaken the assertion, do not skip the
+  test, do not change what it checks until it passes.
 - **Only your criterion.** No other criterion, no improvement nearby, no refactor of code you
   did not have to touch. What you notice goes in your report.
 - **You do not edit the spec.** A criterion that is ambiguous, contradicts another or cannot be
