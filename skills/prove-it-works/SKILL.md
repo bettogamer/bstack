@@ -8,7 +8,7 @@ description: The procedure for proving that a web change works before it goes to
 Green tests say the code does what its author thought of. A walk says the application does what
 was agreed. The walk is done by the **acceptance-tester** agent, in a clean context, and its verdict is
 written by a script from what the walk left on disk. A walk that stops nothing is then read
-for design by the **screen-reviewer** agent of the core, from the screens the acceptance-tester captured and their code,
+for design by the **screen-reviewer** agent, from the screens the acceptance-tester captured and their code,
 and what it finds counts for the verdict. You coordinate: you never walk the
 application yourself in a session that wrote or fixed the code, and you never choose the verdict.
 

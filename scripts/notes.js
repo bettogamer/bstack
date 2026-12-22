@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// The notes of the walks: what a acceptance-tester or a design reader saw that does not stop the change
+// The notes of the walks: what an acceptance-tester or a design reader saw that does not stop the change
 // (`design`, `decision`). The record of a walk is replaced by the next one, so a note that the
 // second reader did not repeat was gone from the pull request, and one nobody answered was
 // found again two changes later. Here each note keeps its ID until someone answers it: it was

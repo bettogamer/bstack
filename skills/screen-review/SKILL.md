@@ -6,7 +6,7 @@ description: The procedure for having screens read by an agent that did not buil
 # Screens
 
 You wrote these screens, or you have been talking about them: you see what you meant. The
-**screen-reviewer** agent of the core sees what is there. You find what it needs, send it, and
+**screen-reviewer** agent sees what is there. You find what it needs, send it, and
 bring back what it found. You do not read the screens in its place.
 
 ## 1. Which job
@@ -27,7 +27,7 @@ go on. Ideas to improve the screen come only if the owner asked for them: say it
   `use` works without one. `fidelity` and `design` need to know the source: without a recipe,
   ask the owner where it is and write the recipe from
   `${CLAUDE_SKILL_DIR}/recipe-template.md` with what they answer.
-- **The platform**: the file `screens.md` of the layer this project works with
+- **The platform**: the file of the technology this project works with
   (`${CLAUDE_PLUGIN_ROOT}/tech/web/screen-review.md` for a web project; look for the one of
   any other layer in the same place). When its layer has none, the reading goes on with the
   common questions, and you say so.

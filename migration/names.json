@@ -187,6 +187,14 @@
     {
       "file": "plugins/bstack-wow/skills/pull/SKILL.md",
       "why": "The skill phase is gone (48, decision 4): whats-next opens a phase, open-pr marks it built, prove-it-works records its verdict."
+    },
+    {
+      "file": ".claude-plugin/plugin.json",
+      "why": "Says what the one plugin is, and its version."
+    },
+    {
+      "file": "package.json",
+      "why": "The version."
     }
   ],
   "replace": [
@@ -1006,6 +1014,60 @@
       "re": "map\\.indexOf\\('## Sessions'\\)",
       "to": "map.indexOf('## When the project has a plan')",
       "why": "The table of the router ends where the section about a plan begins, which now names the words of phase.js."
+    },
+    {
+      "in": "^(skills|agents|scripts|tech|hooks)/",
+      "re": "the core's `",
+      "to": "the `",
+      "why": "There is one plugin: nothing is of a layer or of the core any more."
+    },
+    {
+      "in": "^(skills|agents|scripts|tech|hooks)/",
+      "re": ", which is an agent of the core\\.",
+      "to": ".",
+      "why": "There is one plugin: nothing is of a layer or of the core any more."
+    },
+    {
+      "in": "^(skills|agents|scripts|tech|hooks)/",
+      "re": ",? of the core\\b",
+      "to": "",
+      "why": "There is one plugin: nothing is of a layer or of the core any more."
+    },
+    {
+      "in": "^(skills|agents|scripts|tech|hooks)/",
+      "re": "\\ba acceptance-tester",
+      "to": "an acceptance-tester",
+      "why": "There is one plugin: nothing is of a layer or of the core any more."
+    },
+    {
+      "in": "^(skills|agents|scripts|tech|hooks)/",
+      "re": "of the web ritual",
+      "to": "of the workflow",
+      "why": "There is one plugin: nothing is of a layer or of the core any more."
+    },
+    {
+      "in": "^(skills|agents|scripts|tech|hooks)/",
+      "re": "The five agents of this layer, and the `screen-reviewer`, name their own model\\.",
+      "to": "The six agents name their own model.",
+      "why": "There is one plugin: nothing is of a layer or of the core any more."
+    },
+    {
+      "in": "^(skills|agents|scripts|tech|hooks)/",
+      "re": ", for this layer:",
+      "to": ", for bstack:",
+      "why": "There is one plugin: nothing is of a layer or of the core any more."
+    },
+    {
+      "in": "^(skills|agents|scripts|tech|hooks)/",
+      "re": "the file `screens\\.md` of the layer this project works with",
+      "to": "the file of the technology this project works with",
+      "why": "There is one plugin: nothing is of a layer or of the core any more."
+    },
+    {
+      "in": "^scripts\\/lib\\/plan\\.js$",
+      "re": "A layer cannot require a file, so they are written twice\\.",
+      "to": "They are written twice because this file belonged to a plugin that could not require a file of another; nobody has made them one yet.",
+      "why": "The reason the comment gave is no longer true, and the duplication is still there."
     }
   ],
   "gone": [

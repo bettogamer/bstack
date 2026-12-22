@@ -8,7 +8,7 @@
 // verdict from what the report says, and stamps the code that was walked. The agent never
 // chooses "pass".
 // A walk that would pass is not recorded until the screens it captured were read for design by a
-// second agent (the design reader of the core), which answers the same eight questions for each
+// second agent (the design reader), which answers the same eight questions for each
 // screen: its findings count for the verdict like the acceptance-tester's. The reading is not asked for on a
 // fix, on a project that turned it off, or on a change that touches none of the screens the
 // project lists (`design` in .claude/bstack-web.json of --project:
@@ -44,7 +44,7 @@ const DEFAULT_VIEWPORTS = ['phone', 'desktop'];
 // What the design reader asks of every screen, in the order of its instructions.
 const QUESTIONS = ['accident', 'answer', 'focus', 'back', 'signal', 'early', 'contrast', 'extremes'];
 const CONFIG = path.join('.claude', 'bstack-web.json');
-// What the web adds to the questions of the design reader, which is an agent of the core.
+// What the web adds to the questions of the design reader.
 const PLATFORM = path.join(__dirname, '..', 'tech', 'web', 'screen-review.md');
 const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
 

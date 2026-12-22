@@ -1,6 +1,6 @@
 # Reading screens on the web
 
-What the web adds to the `screen-reviewer` agent of the core. Read by that agent, whoever launches it.
+What the web adds to the `screen-reviewer` agent. Read by that agent, whoever launches it.
 
 ## Three more questions, for each screen
 

@@ -38,7 +38,7 @@ function scripts(root) {
   } catch (_) { return null; }
 }
 
-// A web project, for this layer: a git repository whose root package.json declares a check.
+// A web project, for bstack: a git repository whose root package.json declares a check.
 function isWebProject(root) {
   const s = root ? scripts(root) : null;
   return !!s && (typeof s[FULL] === 'string' || typeof s[QUICK] === 'string');

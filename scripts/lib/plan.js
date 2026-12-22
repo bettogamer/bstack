@@ -1,9 +1,9 @@
 'use strict';
-// bstack · reads the milestone plan of the core (the file `phase.js` of bstack writes), so
+// bstack · reads the milestone plan (the file `phase.js` of bstack writes), so
 // `next.js` can say which phase comes next. It only reads: the state of a phase is written by
 // `phase.js` and by nothing else. The rules here are the ones of that script and must stay the
 // same: where a plan is looked for, what a phase row is, how many built phases may wait for the
-// owner's verdict. A layer cannot require a file of the core, so they are written twice.
+// owner's verdict. They are written twice because this file belonged to a plugin that could not require a file of another; nobody has made them one yet.
 
 const fs = require('fs');
 const path = require('path');

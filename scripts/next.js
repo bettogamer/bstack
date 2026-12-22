@@ -17,7 +17,7 @@
 // ones of every copy, so a change built in a worktree is seen from the main checkout. A build
 // left on another branch waits when the signed plan puts a phase that is still planned before
 // the phase it builds: the order of the plan is what comes next, not the record.
-// When the project has a milestone plan (the core's `plan-milestone` skill writes it and `phase.js` keeps
+// When the project has a milestone plan (the `plan-milestone` skill writes it and `phase.js` keeps
 // its states), a phase is a change: its spec carries `Phase: P3`. This script reads the plan to
 // say how far it is and which phase comes next. It never writes in it.
 // Exit code: 0 when the records could be read, whatever they say; 1 when they could not.
@@ -163,7 +163,7 @@ function nextForPlan(plan) {
   if (plan.problem) return null;
   const stale = plan.phases.find((p) => p.state === 'planned' && plan.landed.includes(plan.specOfPhase[p.id]));
   if (stale) return 'Next: open-pr - ' + stale.id + ' "' + stale.name + '" landed and the plan still reads planned. The last step of that skill: `phase.js set ' + stale.id + ' built`, commit the plan, and ask the owner to look at it deployed.';
-  if (!plan.signed) return 'Next: plan-milestone - ' + plan.name + ' is not signed, and no phase opens before the owner signs it: the `plan-milestone` skill of the core (step 7).';
+  if (!plan.signed) return 'Next: plan-milestone - ' + plan.name + ' is not signed, and no phase opens before the owner signs it: the `plan-milestone` skill (step 7).';
   const built = waitingVerdict(plan);
   const wait = 'Next: nothing until the owner says how it went - ' + ids(built) + ' landed and wait' + (built.length === 1 ? 's' : '') + ' for the owner\'s verdict';
   if (built.length >= plans.UNTESTED_CAP) return wait + ', and with ' + plans.UNTESTED_CAP + ' waiting no other phase opens. When they answer: the `prove-it-works` skill, its section on a phase of a plan.';
