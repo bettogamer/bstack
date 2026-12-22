@@ -9,7 +9,7 @@ const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
-const delivers = require('../scripts/deliver.js');
+const delivers = require('../scripts/pr.js');
 const nexts = require('../scripts/next.js');
 
 const SPEC = path.join(__dirname, '..', 'scripts', 'spec.js');

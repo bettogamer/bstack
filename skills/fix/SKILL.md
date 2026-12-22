@@ -19,7 +19,7 @@ Copy the steps to your task list.
 ## 1. Open, before any code
 
 The recipes are the ones of the project: `build-<app>` (how branches are named and what they
-start from, the command that runs one test at each level), `proof-<app>` and `deliver-<app>`.
+start from, the command that runs one test at each level), `proof-<app>` and `pr-<app>`.
 On a branch of its own, from the base the recipe names:
 
 ```
@@ -41,7 +41,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" fix --asked "<the owner's words>" 
   now, ask the owner one question before the reproduction: revert first, or fix forward? Say
   which change you think brought it and why, what the page of that pull request said about its
   door, and what a revert would take away from users. A revert is theirs to make or to ask for
-  by name, the way `deliver-<app>` says; you do not push one. Either way the fix goes on: a
+  by name, the way `pr-<app>` says; you do not push one. Either way the fix goes on: a
   revert stops the harm, it does not find the cause.
 
 ## 2. Reproduce it
@@ -59,7 +59,7 @@ that passes here does not say the fault is gone where the owner saw it.
 When it will not fail here, find what is different there before you stop, in this order:
 
 1. **Their data.** Read the rows and the files of the case where it happened, the way
-   `deliver-<app>` says the deployed application is read. Most faults that "only happen in
+   `pr-<app>` says the deployed application is read. Most faults that "only happen in
    production" are a value no test has: an empty one, an old one, two that should be one.
 2. **Their path.** The role, the device and size, the order of the steps, what was open in
    another tab, the version that is deployed (it may not be the code you are reading).
@@ -114,6 +114,6 @@ reported. A FAIL means what they saw is still there: back to step 3, to the caus
 
 ## 7. Deliver
 
-The `deliver` skill from its step 2. The page it writes opens with what the owner asked and
+The `open-pr` skill from its step 2. The page it writes opens with what the owner asked and
 what you understood. From there the fix is any other pull request: watch its checks in the
 background, and merge only when the owner asks.

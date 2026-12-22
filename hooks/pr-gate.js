@@ -12,7 +12,7 @@
 // being answered asks for it by name. A fifth guards the start of the chain: a spec is approved
 // by the owner, so `spec.js approve` runs only when the prompt being answered approves, and an
 // approval line is never written into a file by hand. A sixth guards the end: the merge is the
-// owner's second gate, so `deliver.js merge` runs only when the prompt being answered asks for it.
+// owner's second gate, so `pr.js merge` runs only when the prompt being answered asks for it.
 // Fails open: an error of our own never stops the work.
 
 const fs = require('fs');
@@ -40,9 +40,9 @@ const NAMES_SPEC = /spec\.js["']?(?:\s|$)/i;
 // "apruebo", "aprobado", "aprueba el spec", "approved", "I approve".
 const ASKS_APPROVAL = /(?<![\p{L}\p{N}])(?:aprueb|aprob|approv)[\p{L}]*/iu;
 const FORBIDS_APPROVAL = /\b(?:no|sin|nunca|ni|never|not|don'?t|without)\b[^.,;\n]{0,25}(?<![\p{L}\p{N}])(?:aprueb|aprob|approv)/iu;
-// `node <path>/deliver.js [--option value]... merge`.
-const MERGE = /\bnode(?:\.exe)?\s+(?:Q|\S*deliver\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+merge\b/i;
-const NAMES_DELIVER = /deliver\.js["']?(?:\s|$)/i;
+// `node <path>/pr.js [--option value]... merge`.
+const MERGE = /\bnode(?:\.exe)?\s+(?:Q|\S*pr\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+merge\b/i;
+const NAMES_DELIVER = /pr\.js["']?(?:\s|$)/i;
 // "fusiona el PR", "haz el merge", "merge it", "mergea".
 const ASKS_MERGE = /(?<![\p{L}\p{N}])(?:fusi[oó]n|merg)[\p{L}]*/iu;
 const FORBIDS_MERGE = /\b(?:no|sin|nunca|ni|never|not|don'?t|without)\b[^.,;\n]{0,25}(?<![\p{L}\p{N}])(?:fusi[oó]n|merg)/iu;
@@ -141,11 +141,11 @@ function evaluate(command, cwd, prompt) {
     try { said = prompt ? prompt() : null; } catch (_) { said = null; }
     if (ownerMerges(said)) return null;
     if (said === null) {
-      return { rule: 'no-unasked-merge', reason: 'The command runs `deliver.js merge`. Owner rule: the merge is the owner\'s, and this session ' +
+      return { rule: 'no-unasked-merge', reason: 'The command runs `pr.js merge`. Owner rule: the merge is the owner\'s, and this session ' +
         'has no prompt typed by a person: it was started by a program (`claude -p` or the SDK). Do not retry and do not merge another way. ' +
         'Leave the pull request open and green, and tell the owner it waits for them.' };
     }
-    return { rule: 'no-unasked-merge', reason: 'The command runs `deliver.js merge`. Owner rule: the merge is the owner\'s second gate, and the ' +
+    return { rule: 'no-unasked-merge', reason: 'The command runs `pr.js merge`. Owner rule: the merge is the owner\'s second gate, and the ' +
       'prompt you are answering does not ask for a merge. Do not retry and do not merge another way. Give the owner the link and what the ' +
       'page says waits for them, and stop; merge when they answer that they want it merged.' };
   }

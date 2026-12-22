@@ -1,5 +1,5 @@
 ---
-name: deliver
+name: open-pr
 description: The procedure for delivering a web change that was built, reviewed and walked, pushing its branch, opening the pull request with a page the owner can read in minutes, watching its checks, and merging only when the owner asks. Use when the walk of a change ends in pass or notes, when the owner says "deliver", "entrega", "abre el PR" or "fusiona", or when they say a pull request was merged.
 ---
 
@@ -11,14 +11,14 @@ that is deployed. The owner does not read the diff: they read the page, and they
 page says first what is theirs to decide, and nothing in it is written from memory.
 
 ```
-node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" --status --repo <product repository>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" --status --repo <product repository>
 ```
 
 It answers 0 only for a change that landed. Copy the steps to your task list.
 
 ## 1. Find the recipe
 
-The recipe is a skill of the project named `deliver-<app>`: the remote and the base branch, how
+The recipe is a skill of the project named `pr-<app>` (`deliver-<app>` in a project set up before the step was renamed): the remote and the base branch, how
 a title is written, how the merge is made, what to look at after it, what is never touched.
 Look for it in `.claude/skills/` of the repository you are in and of the product repository. If
 there is none, write it first (last section).
@@ -52,7 +52,7 @@ Blast radius: <what else this can break, in a few words>
 ## 3. Open
 
 ```
-node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" open --remote <remote> --base <branch> --title "<title>" --body <your file> --repo <product repository>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" open --remote <remote> --base <branch> --title "<title>" --body <your file> --repo <product repository>
 ```
 
 Run it with `--dry-run` first and read the page it prints. The script pushes the branch and
@@ -63,7 +63,7 @@ every push starts the checks of the pull request again.
 ## 4. Watch
 
 ```
-node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" watch --repo <product repository>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" watch --repo <product repository>
 ```
 
 In the background: it waits for the checks. Then:
@@ -83,7 +83,7 @@ In the background: it waits for the checks. Then:
 The merge is the owner's second gate. When their message asks for it by name:
 
 ```
-node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" merge --method <as the recipe says> --repo <product repository>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" merge --method <as the recipe says> --repo <product repository>
 ```
 
 An answer to
@@ -93,7 +93,7 @@ goes through `build-from-spec` first. If the owner merged it themselves, skip th
 ## 6. Land
 
 ```
-node "${CLAUDE_PLUGIN_ROOT}/scripts/deliver.js" landed --repo <product repository>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" landed --repo <product repository>
 ```
 
 It writes a `Landed:` line into the spec. Commit that line where the spec lives, alone, now:
@@ -121,5 +121,5 @@ default); how a title is written; how merges are made here (merge, squash or reb
 branches are deployed and from where; how to see that a deploy finished and answers; how the
 logs and the data of what is deployed are read, and how it goes back when it breaks; what stays
 with the owner after a merge (a mirror, a production branch, a tracker); what is never touched.
-Write `.claude/skills/deliver-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`,
+Write `.claude/skills/pr-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`,
 with real names and commands, nothing left as a placeholder.

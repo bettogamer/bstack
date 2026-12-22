@@ -2,6 +2,18 @@
   "base": "32bc858",
   "moves": [
     [
+      "plugins/bstack-web/skills/deliver/",
+      "skills/open-pr/"
+    ],
+    [
+      "plugins/bstack-web/scripts/deliver.js",
+      "scripts/pr.js"
+    ],
+    [
+      "plugins/bstack-web/tests/deliver.test.js",
+      "tests/pr.test.js"
+    ],
+    [
       "plugins/bstack-web/skills/walk/",
       "skills/prove-it-works/"
     ],
@@ -418,7 +430,7 @@
       "why": "The description names the skill."
     },
     {
-      "in": "^tests/deliver\\.test\\.js$",
+      "in": "^tests/pr\\.test\\.js$",
       "re": "/Walk: NOTES",
       "to": "/Proof: NOTES",
       "why": "The line of the pull request page, as the test reads it."
@@ -428,6 +440,76 @@
       "re": "/walk\\\\s\\+NOT NEEDED/",
       "to": "/proof\\s+NOT NEEDED/",
       "why": "The row of the record, as the test reads it."
+    },
+    {
+      "in": "^skills/open-pr/SKILL\\.md$",
+      "re": "^name: deliver$",
+      "flags": "m",
+      "to": "name: open-pr",
+      "why": "48 §6."
+    },
+    {
+      "re": "`deliver`(?= skill)",
+      "to": "`open-pr`",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=\\b[Tt]he )deliver(?= (and fix )?skills?\\b)",
+      "to": "open-pr",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=skill `)deliver(?=`)",
+      "to": "open-pr",
+      "why": "48 §6."
+    },
+    {
+      "re": "Next: deliver\\b(?!-)",
+      "to": "Next: open-pr",
+      "why": "The line names the skill to open."
+    },
+    {
+      "re": "say\\('deliver (?=[(-])",
+      "to": "say('open-pr ",
+      "why": "The same line, where next.js builds it."
+    },
+    {
+      "re": "deliver(\\\\?)\\.js(?!on)",
+      "to": "pr$1.js",
+      "why": "Decision 11: the script follows its step with a short root. The record deliver.json keeps its name."
+    },
+    {
+      "re": "Deliver: ",
+      "to": "PR: ",
+      "why": "What the script prints is named as the script."
+    },
+    {
+      "in": "^scripts/next\\.js$",
+      "re": "row\\('delivery'",
+      "to": "row('pr'",
+      "why": "The row of the record is named as its script."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "/\\^\\\\s\\+delivery/",
+      "to": "/^\\s+pr\\s/",
+      "why": "The row, as the test reads it."
+    },
+    {
+      "in": "^skills/open-pr/SKILL\\.md$",
+      "re": "named `deliver-<app>`",
+      "to": "named `pr-<app>` (`deliver-<app>` in a project set up before the step was renamed)",
+      "why": "Decision 11: the recipes of a project are read under both names while the migration lasts."
+    },
+    {
+      "re": "(?<!\\(`)deliver-<app>",
+      "to": "pr-<app>",
+      "why": "Decision 11: so does the recipe."
+    },
+    {
+      "re": "`deliver`",
+      "to": "`open-pr`",
+      "why": "48 §6."
     }
   ],
   "gone": [
@@ -466,6 +548,12 @@
       "re": "`walk`(?= skill)|(?<=\\b[Tt]he )walk(?= (and fix )?skills?\\b)|(?<=skill `)walk(?=`)|Next: walk\\b(?!-)|^name: walk$|skills/walk/|walk(\\\\?)\\.js|walk-before-pr|(?<!\\(`)walk-<app>|\\bwalker\\b|row\\('walk'|- Walk: ",
       "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: `walk` as what a criterion is proven by, which every spec already written carries; walk-run.json and the folder walk/ of a record; and the word in prose, because in a web project the proof is a walk."
+    },
+    {
+      "name": "the skill deliver, its script and its recipe",
+      "re": "`deliver`(?= skill)|(?<=\\b[Tt]he )deliver(?= (and fix )?skills?\\b)|(?<=skill `)deliver(?=`)|Next: deliver\\b(?!-)|^name: deliver$|skills/deliver/|deliver(\\\\?)\\.js(?!on)|Deliver: |row\\('delivery'|(?<!\\(`)deliver-<app>|`deliver`",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: the record deliver.json and deliver-body.md, and the verb in prose."
     }
   ]
 }

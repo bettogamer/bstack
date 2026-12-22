@@ -11,7 +11,7 @@ const specs = require('../scripts/spec.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
 const walks = require('../scripts/proof.js');
-const delivers = require('../scripts/deliver.js');
+const delivers = require('../scripts/pr.js');
 const nexts = require('../scripts/next.js');
 const hook = require('../hooks/session-next.js');
 
@@ -169,7 +169,7 @@ test('after the build the chain is review, walk and delivery, each read from its
   assert.match(nextLine(at(t.home)), /^Next: build-from-spec - the walk of this code ended in FAIL/);
   walked(t.product, 'notes');
   const r = at(t.home);
-  assert.match(nextLine(r), /^Next: deliver - built, reviewed and walked.*nothing was delivered yet/);
+  assert.match(nextLine(r), /^Next: open-pr - built, reviewed and walked.*nothing was delivered yet/);
   assert.ok(r.lines.length <= hook.MAX, 'the whole answer fits what the hook prints');
 });
 
@@ -198,21 +198,21 @@ test('a delivered change waits for the owner when green, and asks for landed whe
   closedReview(t.product);
   walked(t.product, 'pass');
   delivered(t);
-  assert.match(nextLine(at(t.home)), /^Next: deliver \(step 4\) - `deliver\.js watch`/);
+  assert.match(nextLine(at(t.home)), /^Next: open-pr \(step 4\) - `pr\.js watch`/);
   delivered(t, { ci: 'red' });
-  assert.match(nextLine(at(t.home)), /^Next: deliver \(step 4\) - read the failed check/);
+  assert.match(nextLine(at(t.home)), /^Next: open-pr \(step 4\) - read the failed check/);
   delivered(t, { ci: 'green' });
   let r = at(t.home);
   assert.match(nextLine(r), /^Next: nothing until the owner asks/);
   assert.strictEqual(r.flight, true);
   delivered(t, { ci: 'green', state: 'merged' });
-  assert.match(nextLine(at(t.home)), /^Next: deliver \(step 6\) - it is merged/);
+  assert.match(nextLine(at(t.home)), /^Next: open-pr \(step 6\) - it is merged/);
   // A commit on top of an open delivery is new code: the chain is read again.
   delivered(t, { ci: 'green' });
   fs.writeFileSync(path.join(t.product, 'app.js'), 'process.exit(0); // more\n');
   sh(t.product, ['commit', '-q', '-am', 'fix: one more']);
   r = at(t.home);
-  assert.match(r.lines.find((l) => /^\s+delivery/.test(l)), /OPEN EARLIER/);
+  assert.match(r.lines.find((l) => /^\s+pr\s/.test(l)), /OPEN EARLIER/);
   assert.match(nextLine(r), /^Next: build-from-spec \(step 6\)/);
 });
 

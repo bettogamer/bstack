@@ -132,7 +132,7 @@ function start(root, o) {
     const live = liveElsewhere(root, branch, before);
     if (live.length) {
       return refused('NOT OPENED', 'another change is under way in this checkout (' + live.join(' and ') + '), and its records live here: a build opened here would write over them. ' +
-        'Build this one in a worktree of its own (`git worktree add <dir> -b <branch> <base>`), which keeps its own records. If that change already landed, `deliver.js landed` records it; if it was abandoned, delete its branch.');
+        'Build this one in a worktree of its own (`git worktree add <dir> -b <branch> <base>`), which keeps its own records. If that change already landed, `pr.js landed` records it; if it was abandoned, delete its branch.');
     }
   }
   const kept = {};
@@ -175,7 +175,7 @@ function liveElsewhere(root, branch, before) {
   return live;
 }
 
-// The changes that landed since a date: the specs of the project that say so (`deliver.js
+// The changes that landed since a date: the specs of the project that say so (`pr.js
 // landed` writes the line). `dir` holds the project's configuration, which names the specs folder.
 function landedSince(dir, since) {
   const c = readJson(path.join(dir, CONFIG));
@@ -223,7 +223,7 @@ function fix(root, o) {
     const live = liveElsewhere(root, branch, before);
     if (live.length) {
       return refused(what, 'another change is under way in this checkout (' + live.join(' and ') + '), and its records live here: a fix opened here would write over them. ' +
-        'Make the fix in a worktree of its own (`git worktree add <dir> -b <branch> <base>`), which keeps its own records. If that change already landed, `deliver.js landed` records it.');
+        'Make the fix in a worktree of its own (`git worktree add <dir> -b <branch> <base>`), which keeps its own records. If that change already landed, `pr.js landed` records it.');
     }
     if (checks.workingTree(root) !== checks.headTree(root)) {
       return refused(what, 'there are changes that are not committed. A fix is opened before its code: what must happen is written down first, then the reproduction is seen failing. Put the changes away and run `fix` again.');

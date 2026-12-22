@@ -43,7 +43,7 @@ const TABLE_ROW = new RegExp('^\\s*\\|\\s*[*_`]*' + ID + '[*_`]*\\s*\\|(.*)\\|\\
 const SPEC_LINE = /^[ \t]*\**Spec:\**[ \t]*(.*)$/m;
 // The phase of a milestone plan this change builds, when it is one: a line `Phase: P3`.
 const PHASE_LINE = /^[ \t]*\**Phase:\**[ \t]*(.*)$/m;
-// What `deliver.js landed` writes under the `Spec:` line when the change is in the base branch:
+// What `pr.js landed` writes under the `Spec:` line when the change is in the base branch:
 // `Landed: 2026-12-19 · <the pull request>`. The spec travels with its repository, so every
 // copy of the project knows the change is in; a record inside one git directory did not.
 const LANDED_LINE = /^[ \t]*\**Landed:\**[ \t]*(.*)$/m;

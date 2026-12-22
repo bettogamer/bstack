@@ -1,6 +1,6 @@
 ---
-name: deliver-<app>
-description: How a change of <app> is delivered, the remote and the base of its pull request, how the title is written, how it is merged, what to look at after the merge and what stays with the owner. Read by the deliver skill of bstack.
+name: pr-<app>
+description: How a change of <app> is delivered, the remote and the base of its pull request, how the title is written, how it is merged, what to look at after the merge and what stays with the owner. Read by the open-pr skill of bstack.
 ---
 
 # Deliver <app>
@@ -10,7 +10,7 @@ Written for an agent that has never seen this application and reads this in the 
 ## Where it goes
 
 The remote feature branches are pushed to and the branch pull requests merge into, as the exact
-`--remote` and `--base` of `deliver.js open`. If the repository is a fork, which repository the
+`--remote` and `--base` of `pr.js open`. If the repository is a fork, which repository the
 pull request belongs to and which one it must never be opened on.
 
 ## The title

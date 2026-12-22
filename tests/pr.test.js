@@ -10,10 +10,10 @@ const checks = require('../scripts/check.js');
 const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
 const walks = require('../scripts/proof.js');
-const delivers = require('../scripts/deliver.js');
+const delivers = require('../scripts/pr.js');
 const gate = require('../hooks/pr-gate.js');
 
-const SCRIPT = path.join(__dirname, '..', 'scripts', 'deliver.js');
+const SCRIPT = path.join(__dirname, '..', 'scripts', 'pr.js');
 const SPEC = path.join(__dirname, '..', 'scripts', 'spec.js');
 const sh = (root, args) => {
   const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
@@ -278,7 +278,7 @@ test('watching ends in ready, red or waiting, and a failed check gets one new ru
   fake.s.checks = [{ name: 'check', bucket: 'pass', link: 'L1' }, { name: 'full', bucket: 'fail', link: 'https://ci/full' }];
   r = go(t, fake, 'watch');
   assert.strictEqual(r.code, 1);
-  assert.match(r.lines.join('\n'), /fail {4}full {2}https:\/\/ci\/full\nDeliver: RED - 1 check\(s\) failed/);
+  assert.match(r.lines.join('\n'), /fail {4}full {2}https:\/\/ci\/full\nPR: RED - 1 check\(s\) failed/);
   assert.match(last(go(t, fake, 'watch', '--rerun')), /NOT RERUN.*no failed run/);
   fake.s.failedRuns = [41];
   assert.match(last(go(t, fake, 'watch', '--rerun')), /RERUN - 1 failed run\(s\) started again, once/);
@@ -327,7 +327,7 @@ test('it merges only the commit it delivered, with green checks, and lands when 
 });
 
 test('the agent merges only when the owner asks for it by name', () => {
-  const cmd = 'node "/x/scripts/deliver.js" merge --repo /tmp/p';
+  const cmd = 'node "/x/scripts/pr.js" merge --repo /tmp/p';
   const said = (text) => gate.evaluate(cmd, '/tmp', () => text);
   assert.strictEqual(said('fusiona el PR'), null);
   assert.strictEqual(said('ok, merge it'), null);
@@ -338,8 +338,8 @@ test('the agent merges only when the owner asks for it by name', () => {
     assert.strictEqual(hit.rule, 'no-unasked-merge');
   }
   assert.match(said(null).reason, /no prompt typed by a person/);
-  assert.strictEqual(gate.evaluate('node "/x/scripts/deliver.js" watch --repo /tmp/p', '/tmp', () => 'sí'), null);
-  assert.strictEqual(gate.evaluate('node "/x/scripts/deliver.js" open --remote demo --base main --title "merge the totals" --body b.md', '/tmp', () => 'sí'), null);
+  assert.strictEqual(gate.evaluate('node "/x/scripts/pr.js" watch --repo /tmp/p', '/tmp', () => 'sí'), null);
+  assert.strictEqual(gate.evaluate('node "/x/scripts/pr.js" open --remote demo --base main --title "merge the totals" --body b.md', '/tmp', () => 'sí'), null);
 });
 
 test('the script runs from the command line', () => {
@@ -348,7 +348,7 @@ test('the script runs from the command line', () => {
   assert.strictEqual(cli('--status').status, 1);
   const r = cli(...openArgs(t), '--dry-run');
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /## For you[\s\S]*Deliver: DRY RUN/);
+  assert.match(r.stdout, /## For you[\s\S]*PR: DRY RUN/);
   assert.strictEqual(cli('nonsense').status, 1);
 });
 

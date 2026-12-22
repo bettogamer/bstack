@@ -33,7 +33,7 @@ const builds = require('./build.js');
 const reviews = require('./review.js');
 const walks = require('./proof.js');
 const notes = require('./notes.js');
-const delivers = require('./deliver.js');
+const delivers = require('./pr.js');
 const plans = require('./lib/plan.js');
 
 const CONFIG = path.join('.claude', 'bstack-web.json');
@@ -80,7 +80,7 @@ function specOf(file) {
   try { return specs.state(fs.readFileSync(file, 'utf8')); } catch (_) { return { kind: 'unreadable', why: 'the file can no longer be read' }; }
 }
 
-// A spec says itself that its change landed (`deliver.js landed` writes the line), so any copy
+// A spec says itself that its change landed (`pr.js landed` writes the line), so any copy
 // of the project knows it.
 function landedSpec(file) {
   try { return specs.landedOf(fs.readFileSync(file, 'utf8')) !== null; } catch (_) { return false; }
@@ -217,9 +217,9 @@ function chain(product, run, delivery) {
     else say('prove-it-works - ' + walk.why + '.');
   }
 
-  if (delivery) lines.push(row('delivery', 'OPEN EARLIER - ' + delivery.url + ' was delivered at ' + String(delivery.sha).slice(0, 8) + ' and the branch has moved since'));
-  else lines.push(row('delivery', 'not opened'));
-  say('deliver - built, reviewed and walked on this code' + (delivery ? '; `open` updates ' + delivery.url : '; nothing was delivered yet') + '.');
+  if (delivery) lines.push(row('pr', 'OPEN EARLIER - ' + delivery.url + ' was delivered at ' + String(delivery.sha).slice(0, 8) + ' and the branch has moved since'));
+  else lines.push(row('pr', 'not opened'));
+  say('open-pr - built, reviewed and walked on this code' + (delivery ? '; `open` updates ' + delivery.url : '; nothing was delivered yet') + '.');
   return { lines, next };
 }
 
@@ -255,19 +255,19 @@ function fixChain(product, run, delivery, head, lines, say, next) {
     }
   }
 
-  if (delivery) lines.push(row('delivery', 'OPEN EARLIER - ' + delivery.url + ' was delivered at ' + String(delivery.sha).slice(0, 8) + ' and the branch has moved since'));
-  else lines.push(row('delivery', 'not opened'));
-  say('fix (step 7) - reproduced, fixed, read' + (delivery ? '; `deliver.js open` updates ' + delivery.url : '; nothing was delivered yet') + '.');
+  if (delivery) lines.push(row('pr', 'OPEN EARLIER - ' + delivery.url + ' was delivered at ' + String(delivery.sha).slice(0, 8) + ' and the branch has moved since'));
+  else lines.push(row('pr', 'not opened'));
+  say('fix (step 7) - reproduced, fixed, read' + (delivery ? '; `pr.js open` updates ' + delivery.url : '; nothing was delivered yet') + '.');
   return { lines, next: next() };
 }
 
 // A change that was delivered and has not landed: what the last look at its checks said.
 function delivered(d, branch) {
   const where = d.url + ', "' + d.branch + '" at ' + String(d.sha).slice(0, 8) + (d.branch === branch ? '' : ' (this is "' + branch + '")');
-  if (d.state === 'merged') return { line: row('delivery', 'MERGED - ' + where), next: 'Next: deliver (step 6) - it is merged: `deliver.js landed`, then look at the deploy as the recipe says.' };
-  if (d.ci === 'green') return { line: row('delivery', 'READY - ' + where + ', checks green'), next: 'Next: nothing until the owner asks - the pull request is green and the merge is theirs. When they ask for it, or say they merged it: deliver (step 5 or 6).' };
-  if (d.ci === 'red') return { line: row('delivery', 'RED - ' + where + ', checks failed at the last look'), next: 'Next: deliver (step 4) - read the failed check. A failure the change caused goes back to build as a slice.' };
-  return { line: row('delivery', 'OPEN - ' + where + ', checks not seen green yet'), next: 'Next: deliver (step 4) - `deliver.js watch`, in the background.' };
+  if (d.state === 'merged') return { line: row('pr', 'MERGED - ' + where), next: 'Next: open-pr (step 6) - it is merged: `pr.js landed`, then look at the deploy as the recipe says.' };
+  if (d.ci === 'green') return { line: row('pr', 'READY - ' + where + ', checks green'), next: 'Next: nothing until the owner asks - the pull request is green and the merge is theirs. When they ask for it, or say they merged it: deliver (step 5 or 6).' };
+  if (d.ci === 'red') return { line: row('pr', 'RED - ' + where + ', checks failed at the last look'), next: 'Next: open-pr (step 4) - read the failed check. A failure the change caused goes back to build as a slice.' };
+  return { line: row('pr', 'OPEN - ' + where + ', checks not seen green yet'), next: 'Next: open-pr (step 4) - `pr.js watch`, in the background.' };
 }
 
 // The change under way on the branch a copy of the product has checked out, read from the
