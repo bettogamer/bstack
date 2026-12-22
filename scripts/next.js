@@ -207,7 +207,7 @@ function chain(product, run, delivery) {
 
   const review = reviews.stampCovers(product);
   lines.push(row('review', (review.ok ? 'CLOSED - ' : 'NOT CLOSED - ') + review.why));
-  if (!review.ok) say('review - ' + review.why + '.');
+  if (!review.ok) say('code-review - ' + review.why + '.');
 
   const walk = walks.stampCovers(product, head);
   const stamp = walks.readStamp(product);

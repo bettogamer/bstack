@@ -162,7 +162,7 @@ test('an open build names the criteria that still have no test, then asks to clo
 test('after the build the chain is review, walk and delivery, each read from its record', () => {
   const t = setup();
   built(t);
-  assert.match(nextLine(at(t.home)), /^Next: review - no review has been recorded/);
+  assert.match(nextLine(at(t.home)), /^Next: code-review - no review has been recorded/);
   closedReview(t.product);
   assert.match(nextLine(at(t.home)), /^Next: walk - no walk has been recorded/);
   walked(t.product, 'fail');
@@ -516,7 +516,7 @@ test('while a change is being built the plan is one line, and the step of the ch
   planned(t, true, ['planned', 'planned', 'planned']);
   built(t);
   const r = at(t.home);
-  assert.match(nextLine(r), /^Next: review/);
+  assert.match(nextLine(r), /^Next: code-review/);
   assert.match(planLineOf(r), /0 of 3 phases verified/);
 });
 
@@ -580,13 +580,13 @@ test('a change built in a worktree is seen from the main checkout, with the fold
   const r = at(t.home);
   assert.strictEqual(r.flight, true);
   assert.match(r.lines[0], new RegExp('^Change: "feat" in ' + dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ', spec '));
-  assert.match(nextLine(r), /^Next: review/);
+  assert.match(nextLine(r), /^Next: code-review/);
   assert.ok(r.lines.some((l) => l.startsWith('Worktree: this change is in ' + dir + ', and this is ' + t.product)), r.lines.join('\n'));
   assert.ok(!r.lines.some((l) => /01-export\.md \(approved\)/.test(l)), 'the spec being built there is not offered as waiting');
   assert.match(hook.notice(t.home), /Worktree: this change is in/);
   // From inside the worktree nothing changes: its own records, and no line about where.
   const inside = at(dir);
-  assert.match(nextLine(inside), /^Next: review/);
+  assert.match(nextLine(inside), /^Next: code-review/);
   assert.ok(!inside.lines.some((l) => l.startsWith('Worktree:')));
   // A worktree whose folder was deleted is not a copy any more.
   fs.rmSync(dir, { recursive: true });
@@ -603,8 +603,8 @@ test('a change under way here comes first, and the one in a worktree is one more
   built(t);
   const r = at(t.home);
   assert.match(r.lines[0], /^Change: "feat" in /);
-  assert.match(nextLine(r), /^Next: review/);
-  assert.ok(r.lines.some((l) => l.startsWith('Also: "labels" in the worktree ' + dir + ' - review')), r.lines.join('\n'));
+  assert.match(nextLine(r), /^Next: code-review/);
+  assert.ok(r.lines.some((l) => l.startsWith('Also: "labels" in the worktree ' + dir + ' - code-review')), r.lines.join('\n'));
 });
 
 // Briefly, 2026-12-20: the plan was signed again with P5 and P6 before a P4 already built, and
@@ -663,7 +663,7 @@ test('between a build left here and a change in a worktree, the plan says which 
   fs.writeFileSync(path.join(t.home, 'docs', 'plan-prices.md'), PLAN(true, ['verified', 'planned', 'planned']).replace(/(\| P2 .*\n)(\| P3 .*\n)/, '$2$1'));
   r = at(t.home);
   assert.match(r.lines[0], /^Change: "undo" in /);
-  assert.match(nextLine(r), /^Next: review/);
+  assert.match(nextLine(r), /^Next: code-review/);
   assert.ok(r.lines.includes('Also: "feat" holds a closed build of P2 (' + t.spec + ') that waits: the plan puts P3 before it.'), r.lines.join('\n'));
 });
 

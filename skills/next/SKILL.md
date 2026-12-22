@@ -54,7 +54,7 @@ the script says and ask what the branch is.
 
 | It is | Route |
 |---|---|
-| A feature, or a change a user will notice | `write-spec`. When the owner has approved the spec, in a new session: `build-from-spec`, then `review`, `walk` and `deliver` in that same session |
+| A feature, or a change a user will notice | `write-spec`. When the owner has approved the spec, in a new session: `build-from-spec`, then `code-review`, `walk` and `deliver` in that same session |
 | An idea that needs more than one change: several specs, weeks of work, an iteration | `plan`, of the core. It cuts the idea into phases the owner signs; each phase is then one change, opened with `write-spec` (next section) |
 | The owner says a pull request was merged, or asks to merge | `deliver` |
 | A question, or something to find out | `investigate`, of the core. No branch, no records, no pull request |

@@ -1,6 +1,6 @@
 ---
 name: standards-reviewer
-description: Reads a change it did not write against the standards the project wrote down. Launched only by the review skill of bstack.
+description: Reads a change it did not write against the standards the project wrote down. Launched only by the code-review skill of bstack.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: opus
 ---
@@ -40,7 +40,7 @@ folder with `diff.patch`, `files.txt` and `commits.txt`, and the path of your re
 
 Fill `standards.json` as the output of `start` describes it.
 Edit nothing else: you never touch product code. Do not run `review.js`, do not launch agents
-and do not invoke the review skill.
+and do not invoke the code-review skill.
 
 Your final message is all the coordinator reads. At most 20 lines: the result of the tooling
 command, one line per finding, what you did not read, and **recipe gaps**: anything the recipe

@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds one acceptance criterion of an approved spec, test first, and commits it. Launched only by the build skill of bstack.
+description: Builds one acceptance criterion of an approved spec, test first, and commits it. Launched only by the build-from-spec skill of bstack.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: opus
 ---

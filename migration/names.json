@@ -2,6 +2,10 @@
   "base": "32bc858",
   "moves": [
     [
+      "plugins/bstack-web/skills/review/",
+      "skills/code-review/"
+    ],
+    [
       "plugins/bstack-web/skills/build/",
       "skills/build-from-spec/"
     ],
@@ -247,6 +251,75 @@
       "re": "\"Next session: build, on opus\"",
       "to": "\"Next session: build-from-spec, on opus\"",
       "why": "The line a session ends with names the step."
+    },
+    {
+      "re": "(?<=\\b[Tt]he )define(?= (and fix )?skills?\\b)",
+      "to": "write-spec",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=skill `)define(?=`)",
+      "to": "write-spec",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=\\b[Tt]he )build(?= (and fix )?skills?\\b)",
+      "to": "build-from-spec",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=skill `)build(?=`)",
+      "to": "build-from-spec",
+      "why": "48 §6."
+    },
+    {
+      "in": "^skills/code-review/SKILL\\.md$",
+      "re": "^name: review$",
+      "flags": "m",
+      "to": "name: code-review",
+      "why": "48 §6."
+    },
+    {
+      "re": "`review`(?= skill)",
+      "to": "`code-review`",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=\\b[Tt]he )review(?= (and fix )?skills?\\b)",
+      "to": "code-review",
+      "why": "48 §6."
+    },
+    {
+      "re": "(?<=skill `)review(?=`)",
+      "to": "code-review",
+      "why": "48 §6."
+    },
+    {
+      "re": "Next: review\\b(?!-)",
+      "to": "Next: code-review",
+      "why": "The line names the skill to open."
+    },
+    {
+      "re": "say\\('review (?=[(-])",
+      "to": "say('code-review ",
+      "why": "The same line, where next.js builds it."
+    },
+    {
+      "re": "then `review`,",
+      "to": "then `code-review`,",
+      "why": "The table of the router lists the steps of the route."
+    },
+    {
+      "in": "^tests/next\\.test\\.js$",
+      "re": "\\+ dir \\+ ' - review'",
+      "to": "+ dir + ' - code-review'",
+      "why": "The Also line carries what the Next line of the other copy says."
+    },
+    {
+      "in": "^skills/screens/SKILL\\.md$",
+      "re": "Not for reading code \\(`review`\\)",
+      "to": "Not for reading code (`code-review`)",
+      "why": "The description names the skill."
     }
   ],
   "gone": [
@@ -267,6 +340,18 @@
       "re": "`build`|Next: build\\b(?!-)|^name: build$|skills/build/",
       "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
       "why": "Left on purpose: build.js, the recipe build-<app>, the row `build` of a record, `models.build`, and the noun in prose (\"an open build\")."
+    },
+    {
+      "name": "the skills define and build, in plain text",
+      "re": "(?<=\\b[Tt]he )(define|build)(?= (and fix )?skills?\\b)|(?<=skill `)(define|build)(?=`)",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "-"
+    },
+    {
+      "name": "the skill review",
+      "re": "`review`(?= skill)|(?<=\\b[Tt]he )review(?= (and fix )?skills?\\b)|(?<=skill `)review(?=`)|Next: review\\b(?!-)|^name: review$|skills/review/|then `review`,",
+      "except": "^(README\\.md|plugins/bstack-(wow|client)/)",
+      "why": "Left on purpose: review.js, the recipe review-<app>, the row and the folder `review` of a record, the rule review-before-pr."
     }
   ]
 }

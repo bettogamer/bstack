@@ -102,7 +102,7 @@ before it is green. When `close` says the fix outgrew the route, do not trim the
 
 ## 5. One reader
 
-The `review` skill from its step 2, with `--axes bugs --criteria <the file `fix` printed>`, and
+The `code-review` skill from its step 2, with `--axes bugs --criteria <the file `fix` printed>`, and
 only `bstack:bug-hunter` in step 3. Answer every finding as that skill says. A finding you
 fix gets its own failing test; then the quick check and `close` again.
 

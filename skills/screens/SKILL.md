@@ -1,6 +1,6 @@
 ---
 name: screens
-description: The procedure for having screens read by an agent that did not build them, in any kind of project. Three jobs, whether something stops or misleads the person using a screen, whether what was built matches its design, and whether a design is ready to be built. Use when the owner asks to look at a screen, a screenshot or a canvas ("revisa esta pantalla", "mira esta captura", "compárala con el diseño", "revisa el lienzo", "qué le mejorarías a esta pantalla"), or when `write-spec` has a drawn design to read before building. Not for reading code (`review`), not for proving that a change works (`walk`, which asks for its own reading), and not for drawing a design.
+description: The procedure for having screens read by an agent that did not build them, in any kind of project. Three jobs, whether something stops or misleads the person using a screen, whether what was built matches its design, and whether a design is ready to be built. Use when the owner asks to look at a screen, a screenshot or a canvas ("revisa esta pantalla", "mira esta captura", "compárala con el diseño", "revisa el lienzo", "qué le mejorarías a esta pantalla"), or when `write-spec` has a drawn design to read before building. Not for reading code (`code-review`), not for proving that a change works (`walk`, which asks for its own reading), and not for drawing a design.
 ---
 
 # Screens

@@ -174,7 +174,7 @@ function evaluate(command, cwd, prompt) {
   const read = reviews.stampCovers(root);
   if (!read.ok) {
     return { rule: 'review-before-pr', reason: 'This command opens a pull request, and the work it would publish has no closed review: ' +
-      read.why + '. The owner merges without reading the diff, so somebody else has to. Follow the `review` skill of bstack: three ' +
+      read.why + '. The owner merges without reading the diff, so somebody else has to. Follow the `code-review` skill of bstack: three ' +
       'agents read the change apart (standards, spec, bugs), and `node "' + REVIEW_SCRIPT + '" close --repo "' + root + '"` closes the review ' +
       'when every finding has an answer. Do not answer findings you did not look into.' };
   }

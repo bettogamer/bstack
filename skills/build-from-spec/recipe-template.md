@@ -1,6 +1,6 @@
 ---
 name: build-<app>
-description: How a change of <app> is built, the branch, the commands that run one test at each level, where tests go, the order inside a slice and what must not be touched. Read by the build skill of bstack and by each builder before a slice.
+description: How a change of <app> is built, the branch, the commands that run one test at each level, where tests go, the order inside a slice and what must not be touched. Read by the build-from-spec skill of bstack and by each builder before a slice.
 ---
 
 # Build <app>

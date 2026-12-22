@@ -1,6 +1,6 @@
 ---
 name: bug-hunter
-description: Reads a change it did not write for what breaks. Launched only by the review and fix skills of bstack.
+description: Reads a change it did not write for what breaks. Launched only by the code-review and fix skills of bstack.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: opus
 ---
@@ -48,7 +48,7 @@ before (a variable, a port, a migration, a script).
 Fill `bugs.json` as the output of `start` describes it. Leave the repository as you
 found it: `git status` must read as before, and what you created to run something (a link, a
 folder, a scratch file) is removed too, even where git ignores it. You never touch product code. Do not run
-`review.js`, do not launch agents and do not invoke the review skill.
+`review.js`, do not launch agents and do not invoke the code-review skill.
 
 Your final message is all the coordinator reads. At most 20 lines: what you ran, one line per
 finding with its severity and whether it was run, what you did not read, and **recipe gaps**:

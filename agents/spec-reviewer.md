@@ -1,6 +1,6 @@
 ---
 name: spec-reviewer
-description: Reads a change it did not write against its acceptance criteria. Launched only by the review skill of bstack.
+description: Reads a change it did not write against its acceptance criteria. Launched only by the code-review skill of bstack.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: opus
 ---
@@ -59,7 +59,7 @@ the test of the other criterion under a new name. If either fails, the criterion
 ## The report
 
 Fill `spec.json` as the output of `start` describes it. Edit nothing else: you never touch product
-code. Do not run `review.js`, do not launch agents and do not invoke the review skill.
+code. Do not run `review.js`, do not launch agents and do not invoke the code-review skill.
 
 Your final message is all the coordinator reads. At most 20 lines: one line per criterion
 (ID, state, test or "no test"), the unasked behaviour, what you did not read, and **recipe

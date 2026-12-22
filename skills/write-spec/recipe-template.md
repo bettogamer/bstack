@@ -1,6 +1,6 @@
 ---
 name: spec-<app>
-description: How a change to <app> is defined before it is built: where specs live, which sources say what the product must do, who decides what, and the words of the domain. Read by the define skill of bstack before an interview.
+description: How a change to <app> is defined before it is built: where specs live, which sources say what the product must do, who decides what, and the words of the domain. Read by the write-spec skill of bstack before an interview.
 ---
 
 # Define <app>
