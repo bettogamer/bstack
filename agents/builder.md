@@ -39,7 +39,7 @@ the path of the `build.js` script, and the commits already made for this change.
    ```
    node "<build.js>" green --criterion <ID> --repo <repository>
    ```
-4. If your criterion is proven only by a walk, there is no red and no green: build it, then run
+4. If your criterion is proven only in the running product (`walk`, or `owner` in an addon), there is no red and no green: build it, then run
    it the cheapest way the recipe gives and look at the result. Say in your report what you saw
    and what you did not.
 5. What else could this break? Search for who else uses what you changed (a function, a table,

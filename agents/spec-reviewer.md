@@ -22,8 +22,9 @@ test that would fail if that place were removed. Then read the change once more 
 side: is there behaviour in it that no criterion asks for?
 
 A criterion that comes with `[proven by: ...]` says where its proof was agreed: `walk` means the
-acceptance-tester will see it in the running application, and a test of it is still worth naming; any
-other word is the level of test that must exist. A test at another level is `partial`.
+acceptance-tester will see it in the running application, `owner` that the owner will prove it in the
+game, and for either a test of it is still worth naming; any other word is the level of test that
+must exist. A test at another level is `partial`.
 
 When the output of `start` carries what the build recorded, it names for each criterion the
 command of the test that was seen failing and then passing. That tells you where to look, not
