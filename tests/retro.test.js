@@ -110,7 +110,7 @@ test('reads only the feedback memories changed in the window', () => {
 test('lists the pieces this checkout ships', () => {
   const p = installedPieces(ROOT);
   for (const s of ['learn-from-mistakes', 'pull', 'ready-check', 'post-wipe']) assert.ok(p.skills.includes(s), s);
-  for (const a of ['scribe', 'loremaster', 'inspect']) assert.ok(p.agents.includes(a), a);
+  for (const a of ['report-writer', 'wow-api-researcher', 'screen-reviewer']) assert.ok(p.agents.includes(a), a);
   for (const r of ['no-push', 'no-ai-attribution', 'no-unbounded-read', 'deploy-before-proof']) assert.ok(p.rules.includes(r), r);
 });
 

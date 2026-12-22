@@ -4,10 +4,14 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
+// The agents of bstack. Six do a step of the route and run on the model their step was measured
+// on. Two came with World of Warcraft (docs/research 56): they read a lot and return little, so
+// they run on a cheaper model, and what this file checks of a body is checked on those two.
 const DIR = path.join(__dirname, '..', 'agents');
-const EXPECTED = ['inspect', 'loremaster', 'scribe'];
+const STEP = ['acceptance-tester', 'bug-hunter', 'builder', 'screen-reviewer', 'spec-reviewer', 'standards-reviewer'];
+const EXPECTED = ['report-writer', 'wow-api-researcher'];
 const KNOWN_TOOLS = new Set(['Read', 'Write', 'Edit', 'Grep', 'Glob', 'Bash', 'WebFetch', 'WebSearch']);
-const READ_ONLY = ['loremaster'];
+const READ_ONLY = ['wow-api-researcher'];
 
 function load(name) {
   const text = fs.readFileSync(path.join(DIR, name + '.md'), 'utf8').replace(/\r\n/g, '\n');
@@ -24,7 +28,16 @@ function load(name) {
 
 test('the agent set is exactly the expected one', () => {
   const found = fs.readdirSync(DIR).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)).sort();
-  assert.deepStrictEqual(found, EXPECTED);
+  assert.deepStrictEqual(found, STEP.concat(EXPECTED).sort());
+});
+
+test('every agent says its name, when it is used and the model it runs on', () => {
+  for (const name of STEP.concat(EXPECTED)) {
+    const { meta } = load(name);
+    assert.strictEqual(meta.name, name);
+    assert.ok(meta.description.length > 80, name + ': the description says when to use it');
+    assert.match(meta.model, /^(fable|opus|sonnet|haiku)$/, name + ': the model is an alias, not a pinned id');
+  }
 });
 
 for (const name of EXPECTED) {

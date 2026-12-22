@@ -4,12 +4,12 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const ROOT = path.join(__dirname, '..', '..', '..');
+const ROOT = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n');
 const asked = (text) => [...text.matchAll(/^\s*- `([a-z]+)`, \*\*/gm)].map((m) => m[1]);
 
 const core = read('agents', 'screen-reviewer.md');
-const wow = read('plugins', 'bstack-wow', 'screens.md');
+const wow = read('tech', 'wow', 'screen-review.md');
 
 test('the game adds its three questions and repeats none of the core', () => {
   assert.deepStrictEqual(asked(wow), ['escape', 'combat', 'backdrop']);
