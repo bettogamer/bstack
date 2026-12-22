@@ -105,7 +105,10 @@ tell the owner what is left on their side, clean the branch. After a one-way doo
 recipe says to read it (the rows a migration rewrote: how many, and two of them by eye), and
 tell the owner what you saw.
 
-When the spec carries a `Phase:` line, the phase is built now and not before:
+When `landed` printed a `Plan:` line, the owner proved this phase in the game before the
+merge and its verdict is written: commit the plan, and skip the rest of this section.
+
+Otherwise, when the spec carries a `Phase:` line, the phase is built now and not before:
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" set <ID> built
