@@ -145,6 +145,15 @@ function proofOpenedThisTurn(root, stateDir, promptId) {
   return !!promptId && readState(root, stateDir).proofPromptId === promptId;
 }
 
+// When `proof.js deploy` last deployed for the proof that is open in this repository, in ms, or 0.
+// Its own record says it, so the rule does not hang on this hook having seen the command.
+function proofDeploy(root) {
+  try {
+    const run = JSON.parse(fs.readFileSync(require('../scripts/proof.js').runFile(root), 'utf8'));
+    return (run && run.deployed && Date.parse(run.deployed.at)) || 0;
+  } catch (_) { return 0; }
+}
+
 // Returns null to let the turn end, or the reason to keep going.
 function checkStop(input, stateDir) {
   if (input.stop_hook_active) return null; // already told once this turn: never loop
@@ -156,7 +165,7 @@ function checkStop(input, stateDir) {
   if (!asks || !config.setUp(root)) return null;
   const { hasToc, newest } = scanSource(root);
   if (!hasToc || newest.length === 0) return null;
-  const last = readLastDeploy(root, stateDir);
+  const last = Math.max(readLastDeploy(root, stateDir), proofDeploy(root));
   const stale = newest.filter((f) => f.mtime > last);
   if (stale.length === 0) return null;
   const what = last

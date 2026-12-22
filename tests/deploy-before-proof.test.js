@@ -234,3 +234,19 @@ test('fails open on input it does not understand', () => {
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.stdout, '');
 });
+
+test('the deploy of a proof is read from the record of the proof, whether or not this hook saw the command', () => {
+  const { spawnSync: git } = require('node:child_process');
+  const repo = makeRepo();
+  fs.rmSync(path.join(repo.root, '.git'), { recursive: true });
+  assert.strictEqual(git('git', ['init', '-q'], { cwd: repo.root }).status, 0);
+  const message = 'Listo.\n\n## Proof: P1, añadir una quest\nCliente: Forever.';
+  assert.match(stop(repo, message), /no record of a deploy/);
+  const runFile = require('../scripts/proof.js').runFile(fs.realpathSync(repo.root));
+  fs.mkdirSync(path.dirname(runFile), { recursive: true });
+  fs.writeFileSync(runFile, JSON.stringify({ driver: 'pg', state: 'waiting', deployed: { at: new Date(Date.now() + 5000).toISOString() } }));
+  assert.strictEqual(stop(repo, message), null);
+  // Source edited after that deploy is not what the game runs.
+  touch(path.join(repo.root, 'core', 'Main.lua'), Date.now() + 60000);
+  assert.match(stop(repo, message), /Main\.lua/);
+});
