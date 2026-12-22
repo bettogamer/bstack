@@ -34,7 +34,7 @@ Copy the steps to your task list.
 ## 2. Open the review
 
 ```
-node "${CLAUDE_PLUGIN_ROOT}/scripts/review.js" start --base <ref> --criteria <file.md> --repo <product repository>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/review.js" start --base <ref> --criteria <file.md> --project <the repository the session is in> --repo <product repository>
 ```
 
 It reviews everything since the base: commits, uncommitted edits and new files. Unrelated edits
@@ -47,8 +47,7 @@ together. Give each one the path of the product repository, the path of the reci
 output of `start` as it is. Give them nothing else: no summary of the change, no account of how
 it was built, no "this part is fine". Skip the spec reviewer when `start` said the spec axis
 does not run.
-When `.claude/bstack-web.json` of the project names a model for a reviewer under `models`, pass that
-model in the launch; otherwise the agent runs on the one it names itself.
+When `start` printed a `Launch:` line for a reviewer, launch that one on the model it names.
 
 ## 4. Record
 
