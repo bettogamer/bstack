@@ -24,14 +24,18 @@ On a branch of its own, from the base the recipe names:
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" fix --asked "<the owner's words>" \
-  --expect "<what must happen instead, with their values>" --proof <unit|integration|e2e|walk> \
+  --expect "<what must happen instead, with their values>" --proof <unit|integration|e2e|walk|owner> \
   --project <the repository the session is in> --repo <product repository>
 ```
 
 - `--asked` is what they wrote, not your summary of it.
 - One `--expect` for each thing that must be true afterwards, up to three. `--proof` is the
-  level of the test that can reproduce it; add `walk` (`walk + e2e`) when the owner saw it in
-  the application, and `walk` alone when only the screen can show it (a size, a colour).
+  level of the test that can reproduce it. What the owner saw in the running product adds its
+  word (`walk + e2e`): `walk` where an agent can walk it, `owner` in an addon, where only they
+  can. That word alone when only the screen can show it (a size, a colour).
+- Say to the owner, in one line, what you wrote in `--expect`, and go on without waiting for
+  an answer.
+- `fix` prints a `Knowledge:` line: the file of what this technology adds to a fix. Read it now.
 - If what must happen is a choice (an error or a fallback, which of two texts), ask the owner
   that one question before opening. If their answer changes what users were promised and not
   only what was broken, it is a change: say so, and it goes through `write-spec`.
@@ -56,18 +60,10 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" red --criterion F1 --repo <product
 Read the failure: it has to be the symptom they described, not another one nearby. A test
 that passes here does not say the fault is gone where the owner saw it.
 
-When it will not fail here, find what is different there before you stop, in this order:
+When it will not fail here, find what is different where it failed before you stop: the
+`Knowledge:` file says where to look, in order.
 
-1. **Their data.** Read the rows and the files of the case where it happened, the way
-   `pr-<app>` says the deployed application is read. Most faults that "only happen in
-   production" are a value no test has: an empty one, an old one, two that should be one.
-2. **Their path.** The role, the device and size, the order of the steps, what was open in
-   another tab, the version that is deployed (it may not be the code you are reading).
-3. **Their logs**, at the time it happened.
-4. **Time and company.** Two requests at once, a retry, a job that runs meanwhile, a clock in
-   another zone. Make it fail by forcing the order, not by waiting for it.
-
-Each of these ends in a reproduction or is ruled out by what you ran, and you say which. If
+Each of those ends in a reproduction or is ruled out by what you ran, and you say which. If
 none reproduces it, stop. Tell the owner what you ruled out and the one thing that would show
 it next time (a line of log to add, the file, the account): adding that line is a change of
 its own, and they decide. Do not read code to build a theory in place of a reproduction, and
@@ -83,6 +79,10 @@ do not fix something nearby because it looks wrong.
   legitimately exist. If that state should never exist, find what produced it.
 - Search for the same fault elsewhere, and fix every place or name the ones you leave.
 - The smallest change the reproduction justifies. Nothing "while I am here".
+- If a check could have caught it (a lint rule, a test, a rule of bstack), add the check in
+  this fix, not a sentence of advice.
+- After two fixes that did not hold, stop before the third: write down what both took for
+  true, and test each of those before you touch the code again.
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" green --criterion F1 --repo <product repository>
@@ -106,11 +106,12 @@ The `code-review` skill from its step 2, with `--axes bugs --criteria <the file 
 only `bstack:bug-hunter` in step 3. Answer every finding as that skill says. A finding you
 fix gets its own failing test; then the quick check and `close` again.
 
-## 6. Walk the reported case
+## 6. Prove the reported case
 
-Only when a criterion names `walk`: the `prove-it-works` skill from its step 3, with the same criteria
-file and `check.js --quick` in place of the full check. The acceptance-tester walks the case the owner
-reported. A FAIL means what they saw is still there: back to step 3, to the cause.
+Only when a criterion names `walk` or `owner`: the `prove-it-works` skill from its step 3, with
+the same criteria file and `check.js --quick` in place of the full check. What gets proven is
+the case the owner reported: an acceptance-tester walks it, or in an addon the owner walks a
+script of the bench. A FAIL means what they saw is still there: back to step 3, to the cause.
 
 ## 7. Deliver
 
