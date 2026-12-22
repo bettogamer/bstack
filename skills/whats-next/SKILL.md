@@ -116,25 +116,17 @@ plan only when the contract points to it by name. In a web project the contract 
 
 ## Models
 
-The six agents name their own model. When `.claude/bstack-web.json` of the
-project names another under `models` for an agent (`builder`, `acceptance-tester`, `screen-reviewer`,
-`standards-reviewer`, `spec-reviewer`, `bug-hunter`), pass that one when you launch it.
-
-A line starting with `Model:` names the model the session of `write-spec` or of `build-from-spec` runs on:
-`fable` to define and `opus` to build, unless the project names another under `models`. When
-this session is on a different one, tell the owner before starting; they change it, you do not.
+A line starting with `Model:` names the model the session of `write-spec` or of `build-from-spec`
+runs on, and the one to use when that one is not available. When this session is on neither,
+tell the owner before starting; they change it, you do not.
 A session that stops before that step (a spec approved, a verdict recorded, a session past its
 size) ends with the line the `Model:` line gives, so the owner opens the next one on that model.
 
-## When the project has no `.claude/bstack-web.json`
+The model of an agent is said by the `start` of its step, in a `Launch:` line, when somebody
+changed it. `setup.js models` shows who names each one.
 
-It is needed when the product is another repository than the one sessions open in, or to see
-specs nobody has built yet. Three keys here, all optional, paths relative to the repository that
-holds the file:
+## When the script prints a `Setup:` line
 
-```json
-{ "product": "../shop", "specs": "docs/specs", "models": { "define": "opus" } }
-```
-
-Take `product` and `specs` from the recipes `build-<app>` and `spec-<app>`; do not guess them.
-`fix` (skill `fix`) and `design` (skill `prove-it-works`) go in the same file.
+The project has no `.claude/bstack.json`: bstack says nothing when a session opens there and
+holds none of its pull requests to a check, a review and a proof. Tell the owner in one line.
+`/bstack:setup-project` writes the file, and it is theirs to type.
