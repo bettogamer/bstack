@@ -109,7 +109,7 @@ test('reads only the feedback memories changed in the window', () => {
 
 test('lists the pieces this checkout ships', () => {
   const p = installedPieces(ROOT);
-  for (const s of ['learn-from-mistakes', 'pull', 'ready-check', 'post-wipe']) assert.ok(p.skills.includes(s), s);
+  for (const s of ['learn-from-mistakes', 'prove-it-works', 'run-checks', 'fix']) assert.ok(p.skills.includes(s), s);
   for (const a of ['report-writer', 'wow-api-researcher', 'screen-reviewer']) assert.ok(p.agents.includes(a), a);
   for (const r of ['no-push', 'no-ai-attribution', 'no-unbounded-read', 'deploy-before-proof']) assert.ok(p.rules.includes(r), r);
 });
@@ -140,7 +140,7 @@ test('without a log the window is the last 30 days', () => {
   assert.match(out, /no earlier retro/);
   assert.match(out, /- primero\n\s+- segundo/);
   assert.ok(!out.includes('antes de la ventana'));
-  assert.match(out, /skills: .*pull/);
+  assert.match(out, /skills: .*prove-it-works/);
   assert.ok(!/no use in the window:\n\s+skills: [^\n]*retro/.test(out), 'retro was used');
 });
 
