@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { rows,
-  isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, median, parseArgs, targetOf, contextLines,
+  isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, recordedVerdictOf, summarizeSession, summarizeSessions, median, parseArgs, targetOf, contextLines,
 } = require('../scripts/scoreboard.js');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'scoreboard.js');
@@ -111,8 +111,10 @@ test('counts hook blocks by rule, from tool errors and from Stop', () => {
     toolResult('PreToolUse:Read hook error: bstack [no-unbounded-read]: blocked. data.json has more than 200 lines', true),
     toolResult('PreToolUse:Bash hook error: bstack [no-push]: blocked. The command contains git push.', true),
     { type: 'system', subtype: 'stop_hook_summary', hookErrors: ['bstack-wow [deploy-before-test]: you asked for an in-game test'] },
+    { type: 'system', subtype: 'stop_hook_summary', hookErrors: ['bstack [deploy-before-proof]: you asked the owner for something in the game'] },
   ]);
-  assert.deepStrictEqual(s.blocks, { 'no-push': 2, 'no-unbounded-read': 1, 'deploy-before-test': 1 });
+  // The rule kept its count when it changed its name and its plugin.
+  assert.deepStrictEqual(s.blocks, { 'no-push': 2, 'no-unbounded-read': 1, 'deploy-before-proof': 2 });
 });
 
 test('a file that merely mentions a rule is not a block', () => {
@@ -155,6 +157,31 @@ test('a test the owner could not finish is counted apart from the failed ones', 
   const win = { sessions: 1, prompts: 3, medianPeakContext: 0, bigSessions: 0, bigResults: 0, pass: 1, fail: 1, incomplete: 1, blocks: {} };
   const row = rows({ git: { now: zero, before: zero }, sessions: { now: win, before: { ...win, incomplete: 0 } } }, 150000).find((r) => /^In-game tests failed/.test(r[0]));
   assert.deepStrictEqual(row.slice(1), ['50 % (1 of 2)', '50 % (1 of 2), 1 incomplete']);
+});
+
+// The form of now: the agent does not write the verdict, `proof.js record` prints it.
+const ran = (id, command) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } });
+const result = (id, text) => ({ type: 'user', timestamp: '2026-12-22T21:05:00Z', message: { content: [{ type: 'tool_result', tool_use_id: id, content: text }] } });
+const PASS = 'Screens not read for design: the proof is in the game.\nVerdict: PASS - 2 of 2 criteria met, proven by the owner in the game on forever (answered 2026-12-22 21:03). The line of the reader: /x/reader-forever.txt';
+const FAIL = '  not met  C2  step 4 on forever ("C2: ¿El botón dice 3/5?"): dice 2/5\nVerdict: FAIL - 1 of 2 criteria met, proven by the owner in the game on forever; 1 not met, 0 defect(s).';
+const HALF = '  forever: 2 of 4 steps have no answer (2 pass)\nVerdict: WAITING - the script was walked halfway. Nothing was recorded.';
+
+test('the verdict proof.js records for a proof in the game is counted like the line of before', () => {
+  assert.strictEqual(recordedVerdictOf(PASS), 'pass');
+  assert.strictEqual(recordedVerdictOf(FAIL), 'fail');
+  assert.strictEqual(recordedVerdictOf(HALF), 'incomplete');
+  // Still waiting for the owner is no round of testing, and the walk of a web change is not in the game.
+  assert.strictEqual(recordedVerdictOf('Verdict: WAITING - the owner has not walked "P1" on forever yet (deployed 2026-12-22 15:30).'), null);
+  assert.strictEqual(recordedVerdictOf('Verdict: PASS - 2 of 2 criteria met on phone and desktop. Evidence: /x'), null);
+  const s = summarizeSession([
+    says('Pull verdict: fail - el borde no sale'),
+    ran('t1', 'node /p/scripts/proof.js record'), result('t1', HALF),
+    ran('t2', 'node /p/scripts/proof.js record'), result('t2', FAIL),
+    ran('t3', 'node /p/scripts/proof.js record'), result('t3', PASS),
+    // A file that quotes the line is not a verdict.
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't4', name: 'Read', input: { file_path: '/p/notes.md' } }] } }, result('t4', PASS),
+  ]);
+  assert.deepStrictEqual([s.pass, s.fail, s.incomplete], [1, 2, 1]);
 });
 
 test('a session counts the verdicts the agent wrote, not those of subagents', () => {

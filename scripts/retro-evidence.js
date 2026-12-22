@@ -14,7 +14,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, verdictOf, scoreRepo, rows, FIGURES, projectsDir } = require('./scoreboard.js');
+const { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, verdictOf, recordedVerdictOf, ruleName, scoreRepo, rows, FIGURES, projectsDir } = require('./scoreboard.js');
 
 const PROMPT_CHARS = 180;
 const PLUGIN_ROOT = path.join(__dirname, '..');
@@ -57,7 +57,16 @@ const lastSegment = (name) => String(name).trim().replace(/^\//, '').split(':').
 function digestSession(records) {
   const d = { start: null, prompts: [], goAheads: 0, blocks: {}, fails: [], passes: 0, incompletes: [], skills: {}, agents: {} };
   const bump = (bag, key) => { if (key) bag[key] = (bag[key] || 0) + 1; };
-  const block = (text) => { const m = HOOK_BLOCK.exec(text); if (m) bump(d.blocks, m[2]); };
+  const block = (text) => { const m = HOOK_BLOCK.exec(text); if (m) bump(d.blocks, ruleName(m[2])); };
+  // The verdict `proof.js record` printed for a proof in the game: what failed is in the lines
+  // above it, one per criterion not met and per defect.
+  const recorded = (text) => {
+    const v = recordedVerdictOf(text);
+    if (v === 'pass') d.passes++;
+    const line = (/^Verdict: .*$/m.exec(text) || [''])[0];
+    if (v === 'incomplete') d.incompletes.push(short(line));
+    if (v === 'fail') d.fails.push(short(text.split(/\r?\n/).filter((l) => /^ {2}(?:not met|defect) /.test(l)).map((l) => l.trim().replace(/\s+/g, ' ')).join('; ') || line));
+  };
   for (const r of records) {
     if (!r || r.isSidechain || !r.message) {
       if (r && !r.isSidechain && r.type === 'system' && r.subtype === 'stop_hook_summary' && Array.isArray(r.hookErrors)) {
@@ -78,10 +87,10 @@ function digestSession(records) {
       }
       if (Array.isArray(content)) {
         for (const b of content) {
-          if (b && b.type === 'tool_result' && b.is_error) {
-            const text = textOf(b.content);
-            if (/hook error/.test(text)) block(text);
-          }
+          if (!b || b.type !== 'tool_result') continue;
+          const text = textOf(b.content);
+          if (b.is_error && /hook error/.test(text)) block(text);
+          recorded(text);
         }
       }
     } else if (r.type === 'assistant' && Array.isArray(content)) {

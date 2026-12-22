@@ -75,12 +75,17 @@ test('a session digest keeps prompts, blocks, verdicts and what was used', () =>
     says(text('Pull verdict: fail - R3 no hace ping\n\nLo miro.')),
     says(text('Pull verdict: pass')),
     { ...says(use('Skill', { skill: 'pull' })), isSidechain: true },
+    // The form of now: the verdict is what `proof.js record` printed, not a line of the agent.
+    { type: 'user', timestamp: '2026-12-10T10:02:00Z', message: { content: [{ type: 'tool_result', content: '  not met  C2  step 4 on forever ("C2: ¿El botón dice 3/5?"): dice 2/5\nVerdict: FAIL - 1 of 2 criteria met, proven by the owner in the game on forever; 1 not met, 0 defect(s).' }] } },
+    { type: 'user', timestamp: '2026-12-10T10:03:00Z', message: { content: [{ type: 'tool_result', content: 'Verdict: PASS - 2 of 2 criteria met, proven by the owner in the game on forever (answered 2026-12-10 10:02).' }] } },
+    { type: 'user', timestamp: '2026-12-10T10:04:00Z', message: { content: [{ type: 'tool_result', content: 'Verdict: WAITING - the script was walked halfway. Nothing was recorded.' }] } },
   ]);
   assert.deepStrictEqual(d.prompts, ['no funciona el borde', '/bstack-wow:pull']);
   assert.strictEqual(d.goAheads, 1);
-  assert.deepStrictEqual(d.blocks, { 'no-push': 1, 'deploy-before-test': 1 });
-  assert.deepStrictEqual(d.fails, ['Pull verdict: fail - R3 no hace ping']);
-  assert.strictEqual(d.passes, 1);
+  assert.deepStrictEqual(d.blocks, { 'no-push': 1, 'deploy-before-proof': 1 });
+  assert.deepStrictEqual(d.fails, ['Pull verdict: fail - R3 no hace ping', 'not met C2 step 4 on forever ("C2: ¿El botón dice 3/5?"): dice 2/5']);
+  assert.strictEqual(d.passes, 2);
+  assert.deepStrictEqual(d.incompletes, ['Verdict: WAITING - the script was walked halfway. Nothing was recorded.']);
   assert.deepStrictEqual(d.skills, { pull: 1, 'ready-check': 1 });
   assert.deepStrictEqual(d.agents, { scribe: 1, 'general-purpose': 1 });
 });

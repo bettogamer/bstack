@@ -73,14 +73,28 @@ const slugFor = (repoPath) => path.resolve(repoPath).replace(/[^a-zA-Z0-9]/g, '-
 
 const HOOK_BLOCK = /\b(bstack(?:-[a-z0-9]+)?) \[([a-z0-9-]+)\]/;
 
-// The line the bstack-wow `pull` skill makes the agent write when the owner reports
-// the result of an in-game test. Returns 'pass', 'fail', 'incomplete' or null. A test the owner
-// could not finish is not a failed one: it is counted apart.
+// The verdict of a test in the game has two forms, and both are counted so that the series does
+// not break where one gives way to the other. Each returns 'pass', 'fail', 'incomplete' or null.
+// A test the owner could not finish is not a failed one: it is counted apart.
+// The form of before: a line the `pull` skill of bstack-wow made the agent write in its answer.
 const VERDICT = /^[ \t>*_`]*Pull verdict:[ \t*_`]*(pass|fail|incomplete)\b/im;
 function verdictOf(text) {
   const m = VERDICT.exec(text);
   return m ? m[1].toLowerCase() : null;
 }
+// The form of now: the line `proof.js record` prints for a change the owner proved in the game.
+// The agent does not write it; it is in the result of the command.
+const RECORDED = /^Verdict: (PASS|FAIL) - \d+ of \d+ criteria met, proven by the owner in the game\b/m;
+const HALFWAY = /^Verdict: WAITING - the script was walked halfway\b/m;
+function recordedVerdictOf(text) {
+  const m = RECORDED.exec(text);
+  if (m) return m[1].toLowerCase();
+  return HALFWAY.test(text) ? 'incomplete' : null;
+}
+// A rule that changed its name keeps its count: `deploy-before-test` of bstack-wow is
+// `deploy-before-proof` now.
+const RULE_NOW = { 'deploy-before-test': 'deploy-before-proof' };
+const ruleName = (name) => RULE_NOW[name] || name;
 
 function textOf(content) {
   if (typeof content === 'string') return content;
@@ -108,7 +122,7 @@ function summarizeSession(records) {
   const add = (bag, k, n) => { bag[k] = (bag[k] || 0) + n; };
   const block = (text) => {
     const m = HOOK_BLOCK.exec(text);
-    if (m) s.blocks[m[2]] = (s.blocks[m[2]] || 0) + 1;
+    if (m) s.blocks[ruleName(m[2])] = (s.blocks[ruleName(m[2])] || 0) + 1;
   };
   for (const r of records) {
     if (!r || r.isSidechain) continue;
@@ -135,6 +149,8 @@ function summarizeSession(records) {
             add(s.bigBy, call.target ? call.name + ' ' + call.target : call.name, 1);
           }
           if (b.is_error && /hook error/.test(text)) block(text);
+          const recorded = call.name === 'Bash' || call.name === 'PowerShell' ? recordedVerdictOf(text) : null;
+          if (recorded) s[recorded]++;
         }
       }
     } else if (r.type === 'assistant' && r.message) {
@@ -390,4 +406,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, summarizeSession, summarizeSessions, carried, skillLines, median, parseArgs, rows, targetOf, contextLines, scoreRepo, FIGURES, projectsDir };
+module.exports = { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, recordedVerdictOf, ruleName, summarizeSession, summarizeSessions, carried, skillLines, median, parseArgs, rows, targetOf, contextLines, scoreRepo, FIGURES, projectsDir };
