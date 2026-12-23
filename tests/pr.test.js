@@ -394,13 +394,14 @@ test('a change on top of a pull request that has not landed is opened against it
   const fake = stackedGh(t, below);
   const run = (...args) => delivers.deliver(delivers.parseArgs(['--repo', t.root].concat(args)), fake.gh);
   assert.match(run(...openArgs(t)).lines.join('\n'), /it builds on "below", which has no pull request on acme\/shop/);
-  below.pr = { number: 5, state: 'OPEN', url: 'https://github.com/acme/shop/pull/5' };
+  below.pr = { number: 5, state: 'OPEN', url: 'https://github.com/acme/shop/pull/5', headRefOid: 'a'.repeat(40) };
   const opened = run(...openArgs(t));
   assert.strictEqual(opened.code, 0, opened.lines.join('\n'));
   assert.match(opened.lines.join('\n'), /"feat" into "below" of acme\/shop[\s\S]*Stacked: it is opened against the branch of https:\/\/github\.com\/acme\/shop\/pull\/5/);
   assert.strictEqual(fake.s.pr.baseRefName, 'below');
   assert.match(fake.s.body, /- It builds on https:\/\/github\.com\/acme\/shop\/pull\/5, which has not landed/);
-  assert.deepStrictEqual(delivers.read(t.root).on, { branch: 'below', number: 5, url: 'https://github.com/acme/shop/pull/5' });
+  // With the commit that one was at: the checks of this pull request ran on top of it.
+  assert.deepStrictEqual(delivers.read(t.root).on, { branch: 'below', number: 5, url: 'https://github.com/acme/shop/pull/5', sha: 'a'.repeat(40) });
 
   // Its checks are read once, with no waiting, alone or with those of every copy.
   assert.match(last(run('watch', '--once')), /PR: READY/);
@@ -474,4 +475,68 @@ test('`landed` names the pull request that waited for this one, and the copy to 
   assert.strictEqual(r.code, 0, r.lines.join('\n'));
   assert.ok(r.lines.some((l) => l.startsWith('Stacked: https://github.com/acme/shop/pull/8 ("labels", in ' + up + ') was opened against this branch')), r.lines.join('\n'));
   assert.ok(r.lines.some((l) => l.startsWith('Copy: ') && l.includes('`worktree.js remove --repo ' + dir + '`')), r.lines.join('\n'));
+});
+
+// Audit of 2026-12-23: nothing kept the commit the pull request below was at when the one on top
+// was delivered. If that one received commits afterwards, `merge` moved the one on top to the
+// base and merged it on checks that never saw that code.
+test('a change on top of one that received commits after it was delivered does not merge until it holds them', () => {
+  const t = setup();
+  require('../scripts/lib/copies.js').write(t.root, { branch: 'feat', from: 'below', on: 'below' });
+  const was = 'a'.repeat(40);
+  const below = { pr: { number: 5, state: 'OPEN', url: 'https://github.com/acme/shop/pull/5', headRefOid: was } };
+  const fake = stackedGh(t, below);
+  const run = (...args) => delivers.deliver(delivers.parseArgs(['--repo', t.root].concat(args)), fake.gh);
+  assert.strictEqual(run(...openArgs(t)).code, 0);
+  assert.strictEqual(delivers.read(t.root).on.sha, was);
+
+  // The one below got a fix after its review, and landed with it.
+  Object.assign(below.pr, { state: 'MERGED', headRefOid: 'b'.repeat(40) });
+  const refused = run('merge');
+  assert.strictEqual(refused.code, 1);
+  assert.match(last(refused), /NOT MERGED - it builds on https:\/\/github\.com\/acme\/shop\/pull\/5, which was at aaaaaaaa when this change was delivered and landed at bbbbbbbb: it received commits afterwards\. The checks, the review and the walk of this change never saw that code together with it\. .*merge "fork\/main" into the branch, then the check and a new walk, and deliver it again/);
+  // Nothing was moved and nothing was merged.
+  assert.strictEqual(fake.calls.some((c) => c.startsWith('pr merge') || c.includes('--base main')), false);
+  assert.strictEqual(fake.s.pr.baseRefName, 'below');
+  assert.deepStrictEqual([delivers.read(t.root).state, delivers.read(t.root).on.sha], ['open', was]);
+
+  // A record of before this was kept, with no commit in it, is held to the same: what cannot be read is not merged.
+  const d = delivers.read(t.root);
+  writeJson(delivers.file(t.root), Object.assign({}, d, { on: { branch: 'below', number: 5, url: d.on.url } }));
+  assert.match(last(run('merge')), /NOT MERGED - it builds on .*pull\/5, which landed with commits this branch does not hold\. The checks/);
+
+  // A branch that already holds what landed below was checked with it, whatever was written down.
+  below.pr.headRefOid = sh(t.root, ['rev-parse', 'main']);
+  const merged = run('merge');
+  assert.strictEqual(merged.code, 0, merged.lines.join('\n'));
+  assert.ok(fake.calls.includes('pr edit 7 -R acme/shop --base main'));
+});
+
+test('the one below says so when it moves or lands with commits the one on top was not delivered on', () => {
+  // The change is delivered from `t.root`, and another one is stacked on its branch, in a copy.
+  const t = setup();
+  const fake = fakeGh(t);
+  const up = path.join(tmp('bstack-deliver-copy-'), 'labels');
+  sh(t.root, ['worktree', 'add', '-q', up, '-b', 'labels', 'feat']);
+  const sha = sh(t.root, ['rev-parse', 'HEAD']);
+  const on = { branch: 'feat', number: 7, url: 'https://github.com/acme/shop/pull/7', sha: 'c'.repeat(40) };
+  const top = (o) => writeJson(delivers.file(up), { state: 'open', branch: 'labels', remote: 'fork', base: 'main', repo: 'acme/shop', number: 8, url: 'https://github.com/acme/shop/pull/8', sha, on: o });
+  top(on);
+  const moved = /^Stacked: https:\/\/github\.com\/acme\/shop\/pull\/8 \("labels", in .*labels\) was delivered on this branch as it was at cccccccc, and it has commits since\. Its checks never saw them\./;
+
+  // Delivered with commits the one on top never saw: that one is told now, not at its merge.
+  const opened = go(t, fake, ...openArgs(t));
+  assert.strictEqual(opened.code, 0, opened.lines.join('\n'));
+  assert.ok(opened.lines.some((l) => moved.test(l) && /merge "feat" into its branch, then the check and a new walk, and it is delivered again/.test(l)), opened.lines.join('\n'));
+
+  // And when it lands so.
+  assert.strictEqual(go(t, fake, 'merge').code, 0);
+  const r = go(t, fake, 'landed');
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.ok(r.lines.some((l) => moved.test(l) && /Its `merge` is refused until it holds them: merge "fork\/main" into its branch/.test(l)), r.lines.join('\n'));
+  assert.strictEqual(r.lines.some((l) => /was opened against this branch and waited for it/.test(l)), false);
+
+  // Delivered on the commit that landed, it is told what it always was.
+  top(Object.assign({}, on, { sha }));
+  assert.ok(go(t, fake, 'landed').lines.some((l) => /pull\/8 .*was opened against this branch and waited for it/.test(l)));
 });

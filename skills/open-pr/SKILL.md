@@ -106,7 +106,10 @@ An answer to
 something the page asked ("take the shop's time zone") is not a merge: that is a change, and it
 goes through `build-from-spec` first. If the owner merged it themselves, skip this step. With
 more than one pull request open, be sure which one they mean before you merge. One on top of
-another waits for the one below; `merge` then moves it to the base by itself.
+another waits for the one below; `merge` then moves it to the base by itself. It refuses when
+the one below landed with commits this change was not delivered on: its checks never saw them.
+A `Stacked:` line of the one below says so as soon as it happens; the change then brings them
+in, runs the check and a new walk, and is delivered again.
 
 ## 6. Land
 

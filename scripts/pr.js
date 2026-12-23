@@ -250,7 +250,9 @@ function open(root, o, gh) {
   if (copy && copy.on) {
     const below = prOf(root, gh, repo, copy.on);
     if (!below) bad.push('it builds on "' + copy.on + '", which has no pull request on ' + repo + '. That one is delivered first, from its own copy: this one is opened against its branch');
-    else if (below.state === 'OPEN') g.on = { branch: copy.on, number: below.number, url: below.url };
+    // `sha`: the commit that one is at now. The checks of this pull request run on its code
+    // merged into that branch as it is at this push, and `merge` asks whether that is what landed.
+    else if (below.state === 'OPEN') g.on = { branch: copy.on, number: below.number, url: below.url, sha: below.headRefOid || null };
     else if (below.state !== 'MERGED') bad.push('it builds on "' + copy.on + '", whose pull request ' + below.url + ' was closed without merging. What this change builds on now is the owner\'s to say');
   }
   const against = g.on ? g.on.branch : o.base;
@@ -288,9 +290,24 @@ function open(root, o, gh) {
     reruns: earlier && earlier.branch === branch && earlier.sha === headOf(root) ? earlier.reruns || 0 : 0 });
   const lines = ['PR: ' + (again ? 'UPDATED' : 'OPENED') + ' - ' + (pr.url || r.out.split('\n').pop()) + '  ("' + branch + '" into "' + against + '" of ' + repo + ').'];
   if (g.on) lines.push('Stacked: it is opened against the branch of ' + g.on.url + ', which has not landed, so its page and its checks are of this change alone. It cannot merge before that one: `merge` moves it to "' + o.base + '" once that one has landed.');
+  lines.push.apply(lines, onTop(root, branch, headOf(root)).filter((t) => t.moved).map((t) => t.said + ' Before it can merge, that change brings them in: merge "' + branch + '" into its branch, then the check and a new walk, and it is delivered again.'));
   if (behind > 0) lines.push('Note: "' + o.remote + '/' + o.base + '" is ' + behind + ' commit(s) ahead of where this branch started. It merges without conflicts; the checks of the pull request run on the merged code.');
   lines.push('Next: `watch`, in the background. Do not tell the owner it is ready before its checks are green. Nothing else waits for them: another change can start now, in a copy of its own (`worktree.js add`).');
   return { code: 0, lines };
+}
+
+// The pull requests opened on top of `branch` from another copy, each with whether it was
+// delivered on the commit `sha` of this branch: [{ k, dir, moved, said }]. `said` is the line for
+// one that was not: its checks ran on this branch as it was then.
+function onTop(root, branch, sha) {
+  const found = [];
+  for (const c of copies.list(root)) {
+    const k = c.gone || copies.same(c.dir, root) ? null : read(c.dir);
+    if (!k || k.state !== 'open' || !k.on || k.on.branch !== branch) continue;
+    const moved = Boolean(k.on.sha) && k.on.sha !== sha;
+    found.push({ k, dir: c.dir, moved, said: moved ? 'Stacked: ' + k.url + ' ("' + k.branch + '", in ' + folder(c.dir) + ') was delivered on this branch as it was at ' + k.on.sha.slice(0, 8) + ', and it has commits since. Its checks never saw them.' : null });
+  }
+  return found;
 }
 
 // The delivery of this branch, or a refusal.
@@ -392,6 +409,17 @@ function merge(root, o, gh) {
   if (d.on) {
     const below = prOf(root, gh, d.repo, String(d.on.number));
     if (!below || below.state !== 'MERGED') return refused(what, 'it builds on ' + d.on.url + ', which ' + (below ? 'is ' + below.state : 'could not be read') + ' and not merged. This pull request is opened against the branch of that one: merged now, it would land there and not in "' + d.base + '". That one lands first.');
+    // What landed of the one below has to be what this change was delivered on: its checks ran
+    // on its code merged into that branch as it was then. Commits that one received afterwards
+    // were never checked, reviewed or walked together with this change, unless its branch
+    // already holds them (audit of 2026-12-23). Asked before anything is moved.
+    const landedAt = below.headRefOid || null;
+    const held = Boolean(landedAt) && (landedAt === d.on.sha || git(root, ['merge-base', '--is-ancestor', landedAt, d.sha]).status === 0);
+    if (!held) {
+      return refused(what, 'it builds on ' + d.on.url + ', which ' + (d.on.sha && landedAt
+        ? 'was at ' + d.on.sha.slice(0, 8) + ' when this change was delivered and landed at ' + landedAt.slice(0, 8) + ': it received commits afterwards'
+        : 'landed with commits this branch does not hold') + '. The checks, the review and the walk of this change never saw that code together with it. Bringing it in makes new code: merge "' + d.remote + '/' + d.base + '" into the branch, then the check and a new walk, and deliver it again.');
+    }
     if (pr.baseRefName && pr.baseRefName !== d.base) {
       const e = gh(['pr', 'edit', String(d.number), '-R', d.repo, '--base', d.base], root);
       if (e.status !== 0) return { code: 1, lines: (e.err || e.out).split('\n').slice(-6).map((l) => '  | ' + l).concat(['PR: ' + what + ' - ' + d.on.url + ' landed, and this pull request could not be moved from its branch to "' + d.base + '". Nothing was merged.']) };
@@ -477,9 +505,10 @@ function landed(root, o, gh) {
     const n = ok ? Number(gitOut(root, ['rev-list', '--count', o.mirror + '/' + d.base + '..' + baseRef]) || 0) : null;
     lines.push(n === null ? 'Mirror: "' + o.mirror + '" could not be read.' : n === 0 ? 'Mirror: "' + o.mirror + '/' + d.base + '" is up to date.' : 'Mirror: "' + o.mirror + '/' + d.base + '" is ' + n + ' commit(s) behind. Bringing it up to date is the owner\'s: tell them the number.');
   }
-  for (const c of copies.list(root)) {
-    const k = c.gone || copies.same(c.dir, root) ? null : read(c.dir);
-    if (k && k.state === 'open' && k.on && k.on.branch === d.branch) lines.push('Stacked: ' + k.url + ' ("' + k.branch + '", in ' + folder(c.dir) + ') was opened against this branch and waited for it. Its `merge` moves it to "' + d.base + '" now, when the owner asks.');
+  for (const t of onTop(root, d.branch, d.sha)) {
+    lines.push(t.moved
+      ? t.said + ' Its `merge` is refused until it holds them: merge "' + baseRef + '" into its branch, then the check and a new walk, and it is delivered again.'
+      : 'Stacked: ' + t.k.url + ' ("' + t.k.branch + '", in ' + folder(t.dir) + ') was opened against this branch and waited for it. Its `merge` moves it to "' + d.base + '" now, when the owner asks.');
   }
   if (!copies.isMain(root)) lines.push('Copy: once the lines above are committed where they live, `worktree.js remove --repo ' + folder(root) + '` removes this copy and its branch and keeps its records. Stop first what you started in it (a server, a watcher).');
   lines.push('Next: what the recipe says comes after a merge (the deploy to look at, the branch to clean). The merged code is deployed code only when you have seen it answer.');
