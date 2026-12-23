@@ -45,6 +45,10 @@ function git(root, args) {
 }
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
 const { dirty } = handoffs;
+// How a folder and a file are written in what this prints: git names a folder of Windows with `/`
+// and path.join a file with `\`. A folder is said the way the system writes it, and a file with `/`.
+const folder = (dir) => path.resolve(dir);
+const slashed = (file) => file.split(path.sep).join('/');
 
 function parseArgs(argv) {
   const o = { command: null, repo: process.cwd() };
@@ -62,7 +66,7 @@ function place(o) {
   if (!at) return { error: path.resolve(o.repo) + ' is not inside a git repository. Run it in the repository the session is in.' };
   if (!at.product) return { error: 'the product named in ' + path.join(at.here, at.config) + ' (' + at.productNamed + ') is not a git repository. Fix the file, or run `setup.js`.' };
   const branch = handoffs.branchOf(at.product);
-  if (!branch) return { error: at.product + ' is on no branch (a detached HEAD), and a note is named after the branch of its change. Switch to the branch, then run this again.' };
+  if (!branch) return { error: folder(at.product) + ' is on no branch (a detached HEAD), and a note is named after the branch of its change. Switch to the branch, then run this again.' };
   return Object.assign({ here: at.here, product: at.product, branch }, handoffs.of(at.here, branch));
 }
 
@@ -83,12 +87,12 @@ function looseEnds(p) {
   const note = path.resolve(p.file);
   for (const root of p.here === p.product ? [p.product] : [p.product, p.here]) {
     const files = dirty(root).filter((f) => path.resolve(root, f) !== note);
-    if (files.length) ends.push(files.length + ' file(s) not committed in ' + root + ': ' + files.slice(0, 12).join(', ') + (files.length > 12 ? ' and ' + (files.length - 12) + ' more' : '') + '. Commit what is finished; name in the note each one that stays as it is, and why.');
+    if (files.length) ends.push(files.length + ' file(s) not committed in ' + folder(root) + ': ' + files.slice(0, 12).join(', ') + (files.length > 12 ? ' and ' + (files.length - 12) + ' more' : '') + '. Commit what is finished; name in the note each one that stays as it is, and why.');
     // A repository with no remote has nowhere to push to: nothing to say.
     const branch = git(root, ['remote']) ? handoffs.branchOf(root) : null;
     const ahead = branch && git(root, ['rev-list', '--count', '@{upstream}..HEAD']);
-    if (branch && ahead === null) ends.push('"' + branch + '" of ' + root + ' was never pushed. What is only on this machine does not reach the other: say so to the owner, the push is theirs to ask.');
-    else if (Number(ahead) > 0) ends.push(ahead + ' commit(s) of "' + branch + '" in ' + root + ' are not pushed. What is only on this machine does not reach the other: say so to the owner, the push is theirs to ask.');
+    if (branch && ahead === null) ends.push('"' + branch + '" of ' + folder(root) + ' was never pushed. What is only on this machine does not reach the other: say so to the owner, the push is theirs to ask.');
+    else if (Number(ahead) > 0) ends.push(ahead + ' commit(s) of "' + branch + '" in ' + folder(root) + ' are not pushed. What is only on this machine does not reach the other: say so to the owner, the push is theirs to ask.');
   }
   const waiting = walks.pending(p.product);
   if (waiting && waiting.state === 'waiting') ends.push('the script "' + waiting.title + '" (' + waiting.id + ') is deployed and waits for the owner in the game. The record says it: the note does not.');
@@ -110,7 +114,7 @@ function start(o) {
   if (p.error) return { code: 1, lines: ['Handoff: NOT STARTED - ' + p.error] };
   const r = nexts.next({ repo: o.repo });
   const before = handoffs.writtenAt(p.here, p);
-  const lines = ['Handoff: ' + p.shown + ' in ' + p.here + (before ? ' - it replaces the note of ' + before + ' (git keeps that one)' : ' - there is no note of "' + p.branch + '" yet')];
+  const lines = ['Handoff: ' + p.shown + ' in ' + folder(p.here) + (before ? ' - it replaces the note of ' + before + ' (git keeps that one)' : ' - there is no note of "' + p.branch + '" yet')];
   lines.push('Its first line, as it is: ' + firstLine(r.lines));
   lines.push('The records already say this, and `next.js` says it to the session that goes on. The note repeats none of it:');
   lines.push.apply(lines, r.lines.map((l) => '  | ' + l));
@@ -161,7 +165,7 @@ function check(o) {
   if (p.error) return no(p.error);
   let text = null;
   try { text = fs.readFileSync(p.file, 'utf8'); } catch (_) { text = null; }
-  if (text === null) return no('there is no note in ' + p.file + '. `pause.js start` says what goes in it.');
+  if (text === null) return no('there is no note in ' + slashed(p.file) + '. `pause.js start` says what goes in it.');
   const r = nexts.next({ repo: o.repo });
   const note = path.resolve(p.file);
   const files = [];
