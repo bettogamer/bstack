@@ -11,7 +11,7 @@ const path = require('node:path');
 const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const gate = require('./lib/gate.js');
-const { classify, chunk, report, summary, chain } = require('../tech/wow/check.js');
+const { classify, chunk, report, summary, chain, looseTargets, interfaces } = require('../tech/wow/check.js');
 
 const FILES = [
   'MyAddon/MyAddon.toc', 'MyAddon/core/Engine.lua', 'MyAddon/ui/Panel.lua',
@@ -32,6 +32,35 @@ test('luacheck covers only the addon that ships', () => {
 test('taintlint gets each folder with our own .toc, not a vendored or reference one', () => {
   assert.deepStrictEqual(classify(FILES).addonDirs, ['MyAddon']);
   assert.deepStrictEqual(classify(['Flat.toc', 'Flat.lua']).addonDirs, ['.']);
+});
+
+test('the Lua of the addon under no folder with a .toc is loose, and a vendor folder is not ours', () => {
+  const files = FILES.concat(['MyLib/Core.lua', 'MyLib/ui/Button.lua', 'vendor/LibStub/LibStub.lua']);
+  const all = classify(files);
+  assert.deepStrictEqual(all.looseLua, ['MyLib/Core.lua', 'MyLib/ui/Button.lua']);
+  assert.ok(!all.lua.includes('vendor/LibStub/LibStub.lua'));
+  assert.deepStrictEqual(classify(['Flat.toc', 'Flat.lua', 'more/Other.lua']).looseLua, [], 'an addon at the root holds every file');
+  assert.deepStrictEqual(classify(['MyAddon\\MyAddon.toc', 'MyLib\\Core.lua']).looseLua, ['MyLib/Core.lua']);
+});
+
+test('loose Lua goes to taintlint as its folder when the folder is all ours, and file by file when it is not', () => {
+  assert.deepStrictEqual(looseTargets(classify(['A/A.toc', 'A/a.lua', 'Kit/Core.lua', 'Kit/ui/Button.lua'])), ['Kit']);
+  assert.deepStrictEqual(looseTargets(classify(['A/A.toc', 'Kit/Core.lua', 'Kit/libs/LibStub.lua', 'Kit/ui/Button.lua'])),
+    ['Kit/Core.lua', 'Kit/ui/Button.lua'], 'the folder holds a vendored library');
+  assert.deepStrictEqual(looseTargets(classify(['A/A.toc', 'Kit/Core.lua', 'Kit/tests/core_test.lua'])), ['Kit/Core.lua'], 'the folder holds tests');
+  assert.deepStrictEqual(looseTargets(classify(['A/A.toc', 'Loose.lua'])), ['Loose.lua'], 'at the root of the repository');
+  assert.deepStrictEqual(looseTargets(classify(['src/A/A.toc', 'src/Shared.lua', 'src/Kit/Core.lua'])), ['src/Kit', 'src/Shared.lua'],
+    'never a folder that holds an addon: its files would be read twice');
+  assert.deepStrictEqual(looseTargets(classify(['A/A.toc', 'A/a.lua'])), []);
+});
+
+test('the interfaces of a .toc are every number it declares, once, and none when it declares none', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-toc-'));
+  fs.writeFileSync(path.join(root, 'A.toc'), '## Interface: 120105, 120107, 16001\r\n## Title: A\r\na.lua\r\n');
+  fs.writeFileSync(path.join(root, 'A_Vanilla.toc'), '##Interface:11508\n## interface: 16001\n');
+  fs.writeFileSync(path.join(root, 'B.toc'), '## Title: B\n');
+  assert.deepStrictEqual(interfaces(root, ['A.toc', 'A_Vanilla.toc']), ['120105', '120107', '16001', '11508']);
+  assert.deepStrictEqual(interfaces(root, ['B.toc', 'Gone.toc']), []);
 });
 
 test('chunk keeps every argument and respects the limit', () => {
@@ -158,12 +187,49 @@ test('taintlint installed for the whole machine is found on the PATH, and throug
   let m = machine(whole({ taintlint: real }));
   let { results } = chain(root, { only: ['taintlint'] }, { run: m.run });
   assert.strictEqual(results[0].status, 'PASS');
-  assert.ok(m.calls.includes('taintlint Addon --min-severity warning'));
+  assert.ok(m.calls.includes('taintlint Addon --min-severity warning --target 110207'));
   assert.ok(!m.calls.some((c) => c.startsWith('npx ')), 'npx is not asked when the PATH has it');
   m = machine(whole({ npx: real }));
   ({ results } = chain(root, { only: ['taintlint'] }, { run: m.run }));
   assert.strictEqual(results[0].status, 'PASS');
-  assert.ok(m.calls.includes('npx --no-install taintlint Addon --min-severity warning'));
+  assert.ok(m.calls.includes('npx --no-install taintlint Addon --min-severity warning --target 110207'));
+}));
+
+// What the real taintlint prints last: the database it read the code against.
+const said = (db, files) => 'taintlint (db ' + db + ' (70391)) — ' + files + ' files: 0 errors, 0 warnings, 0 info';
+const dbOf = (args) => (args[args.indexOf('--target') + 1] === '16001' ? '1.60.1' : '12.1.5');
+const SHIPS_TWO = { 'Addon/Addon.toc': '## Interface: 120105, 120107, 16001\n## Title: Addon\nlibs\\Kit\\Core.lua\ncore/Engine.lua\n',
+  'Kit/Core.lua': 'local y = 2\n', 'Kit/Button.lua': 'local z = 3\n', 'vendor/LibStub/LibStub.lua': 'x\n' };
+
+test('taintlint reads the addon and the library it embeds against every client the .toc declares, and says which', () => withoutTaintlint(() => {
+  const root = makeAddon(SHIPS_TWO);
+  const m = machine(whole({ taintlint: (args) => ok([said(dbOf(args), 2)]) }));
+  const { results } = chain(root, { only: ['taintlint'] }, { run: m.run });
+  assert.deepStrictEqual(m.calls.filter((c) => c.includes('--min-severity')), [
+    'taintlint Addon --min-severity warning --target 120105', 'taintlint Addon --min-severity warning --target 120107', 'taintlint Addon --min-severity warning --target 16001',
+    'taintlint Kit --min-severity warning --target 120105', 'taintlint Kit --min-severity warning --target 120107', 'taintlint Kit --min-severity warning --target 16001',
+  ]);
+  assert.deepStrictEqual(results[0], { stage: 'taintlint', status: 'PASS', note: 'Addon, Kit; db 12.1.5, 1.60.1' });
+}));
+
+test('a finding of taintlint is said once, with its folder and the client it breaks on', () => withoutTaintlint(() => {
+  const root = makeAddon(SHIPS_TWO);
+  const finding = 'Button.lua:3:7  ERROR   SV001  arithmetic on UnitHealth() result throws when the value is secret';
+  const taintlint = (args) => (args[0] === 'Kit' ? { status: 1, lines: [finding, said(dbOf(args), 2).replace('0 errors', '1 errors')] } : ok([said(dbOf(args), 2)]));
+  const r = go(root, {}, machine(whole({ taintlint })));
+  assert.strictEqual(r.code, 1);
+  assert.match(r.lines[0], /^taintlint : FAIL \(Addon, Kit; db 12\.1\.5, 1\.60\.1\)$/m);
+  assert.strictEqual(r.lines[0].split('Kit/' + finding).length, 2, 'once, though three runs gave it');
+  assert.match(r.lines[0], /^Kit: taintlint \(db 1\.60\.1 /m);
+  assert.match(verdict(r), /^Verdict: FAIL - taintlint failed\./);
+  assert.strictEqual(checks.readStamp(root), null);
+}));
+
+test('a .toc that declares no interface is read once, as taintlint reads it by itself', () => withoutTaintlint(() => {
+  const root = makeAddon({ 'Addon/Addon.toc': '## Title: Addon\ncore/Engine.lua\n', 'Kit/Core.lua': 'local y = 2\n' });
+  const m = machine(whole({ taintlint: ok() }));
+  chain(root, { only: ['taintlint'] }, { run: m.run });
+  assert.deepStrictEqual(m.calls.filter((c) => c.includes('--min-severity')), ['taintlint Addon --min-severity warning', 'taintlint Kit --min-severity warning']);
 }));
 
 // ---- check.js in an addon ----------------------------------------------------------------------

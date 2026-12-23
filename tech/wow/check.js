@@ -22,7 +22,7 @@ const GAME_LUA = '5.1';
 const NOT_INSTALLED = 'NOT INSTALLED';
 const TAINTLINT_INSTALL = 'npm install -g taintlint';
 // Never ours to verify: vendored libraries, third-party reference code, build output.
-const FOREIGN = new Set(['libs', 'lib', 'related-addons', 'related-addon', 'dist', 'build', 'node_modules', '.git']);
+const FOREIGN = new Set(['libs', 'lib', 'vendor', 'related-addons', 'related-addon', 'dist', 'build', 'node_modules', '.git']);
 // Ours, but not part of the addon that ships.
 const NOT_ADDON = new Set(['tests', 'test', 'spec', 'scripts', 'tools', 'docs']);
 const WIN = process.platform === 'win32';
@@ -31,15 +31,60 @@ const segments = (file) => file.split(/[\\/]/).map((s) => s.toLowerCase());
 const isForeign = (file) => segments(file).some((s) => FOREIGN.has(s));
 const isAddonSource = (file) => !isForeign(file) && !segments(file).some((s) => NOT_ADDON.has(s));
 
-// Splits the repository's files into what each stage looks at.
+const slashed = (file) => file.replace(/\\/g, '/');
+const inside = (dir, file) => dir === '.' || file.startsWith(dir + '/');
+
+// Splits the repository's files into what each stage looks at. `looseLua` is the Lua of the addon
+// that sits under no folder with a .toc: a library the addon takes into its libs/ when it is
+// deployed. `everyLua` counts the vendored one too.
 function classify(files) {
   const lua = files.filter((f) => /\.lua$/i.test(f) && !isForeign(f));
-  const tocs = files.filter((f) => /\.toc$/i.test(f) && isAddonSource(f));
+  const tocs = files.filter((f) => /\.toc$/i.test(f) && isAddonSource(f)).map(slashed);
+  const addonLua = lua.filter(isAddonSource);
+  const addonDirs = [...new Set(tocs.map((f) => path.posix.dirname(f)))].sort();
   return {
     lua,
-    addonLua: lua.filter(isAddonSource),
-    addonDirs: [...new Set(tocs.map((f) => path.dirname(f).replace(/\\/g, '/')))].sort(),
+    addonLua,
+    addonDirs,
+    tocs,
+    looseLua: addonLua.map(slashed).filter((f) => !addonDirs.some((d) => inside(d, f))),
+    everyLua: files.filter((f) => /\.lua$/i.test(f)).map(slashed),
   };
+}
+
+// What taintlint is given for the loose Lua. A folder when all the Lua in it is ours and holds no
+// addon: taintlint reads a folder whole, and one run is enough. File by file otherwise, so that
+// nothing vendored inside it is read.
+function looseTargets(all) {
+  const holdsAddon = (dir) => all.addonDirs.some((a) => inside(dir, a + '/'));
+  const folders = new Map();
+  const out = [];
+  for (const file of all.looseLua) {
+    const parts = file.split('/');
+    let depth = 1;
+    while (depth < parts.length && holdsAddon(parts.slice(0, depth).join('/'))) depth++;
+    if (depth === parts.length) { out.push(file); continue; }
+    const top = parts.slice(0, depth).join('/');
+    folders.set(top, (folders.get(top) || []).concat(file));
+  }
+  for (const [top, files] of folders) {
+    if (all.everyLua.filter((f) => inside(top, f)).length === files.length) out.push(top); else out.push(...files);
+  }
+  return out.sort();
+}
+
+// The interface numbers that .toc files declare, each once, in the order they are written.
+function interfaces(root, tocs) {
+  const out = [];
+  for (const toc of tocs) {
+    let text = '';
+    try { text = fs.readFileSync(path.join(root, toc), 'utf8'); } catch (_) { continue; }
+    for (const line of text.split(/\r?\n/)) {
+      const m = /^##\s*Interface\s*:\s*([\d,\s]+)/i.exec(line.trim());
+      for (const n of (m && m[1].match(/\d+/g)) || []) if (!out.includes(n)) out.push(n);
+    }
+  }
+  return out;
 }
 
 // Groups arguments so that no command line goes over `limit` characters (cmd.exe caps at 8191).
@@ -167,18 +212,38 @@ function findTaintlint(root, run) {
   return null;
 }
 
-function stageTaintlint(root, addonDirs, run) {
+// taintlint by itself reads a .toc of several clients as its retail one, and never a file the
+// .toc names that is not there yet. So each folder with a .toc runs once per interface it
+// declares, and the loose Lua runs once per interface of any of them: the game it will be
+// loaded in is every one the addon ships for. A finding is said once, with its folder.
+function stageTaintlint(root, all, run) {
+  const addonDirs = all.addonDirs;
   if (!addonDirs.length) return { stage: 'taintlint', status: 'SKIP', note: 'no .toc found' };
   const tool = findTaintlint(root, run);
   if (!tool) return { stage: 'taintlint', status: NOT_INSTALLED, install: TAINTLINT_INSTALL, note: 'nothing looked for secret values or taint; `' + TAINTLINT_INSTALL + '` adds it, or BSTACK_TAINTLINT names its dist/cli.js' };
+  const jobs = addonDirs.map((dir) => ({ what: dir, clients: interfaces(root, all.tocs.filter((t) => path.posix.dirname(t) === dir)) }))
+    .concat(looseTargets(all).map((what) => ({ what, clients: interfaces(root, all.tocs) })));
   const out = [];
-  for (const dir of addonDirs) {
-    const r = run(tool.cmd, [...tool.pre, dir === '.' ? '.' : dir, '--min-severity', 'warning'], root);
-    if (r.missing) return { stage: 'taintlint', status: 'BLOCKED', note: 'node is not installed or not on the PATH' };
-    if (r.status !== 0) out.push(...r.lines);
+  const dbs = [];
+  for (const job of jobs) {
+    // The findings of taintlint name a file from the folder it was given.
+    const base = /\.lua$/i.test(job.what) ? path.posix.dirname(job.what) : job.what;
+    for (const client of job.clients.length ? job.clients : [null]) {
+      const r = run(tool.cmd, [...tool.pre, job.what, '--min-severity', 'warning', ...(client ? ['--target', client] : [])], root);
+      if (r.missing) return { stage: 'taintlint', status: 'BLOCKED', note: 'node is not installed or not on the PATH' };
+      for (const l of r.lines) {
+        const db = /^taintlint \(db (\S+)/.exec(l);
+        if (db && !dbs.includes(db[1])) dbs.push(db[1]);
+      }
+      if (r.status === 0) continue;
+      for (const l of r.lines) {
+        const line = /^taintlint[ :(]/.test(l) ? job.what + ': ' + l : /^[^:]+:\d+:\d+\s/.test(l) && base !== '.' ? base + '/' + slashed(l) : l;
+        if (!out.includes(line)) out.push(line);
+      }
+    }
   }
-  return out.length ? { stage: 'taintlint', status: 'FAIL', note: addonDirs.join(', '), lines: out }
-    : { stage: 'taintlint', status: 'PASS', note: addonDirs.join(', ') };
+  const note = jobs.map((j) => j.what).join(', ') + (dbs.length ? '; db ' + dbs.join(', ') : '');
+  return out.length ? { stage: 'taintlint', status: 'FAIL', note, lines: out } : { stage: 'taintlint', status: 'PASS', note };
 }
 
 function stageTests(root, run) {
@@ -210,9 +275,9 @@ function chain(root, o = {}, tools = {}) {
   const results = [];
   if (only.includes('luac')) results.push(stageLuac(root, picked.lua, run));
   if (only.includes('luacheck')) results.push(stageLuacheck(root, picked.addonLua, run));
-  if (only.includes('taintlint')) results.push(stageTaintlint(root, all.addonDirs, run));
+  if (only.includes('taintlint')) results.push(stageTaintlint(root, all, run));
   if (only.includes('tests')) results.push(stageTests(root, run));
   return { results, partial: files.length > 0 || only.length < STAGES.length };
 }
 
-module.exports = { STAGES, MAX_LINES, NOT_INSTALLED, TAINTLINT_INSTALL, classify, chunk, report, summary, chain, spawn, lua };
+module.exports = { STAGES, MAX_LINES, NOT_INSTALLED, TAINTLINT_INSTALL, classify, looseTargets, interfaces, chunk, report, summary, chain, spawn, lua };
