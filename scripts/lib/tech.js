@@ -9,6 +9,8 @@
 //   wow   it has a .toc of its own (an addon)              luac, luacheck, taintlint and the tests  `pg`: the owner walks a script in the game
 //
 // Both have one reader, `screen-review`; on a proof in the game it answers that it does not read.
+// Both hold a spec against one source, `client` (scripts/sources/): the record of what the client
+// said, which answers nothing in a project that has no client.
 //
 // The project can say the check and the driver itself in `.claude/bstack.json` (lib/config.js):
 // `check.command` and `proof.driver`. A repository that is neither web nor an addon has no route: `next.js` says
@@ -24,6 +26,7 @@ const FULL = 'check:full';
 const QUICK = 'check';
 const DRIVERS = { [WEB]: 'browser', [WOW]: 'pg' };
 const READERS = { [WEB]: ['screen-review'], [WOW]: ['screen-review'] };
+const SOURCES = ['client'];
 const WORDS = { [WEB]: 'a web project', [WOW]: 'a World of Warcraft addon' };
 const NEITHER = 'neither a web project (its package.json declares no check) nor an addon (it has no .toc of its own)';
 const NO_ROUTE = 'bstack knows how to check and prove a change only in those two';
@@ -84,4 +87,4 @@ function driver(root, home) {
 // addon and is walked all the same has those of the web.
 const readers = (root) => READERS[of(root)] || READERS[WEB];
 
-module.exports = { WEB, WOW, FULL, QUICK, DRIVERS, READERS, WORDS, NEITHER, NO_ROUTE, scripts, isWeb, tocs, of, driver, readers };
+module.exports = { WEB, WOW, FULL, QUICK, DRIVERS, READERS, SOURCES, WORDS, NEITHER, NO_ROUTE, scripts, isWeb, tocs, of, driver, readers };

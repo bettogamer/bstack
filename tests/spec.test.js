@@ -376,5 +376,4 @@ test('without a client record nothing about the client is asked of a spec', () =
   const file = path.join(root, 'export.md');
   fs.writeFileSync(file, withRows(['| D3 | Whole or per product | Whole, the star | client | C1 |']));
   assert.strictEqual(go(file, 'check').code, 0);
-  assert.strictEqual(specs.clientRecord(file), null);
 });

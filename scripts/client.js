@@ -508,4 +508,4 @@ if (require.main === module) {
   process.exit(code);
 }
 
-module.exports = { run, parse, render, read, nextId, problems, STATES };
+module.exports = { run, parse, render, read, nextId, problems, STATES, CITE };
