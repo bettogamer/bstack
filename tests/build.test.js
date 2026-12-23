@@ -185,7 +185,7 @@ test('a second change does not write over the records of one still open in the s
   sh(root, ['branch', '-q', '-D', 'feat']);
   assert.strictEqual(go(root, 'start', '--spec', other).code, 0);
   // A pull request of another branch that has not landed holds the checkout too.
-  fs.writeFileSync(path.join(path.dirname(builds.file ? builds.file(root) : ''), 'deliver.json'), JSON.stringify({ state: 'open', branch: 'feat', url: 'https://github.com/acme/shop/pull/7' }));
+  fs.writeFileSync(path.join(path.dirname(builds.file ? builds.file(root) : ''), 'pr.json'), JSON.stringify({ state: 'open', branch: 'feat', url: 'https://github.com/acme/shop/pull/7' }));
   sh(root, ['checkout', '-q', '-b', 'feat-3', 'main']);
   assert.match(last(go(root, 'start', '--spec', spec)), /NOT OPENED.*the build of "feat-2" and the pull request https:\/\/github\.com\/acme\/shop\/pull\/7/);
 });

@@ -6,7 +6,7 @@
 //   bugs       does it break, or break something that worked?
 // Each axis is read by its own agent, in a clean context. This script does not review. It pins
 // what is under review (the changes since a base, uncommitted ones included), hands each axis a
-// report to fill in `.bstack-web/review/` of the working tree (a folder git is told to ignore:
+// report to fill in `.bstack/review/` of the working tree (a folder git is told to ignore:
 // agents cannot write inside the git directory), moves it into the git directory when the
 // review closes, refuses a report whose findings cannot be checked, gives every finding an ID,
 // and closes the review only when each finding has an answer. There is no pass or fail here: a
@@ -60,7 +60,7 @@ const stampFile = (root) => path.join(dir(root), 'review.json');
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
 const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n'); };
 const readStamp = (root) => readJson(stampFile(root));
-const WORK = '.bstack-web';
+const WORK = checks.WORK;
 
 // Tells this clone, and only this clone, to ignore the work folder. Nothing is committed.
 function ignoreWork(root) {

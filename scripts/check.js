@@ -107,11 +107,61 @@ function sameCode(root, a, b) {
   return names.split('\n').every((n) => notCode(n.trim()) || n.trim() === script);
 }
 
-// The stamp lives inside the git directory: per repository, never committed, and found the same
-// way by this script and by the hook.
+// The records of a change live inside the git directory: never committed, and found the same
+// way by every script and by the hooks. A copy made with `git worktree` keeps its own; the
+// notes of the walks are of the repository, whichever copy saw them. `WORK` is the folder of the
+// working tree where an agent writes what it cannot write inside the git directory.
+const RECORDS = 'bstack';
+const WORK = '.bstack';
+// Until 2027-02-20 (tests/names.test.js). A version before 0.24.0 kept the records in
+// `bstack-web/`, some under the name their step had then. The first script that runs moves
+// them, once: the folder, those names and the paths the records hold, so that a change that was
+// open goes on where it was. A folder of today that is already there is never written over.
+const BEFORE = { records: 'bstack-web', work: '.bstack-web', names: { 'walk.json': 'proof.json', 'walk-run.json': 'proof-run.json', walk: 'proof', 'deliver.json': 'pr.json', 'deliver-body.md': 'pr-body.md' } };
+// A separator as JSON writes it, and what ends a folder name there.
+const SEP = '(/|\\\\\\\\)';
+const END = '(?=/|\\\\|")';
+const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// The paths a record holds are rewritten only where they name the folder that moved: the one
+// called `bstack-web` inside `inside`, the folder of git it was in.
+function moveBefore(root, dirs) {
+  for (const to of new Set([dirs.own, dirs.common])) {
+    const from = path.join(path.dirname(to), BEFORE.records);
+    if (fs.existsSync(to) || !fs.existsSync(from)) continue;
+    fs.renameSync(from, to);
+    for (const [was, now] of Object.entries(BEFORE.names)) {
+      if (fs.existsSync(path.join(to, was)) && !fs.existsSync(path.join(to, now))) fs.renameSync(path.join(to, was), path.join(to, now));
+    }
+    const inside = path.basename(path.dirname(to));
+    const moved = SEP + literal(inside) + SEP + BEFORE.records;
+    const held = [
+      [new RegExp(moved + SEP + 'walk' + END, 'g'), (m, a, b, c) => a + inside + b + RECORDS + c + BEFORE.names.walk],
+      [new RegExp(moved + END, 'g'), (m, a, b) => a + inside + b + RECORDS],
+      [new RegExp(SEP + literal(BEFORE.work) + END, 'g'), (m, a) => a + WORK],
+    ];
+    for (const name of fs.readdirSync(to).filter((n) => n.endsWith('.json'))) {
+      const text = fs.readFileSync(path.join(to, name), 'utf8');
+      const now = held.reduce((t, [re, put]) => t.replace(re, put), text);
+      if (now !== text) fs.writeFileSync(path.join(to, name), now);
+    }
+  }
+  const work = path.join(root, BEFORE.work);
+  if (fs.existsSync(work) && !fs.existsSync(path.join(root, WORK))) fs.renameSync(work, path.join(root, WORK));
+}
+
+// Where the records are: { own, common }, the folder of this copy and the one of the repository
+// (the same one outside a copy made with `git worktree`). null outside a repository.
+function recordDirs(root) {
+  const out = git(root, ['rev-parse', '--git-path', RECORDS, '--git-common-dir']);
+  if (out === null) return null;
+  const [own, common] = out.split(/\r?\n/);
+  const dirs = { own: path.resolve(root, own), common: path.join(path.resolve(root, common), RECORDS) };
+  try { moveBefore(root, dirs); } catch (_) { /* what could not be moved stays where it was */ }
+  return dirs;
+}
 function stampFile(root) {
-  const dir = git(root, ['rev-parse', '--git-path', 'bstack-web']);
-  return dir === null ? null : path.join(path.resolve(root, dir), 'check.json');
+  const dirs = recordDirs(root);
+  return dirs === null ? null : path.join(dirs.own, 'check.json');
 }
 function readStamp(root) {
   try { return JSON.parse(fs.readFileSync(stampFile(root), 'utf8')); } catch (_) { return null; }
@@ -281,4 +331,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { FULL, QUICK, CHAIN, check, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, proofScript, readStamp, writeStamp, stampCovers, stampFile };
+module.exports = { FULL, QUICK, CHAIN, check, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, proofScript, readStamp, writeStamp, stampCovers, stampFile, recordDirs, RECORDS, WORK };

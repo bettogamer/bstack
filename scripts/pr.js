@@ -54,7 +54,7 @@ function spawnGh(args, root) {
   return { status: r.status === null ? 1 : r.status, out: (r.stdout || '').replace(/\s+$/, ''), err: (r.stderr || '').replace(/\s+$/, '') };
 }
 
-const file = (root) => { const d = checks.stampFile(root); return d === null ? null : path.join(path.dirname(d), 'deliver.json'); };
+const file = (root) => { const d = checks.stampFile(root); return d === null ? null : path.join(path.dirname(d), 'pr.json'); };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return null; } };
 const read = (root) => readJson(file(root));
 function write(root, value) {
@@ -244,7 +244,7 @@ function open(root, o, gh) {
 
   const push = git(root, ['push', '--set-upstream', o.remote, branch]);
   if (push.status !== 0) return { code: 1, lines: push.err.split('\n').slice(-6).map((l) => '  | ' + l).concat(['PR: ' + what + ' - the push of "' + branch + '" was rejected. Never force it: find out what is on the remote branch.']) };
-  const bodyFile = path.join(path.dirname(file(root)), 'deliver-body.md');
+  const bodyFile = path.join(path.dirname(file(root)), 'pr-body.md');
   fs.mkdirSync(path.dirname(bodyFile), { recursive: true });
   fs.writeFileSync(bodyFile, body);
   const before = prOf(root, gh, repo, branch);

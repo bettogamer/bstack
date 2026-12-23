@@ -93,7 +93,7 @@ test('start pins the change, uncommitted and new files included, and leaves one 
   assert.deepStrictEqual(Object.keys(r.reports).sort(), ['bugs', 'spec', 'standards']);
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(r.reports.spec, 'utf8')).criteria.map((c) => c.id), ['C1', 'C2']);
   assert.match(opened.lines.join('\n'), /C1 {2}the button downloads a file/);
-  assert.ok(r.folder.startsWith(path.join(root, '.bstack-web', 'review')), 'agents cannot write inside the git directory');
+  assert.ok(r.folder.startsWith(path.join(root, '.bstack', 'review')), 'agents cannot write inside the git directory');
   assert.doesNotMatch(sh(root, ['status', '--porcelain']), /bstack/, 'git ignores the work folder in this clone');
   assert.deepStrictEqual(run(root).files, ['app.test.ts', 'app.ts', 'new.ts']);
   go(root, { command: 'start', base: 'main' });
@@ -120,7 +120,7 @@ test('reports with no finding close the review at once', () => {
   assert.strictEqual(done.code, 0);
   assert.match(last(done), /^Review: CLOSED - the three reports hold no finding\.$/);
   assert.strictEqual(reviews.stampCovers(root).ok, true);
-  assert.strictEqual(fs.existsSync(path.join(root, '.bstack-web')), false, 'a closed review leaves the working tree');
+  assert.strictEqual(fs.existsSync(path.join(root, '.bstack')), false, 'a closed review leaves the working tree');
   assert.ok(fs.existsSync(path.join(reviews.readStamp(root).folder, 'standards.json')), 'and is kept in the git directory');
   assert.match(last(go(root, { command: 'close' })), /^Review: NOT CLOSED/);
 });
@@ -212,7 +212,7 @@ test('the review closes only when every finding has an answer and a note, and no
   assert.match(done.lines.join('\n'), /B2 {2}\[low, read, not run\].*\n {6}owner: local time or UTC\?/);
   assert.match(last(done), /^Review: CLOSED - 2 finding\(s\): 1 fixed, 0 declined, 1 for the owner\. The spec axis did not run\. What was fixed has not been reviewed again/);
   assert.deepStrictEqual([reviews.readStamp(root).fixed, reviews.readStamp(root).owner], [1, 1]);
-  assert.strictEqual(fs.existsSync(path.join(root, '.bstack-web')), false);
+  assert.strictEqual(fs.existsSync(path.join(root, '.bstack')), false);
   assert.ok(fs.existsSync(path.join(reviews.readStamp(root).folder, 'findings.json')));
 });
 

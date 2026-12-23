@@ -189,7 +189,7 @@ function glob(g) {
 // The other changes whose records live in this checkout: a build on another branch that still
 // exists and did not land, and a pull request from another branch that did not land.
 function liveElsewhere(root, branch, before) {
-  const d = readJson(path.join(path.dirname(file(root)), 'deliver.json'));
+  const d = readJson(path.join(path.dirname(file(root)), 'pr.json'));
   const live = [];
   if (before && before.branch !== branch && hasBranch(root, before.branch) && !(d && d.state === 'landed' && d.branch === before.branch)) live.push('the build of "' + before.branch + '"');
   if (d && d.state !== 'landed' && d.branch !== branch) live.push('the pull request ' + d.url);

@@ -28,8 +28,7 @@ const NAMES = [
     name: 'the plugins bstack-web, bstack-wow and bstack-client, and the files `.claude/bstack-web.json` and `.claude/bstack-client.json`',
     re: /bstack-(web|wow|client)(?![-\w]*-\$\{|-')/,
     only: {
-      'scripts/check.js': [WINDOWS, 'moves the records a version of before left in `bstack-web/` of the git directory'],
-      'scripts/review.js': [WINDOWS, 'removes the work folder `.bstack-web` a review of before left in the working tree'],
+      'scripts/check.js': [WINDOWS, 'moves the records a version of before left in `bstack-web/` of the git directory, and the work folder `.bstack-web` of an open review'],
       'scripts/scoreboard.js': [WINDOWS, 'counts the verdicts and the rules a transcript of bstack-wow holds'],
       'tests/records.test.js': [WINDOWS, 'proves the move of the records'],
       'tests/retro.test.js': [WINDOWS, 'a transcript of before, as it was written'],

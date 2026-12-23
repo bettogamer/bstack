@@ -28,8 +28,8 @@ function git(root, args) {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 function file(root) {
-  const d = git(root, ['rev-parse', '--git-common-dir']);
-  return d === null ? null : path.join(path.resolve(root, d), 'bstack-web', 'notes.json');
+  const dirs = checks.recordDirs(root);
+  return dirs === null ? null : path.join(dirs.common, 'notes.json');
 }
 // Every note, oldest first. A file that is there and cannot be read throws: written over, the
 // notes would be lost, which is what this script is for.

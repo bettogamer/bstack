@@ -72,8 +72,8 @@ function dir(root) {
   const d = checks.stampFile(root);
   return d === null ? null : path.dirname(d);
 }
-const runFile = (root) => path.join(dir(root), 'walk-run.json');
-const stampFile = (root) => path.join(dir(root), 'walk.json');
+const runFile = (root) => path.join(dir(root), 'proof-run.json');
+const stampFile = (root) => path.join(dir(root), 'proof.json');
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
 const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n'); };
 const readStamp = (root) => readJson(stampFile(root));
@@ -171,7 +171,7 @@ function start(root, o) {
   if (reads.error) return blocked(reads.error + '.');
 
   const now = o.now || new Date();
-  const evidence = path.join(dir(root), 'walk', stampName(now) + '-' + tree.slice(0, 8));
+  const evidence = path.join(dir(root), 'proof', stampName(now) + '-' + tree.slice(0, 8));
   fs.mkdirSync(evidence, { recursive: true });
   const report = path.join(evidence, 'report.json');
   writeJson(report, {
@@ -272,7 +272,7 @@ function startInGame(root, o, home) {
 
   const now = o.now || new Date();
   const id = 'proof-' + stampName(now);
-  const evidence = path.join(dir(root), 'walk', stampName(now) + '-' + tree.slice(0, 8));
+  const evidence = path.join(dir(root), 'proof', stampName(now) + '-' + tree.slice(0, 8));
   fs.mkdirSync(evidence, { recursive: true });
   writeJson(runFile(root), Object.assign({ driver: PG, state: 'open', tree, startedAt: now.toISOString(), criteriaFile: file, spec: spec.kind, criteria, clients,
     script: { file: scriptFile, named: p.script, id }, deploy: p.deploy, reader: p.reader, evidence }, reads.run(evidence)));
