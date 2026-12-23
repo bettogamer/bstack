@@ -92,7 +92,7 @@ test('a copy that is asked first writes down the main checkout too, and a folder
   const shop = product('shop', { API_PORT: 43100 });
   const a = copy(shop, 'fix-a');
   assert.strictEqual(of(a).env.API_PORT, 43110);
-  assert.strictEqual(held()[shop].slot, 0);
+  assert.strictEqual(held()[ports.keyOf(shop)].slot, 0);
 
   // Another project whose numbers meet the ones of the first: 43100 is the main checkout of
   // `shop` and 43110 its copy, so the first copy of this one is the third number.
@@ -105,7 +105,7 @@ test('a copy that is asked first writes down the main checkout too, and a folder
   const d = copy(shop, 'fix-d');
   assert.deepStrictEqual([of(b).env.API_PORT, of(d).env.API_PORT], [43130, 43150]);
 
-  assert.deepStrictEqual(ports.shared(blog, { env: { WEB_PORT: 43110 }, fixed: { DB_PORT: 9 } }).map((s) => [s.port, s.name, s.theirs, s.dir]), [[43110, 'WEB_PORT', 'API_PORT', a]]);
+  assert.deepStrictEqual(ports.shared(blog, { env: { WEB_PORT: 43110 }, fixed: { DB_PORT: 9 } }).map((s) => [s.port, s.name, s.theirs, s.dir]), [[43110, 'WEB_PORT', 'API_PORT', ports.keyOf(a)]]);
   assert.deepStrictEqual(ports.shared(shop, config.ports(shop)), []);
 });
 
@@ -119,7 +119,7 @@ test('a port a program listens on is not given, a folder that is gone holds noth
   const b = copy(root, 'fix-b');
   assert.strictEqual(of(b).slot, 1);
   sh(root, ['worktree', 'remove', '--force', b]);
-  assert.deepStrictEqual(Object.keys(ports.read().copies).sort(), [root, a].sort());
+  assert.deepStrictEqual(Object.keys(ports.read().copies).sort(), [root, a].map(ports.keyOf).sort());
   const c = copy(root, 'fix-c');
   assert.strictEqual(of(c).slot, 1);
 
@@ -129,11 +129,11 @@ test('a port a program listens on is not given, a folder that is gone holds noth
   // A project that lists none any more holds none.
   fs.writeFileSync(path.join(a, '.claude', 'bstack.json'), '{}');
   assert.strictEqual(of(a), null);
-  assert.strictEqual(a in ports.read().copies, false);
+  assert.strictEqual(ports.keyOf(a) in ports.read().copies, false);
   // And one that never listed any writes nothing.
   const plain = product('plain', undefined);
   assert.strictEqual(of(plain), null);
-  assert.strictEqual(plain in ports.read().copies, false);
+  assert.strictEqual(ports.keyOf(plain) in ports.read().copies, false);
 });
 
 test('the system is asked who listens on a port, and it is never told to stop it', async () => {
@@ -162,7 +162,7 @@ test('worktree.js add says the ports of the copy, --status says them again, and 
   assert.match(text(r), /Ports: E2E_PORT=3110, of this copy alone \(copy 1 of .*shop\).*`env E2E_PORT=3110 <command>`/);
   assert.match(text(r), /Ports: 54329 \(DB_PORT\) is written in the code and no variable changes it: two copies cannot run what takes it at the same time/);
   assert.match(text(r), /Prepare:.*the files git ignores\)\./);
-  assert.strictEqual(held()[dir].env.E2E_PORT, 3110);
+  assert.strictEqual(held()[ports.keyOf(dir)].env.E2E_PORT, 3110);
 
   assert.match(text(go(dir, '--status')), /Ports: E2E_PORT=3110, of this copy alone/);
   assert.match(text(go(root, '--status')), /Ports: E2E_PORT=3100, the ones of the project: the main checkout keeps them[\s\S]*Worktree: MAIN/);
@@ -173,7 +173,7 @@ test('worktree.js add says the ports of the copy, --status says them again, and 
   const gone = go(dir, 'remove');
   assert.strictEqual(gone.code, 0, text(gone));
   assert.match(text(gone), /removed.*Its ports are free again\./);
-  assert.strictEqual(dir in held(), false);
+  assert.strictEqual(ports.keyOf(dir) in held(), false);
   assert.match(text(go(root, 'add', '--branch', 'fix-next', '--base', 'main')), /Ports: E2E_PORT=3110, of this copy alone/);
 
   // A project that lists no port is told nothing about them.
@@ -277,14 +277,14 @@ test('setup finds the ports in the tests, leaves the ones of development out, an
   assert.match(text(r), /Note: 54329 \(DB_PORT\) is in the range the system hands out to any program \(49152 and up\)/);
   assert.match(text(r), /NOT WRITTEN - seen with two numbers: TWO_PORT=5001 \(apps\/web\/e2e\/other\.ts\), TWO_PORT=5002/);
   assert.match(text(r), /Also in the code, outside the tests, and not written: POSTGRES_HOST_PORT 5432 \(infra\/compose\.yaml\), DEV_PORT 3000 \(src\/server\.ts\)/);
-  assert.strictEqual(fs.existsSync(process.env.BSTACK_PORTS_FILE) && root in held(), false);
+  assert.strictEqual(fs.existsSync(process.env.BSTACK_PORTS_FILE) && ports.keyOf(root) in held(), false);
 
   // Told, a number wins over what was seen; written, the main checkout holds them on this machine.
   const w = go(root, '--write', '--ports', 'TWO_PORT=5001,E2E_PORT=3300', '--fixed-ports', 'STORE_PORT=54330');
   assert.strictEqual(w.code, 0, text(w));
   assert.deepStrictEqual(config.ports(root), { env: { CONTRACT_API_PORT: 3200, E2E_API_PORT: 43100, E2E_PORT: 3300, TWO_PORT: 5001 }, fixed: { DB_PORT: 54329, STORE_PORT: 54330 } });
   assert.match(text(w), /Ports: written down for .*shop in .*bstack-ports\.json/);
-  assert.deepStrictEqual([held()[root].slot, held()[root].env.E2E_PORT], [0, 3300]);
+  assert.deepStrictEqual([held()[ports.keyOf(root)].slot, held()[ports.keyOf(root)].env.E2E_PORT], [0, 3300]);
   assert.match(last(go(root, '--ports', 'e2e=3100')), /NOT WRITTEN - --ports takes <NAME>=<port>/);
   assert.match(last(go(root, '--fixed-ports', 'DB=0')), /NOT WRITTEN - --fixed-ports takes/);
   // Run again, the file is what it says: a port the owner took out of it is named, not put back.

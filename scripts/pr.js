@@ -95,6 +95,10 @@ function parseArgs(argv) {
   return o;
 }
 
+// How a folder is written in what this prints: git names a folder of Windows with `/` and
+// path.join with `\`. A folder is said the way the system writes it, as pause.js does.
+const folder = (dir) => path.resolve(dir);
+
 // `owner/name` of a GitHub remote, from its URL, or null.
 function slug(url) {
   const m = String(url || '').trim().match(/github\.com[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i);
@@ -321,7 +325,7 @@ function look(root, o, gh) {
   const got = current(root, 'NOT WATCHED');
   if (got.error) return got.error;
   const { d } = got;
-  const who = '"' + d.branch + '" in ' + root + ': ';
+  const who = '"' + d.branch + '" in ' + folder(root) + ': ';
   const pr = prOf(root, gh, d.repo, String(d.number));
   if (pr && pr.state === 'MERGED') return { code: 0, lines: ['PR: MERGED - ' + who + d.url + ' is already merged. Run `landed`.'] };
   if (pr && pr.headRefOid && pr.headRefOid !== d.sha) return refused('NOT WATCHED', who + 'the pull request is at ' + pr.headRefOid.slice(0, 8) + ' and what was delivered is ' + d.sha.slice(0, 8) + '. Somebody pushed to the branch another way; deliver it again with `open`.');
@@ -475,9 +479,9 @@ function landed(root, o, gh) {
   }
   for (const c of copies.list(root)) {
     const k = c.gone || copies.same(c.dir, root) ? null : read(c.dir);
-    if (k && k.state === 'open' && k.on && k.on.branch === d.branch) lines.push('Stacked: ' + k.url + ' ("' + k.branch + '", in ' + c.dir + ') was opened against this branch and waited for it. Its `merge` moves it to "' + d.base + '" now, when the owner asks.');
+    if (k && k.state === 'open' && k.on && k.on.branch === d.branch) lines.push('Stacked: ' + k.url + ' ("' + k.branch + '", in ' + folder(c.dir) + ') was opened against this branch and waited for it. Its `merge` moves it to "' + d.base + '" now, when the owner asks.');
   }
-  if (!copies.isMain(root)) lines.push('Copy: once the lines above are committed where they live, `worktree.js remove --repo ' + root + '` removes this copy and its branch and keeps its records. Stop first what you started in it (a server, a watcher).');
+  if (!copies.isMain(root)) lines.push('Copy: once the lines above are committed where they live, `worktree.js remove --repo ' + folder(root) + '` removes this copy and its branch and keeps its records. Stop first what you started in it (a server, a watcher).');
   lines.push('Next: what the recipe says comes after a merge (the deploy to look at, the branch to clean). The merged code is deployed code only when you have seen it answer.');
   return { code: 0, lines };
 }
