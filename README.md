@@ -8,7 +8,7 @@ bstack is one plugin with the same steps in any project:
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The workflow, the same in any project: a short spec the owner approves, each criterion built test first, a review and a proof by agents that did not write the code, and a pull request the owner merges. Around it, the tools: a plan in phases, decision records, the reading of screens, the record of what a client said, a retrospective and a scoreboard. What a technology adds is under `tech/`: a web project (`tech/web/`) and a World of Warcraft addon (`tech/wow/`). | v0.26.0 (one hook with eleven rules, the rule about deploying before a proof in the game, a session size notice, a notice of the next step, a notice of the errors the test bench saved, seventeen skills, eight agents) |
+| `bstack` | The workflow, the same in any project: a short spec the owner approves, each criterion built test first, a review and a proof by agents that did not write the code, and a pull request the owner merges. Around it, the tools: a plan in phases, decision records, the reading of screens, the record of what a client said, a retrospective and a scoreboard. What a technology adds is under `tech/`: a web project (`tech/web/`) and a World of Warcraft addon (`tech/wow/`). | v0.26.1 (one hook with eleven rules, the rule about deploying before a proof in the game, a session size notice, a notice of the next step, a notice of the errors the test bench saved, seventeen skills, eight agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
 What a technology needs is an adapter and what it knows, under `tech/`, never a step of its own. World of Warcraft came in that way, and so did what a client says: both were plugins of their own once, and whoever still has one of those installed uninstalls it (with both installed, its rules would run twice).
@@ -77,7 +77,7 @@ The file of an addon, as `setup.js` writes it for one that is registered in Prov
 
 **Models.** Three layers, and the last one that names a model wins: the default (`fable` for the session of `write-spec`, `opus` for the session of `build-from-spec`, and the model each agent names in its own file), the file of the person (`~/.claude/bstack.json`, for all their projects) and the file of the project. `setup.js models` prints the table of who names each one; `models --user spec=opus` and `models --project builder=sonnet` write, and an empty value removes. The `Model:` line of `next.js` names a second model, the next one down of `fable`, `opus`, `sonnet`, `haiku`, for the day the first is not available: bstack cannot see a quota, so it tells the person what to change to. An agent takes `inherit` to run on the model of the session. When somebody changed the model of an agent, the `start` of its step prints a `Launch:` line and the agent that hands out the work passes that model. Only the defaults are tested: no measurement compares what a reader finds or a builder builds on another model.
 
-## The tools (v0.26.0)
+## The tools (v0.26.1)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -241,7 +241,7 @@ Two agents came with it. They carry no project context of their own: each reads 
 
 `inspect` is gone: a screen of an addon is read by `screen-reviewer`, on `opus` unless `setup.js models` names another. An addon the test bench does not know keeps the check, the two agents and `fix`; a proof in the game needs it registered in ProvingGrounds.
 
-## The steps of a change (v0.26.0)
+## The steps of a change (v0.26.1)
 
 The steps act in a git repository of a technology bstack knows (`scripts/lib/tech.js`): a web project, whose root `package.json` declares a `check` or a `check:full` script, or a World of Warcraft addon, which has a `.toc` of its own.
 
