@@ -18,7 +18,7 @@ It answers 0 only for a change that landed. Copy the steps to your task list.
 
 ## 1. Find the recipe
 
-The recipe is a skill of the project named `pr-<app>` (`deliver-<app>` in a project set up before the step was renamed): the remote and the base branch, how
+The recipe is a skill of the project named `pr-<app>`: the remote and the base branch, how
 a title is written, how the merge is made, what to look at after it, what is never touched.
 Look for it in `.claude/skills/` of the repository you are in and of the product repository. If
 there is none, write it first (last section).
