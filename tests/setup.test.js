@@ -247,3 +247,17 @@ test('the folder of the notes of a pause is shown, and written only when it is n
   assert.match(line(go(root), 'Handoff'), /^Handoff: notes\/pause\. /);
   assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, config.FILE), 'utf8'))).slice(0, 2), ['handoff', 'language']);
 });
+
+test('when a change gets a copy is written only when somebody chose it, and only as one of its three words', () => {
+  const here = repo(Object.assign({ 'package.json': WEB }, ENGLISH));
+  let r = go(here);
+  assert.match(line(r, 'Worktree:'), /^Worktree: when-needed \(what a project that names nothing gets\)/);
+  assert.strictEqual(r.file.worktree, undefined);
+  assert.match(last(go(here, '--worktree', 'sometimes')), /NOT WRITTEN - --worktree is never, when-needed, always, and "sometimes" is none of them/);
+  r = go(here, '--worktree', 'always', '--write');
+  assert.strictEqual(config.worktree(here), 'always');
+  assert.match(line(go(here), 'Worktree:'), /^Worktree: always \(the file says so\): every change is built in a copy of its own/);
+  const odd = go(repo(Object.assign({ 'package.json': WEB, '.claude/bstack.json': { worktree: 'sometimes' } }, ENGLISH)));
+  assert.match(line(odd, 'Worktree:'), /Left out: "sometimes"/);
+  assert.strictEqual(odd.file.worktree, undefined);
+});

@@ -631,6 +631,50 @@ test('a change built in a worktree is seen from the main checkout, with the fold
   assert.match(nextLine(at(t.home)), /^Next: build-from-spec - .*approved and nothing was built/);
 });
 
+test('the note of a pause left for a change in a copy is said from the main checkout', () => {
+  // Two repositories: the note is in the one sessions open in, by the branch of the copy.
+  const t = setup();
+  approve(t.spec);
+  const dir = worktree(t, 'feat');
+  build(dir, 'start', '--spec', t.spec);
+  fs.mkdirSync(path.join(t.home, 'docs', 'handoff'), { recursive: true });
+  fs.writeFileSync(path.join(t.home, 'docs', 'handoff', 'feat.md'), 'x\n');
+  assert.ok(at(t.home).lines.some((l) => l.startsWith('Handoff: docs/handoff/feat.md (')), at(t.home).lines.join('\n'));
+  // One repository: the note was written in the copy, with the change.
+  const own = repo('bstack-next-own-', { name: 'app', scripts: { 'check:full': 'x' } });
+  writeJson(path.join(own, '.claude', 'bstack.json'), {});
+  sh(own, ['add', '-A']);
+  sh(own, ['commit', '-q', '-m', 'chore: bstack']);
+  const copy = path.join(tmp('bstack-next-own-copy-'), 'feat');
+  sh(own, ['worktree', 'add', '-q', copy, '-b', 'feat']);
+  build(copy, 'start', '--spec', t.spec);
+  const note = path.join(copy, 'docs', 'handoff', 'feat.md');
+  fs.mkdirSync(path.dirname(note), { recursive: true });
+  fs.writeFileSync(note, 'x\n');
+  assert.ok(at(own).lines.some((l) => l.startsWith('Handoff: ' + note + ' (')), at(own).lines.join('\n'));
+});
+
+test('asked about a copy from the repository that names the product, the project is read from its file', () => {
+  const t = setup({ models: { build: 'sonnet' } });
+  approve(t.spec);
+  const dir = worktree(t, 'feat');
+  const cli = (cwd) => spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'next.js'), '--repo', dir], { cwd, encoding: 'utf8' }).stdout;
+  assert.match(cli(t.home), /Next: build-from-spec - .*01-export\.md is approved[\s\S]*runs on sonnet/);
+  assert.doesNotMatch(cli(t.home), /^Setup:/m);
+  assert.match(cli(os.tmpdir()), /^Setup: /m, 'from anywhere else nobody says whose product it is');
+});
+
+// DNexus, 2026-12-23: 11 of its 12 copies were of changes that had landed.
+test('the copies of changes that landed are counted until they are removed', () => {
+  const t = setup();
+  const dir = worktree(t, 'feat');
+  assert.ok(!at(t.home).lines.some((l) => l.startsWith('Copies:')));
+  writeJson(delivers.file(dir), { state: 'landed', branch: 'feat', sha: sh(dir, ['rev-parse', 'HEAD']), url: 'U', remote: 'fork', base: 'main' });
+  assert.ok(at(t.home).lines.some((l) => l.startsWith('Copies: 1 of changes that landed is still on disk. `worktree.js remove --landed`')), at(t.home).lines.join('\n'));
+  sh(t.product, ['worktree', 'remove', '--force', dir]);
+  assert.ok(!at(t.home).lines.some((l) => l.startsWith('Copies:')));
+});
+
 test('a change under way here comes first, and the one in a worktree is one more line', () => {
   const t = setup();
   const second = path.join(t.home, 'docs', 'specs', '02-labels.md');

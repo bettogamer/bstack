@@ -74,7 +74,9 @@ change is read. `off` is the owner's to ask for, never yours to propose so that 
 **When an agent walks it.** Launch the `bstack:acceptance-tester` agent. Give it the path of
 the product repository, the path of the recipe, and the output of `start` as it is (criteria,
 evidence folder, report). Give it nothing else: no summary of the change, no diff, no "this
-should work". When `start` printed a `Launch:` line for the acceptance tester or for the
+should work". When the change is in a copy of its own, the copy is that repository: the
+application is launched from it, with the ports and the data the recipes give a copy, so that the
+walk never lands on the code of another change. When `start` printed a `Launch:` line for the acceptance tester or for the
 screen reviewer, launch that one on the model it names.
 
 **When the owner walks it.** Read the `Knowledge:` file `start` names, then rewrite the table

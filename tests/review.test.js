@@ -304,3 +304,15 @@ test('start names the default standards when the standards axis reads, and not f
   const fix = go(root, { command: 'start', base: 'main', axes: ['bugs'] }).lines;
   assert.ok(!fix.some((l) => l.startsWith('Standards: ')));
 });
+
+test('the review of a copy departs from what its change started from, and a --base still wins', () => {
+  const root = makeRepo();
+  const copies = require('../scripts/lib/copies.js');
+  copies.write(root, { branch: 'other', from: 'main' });
+  assert.match(last(go(root, { command: 'start' })), /needs --base/, 'the record of another branch is not read');
+  copies.write(root, { branch: sh(root, ['rev-parse', '--abbrev-ref', 'HEAD']), from: 'main' });
+  const r = go(root, { command: 'start' });
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.strictEqual(run(root).base, 'main');
+  assert.match(last(go(root, { command: 'start', base: 'nope' })), /"nope" is not a commit/);
+});

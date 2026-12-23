@@ -40,8 +40,21 @@ go in one `fix`; then `notes.js answer <ID> --fixed <commit>`. The ones that sta
 ## A change in a worktree, and a build that waits
 
 Every copy of the product made with `git worktree` keeps its own records, and the script reads
-them all. A line starting with `Worktree:` says the change it names is in another folder: do the
-step there, with that folder as the repository, not in the one the session opened in.
+them all. A line starting with `Worktree:` says the change it names is in another folder: that
+folder is `<product repository>` in every command of the step (`--repo`) and in what you give
+each agent. The session does not move.
+
+One session can carry two changes. Then:
+
+- Every message about one of them opens with its name, so the owner never has to guess which.
+- What ends in the background for the other (a `watch`, a check) is one message, and you go back
+  to the step you were in. A red pull request of the other is told and not taken up: the owner
+  says whether it goes now or when this step closes.
+- A change on top of a pull request that has not landed is only for one that needs its code.
+
+A line starting with `Copies:` counts the copies of changes that landed and are still on disk.
+Tell the owner in one line when nothing is under way, and remove them when they say so: what git
+ignores in a copy goes with it.
 
 A build left on another branch is not always what comes next. When the signed plan puts a phase
 that is still planned before the one it builds, the script says the phase of the plan and names

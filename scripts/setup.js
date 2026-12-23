@@ -8,6 +8,7 @@
 //       [--product <dir>] [--specs <dir>] [--code-language en] [--screen-languages es,en]
 //       [--client [<folder>]]                        the project has a client; the record goes in docs/client, or there
 //       [--handoff <folder>]                         where the note of a pause is kept, when it is not docs/handoff
+//       [--worktree never|when-needed|always]        when a change is built in a copy of its own (worktree.js)
 //       an addon, proven in the game:  [--proof-script <file>] [--proof-clients forever,retail]
 //                                      [--proof-deploy "<command with {client}>"] [--proof-reader "<command with {client} and {script}>"]
 //   node setup.js models [--repo <dir>]                the model of every session and agent, and who names it
@@ -27,8 +28,8 @@ const checks = require('./check.js');
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 
-const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
-const ORDER = ['product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'models'];
+const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--worktree <never|when-needed|always>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
+const ORDER = ['product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'worktree', 'models'];
 const STEPS = ['spec', 'build', 'review', 'proof', 'pr', 'screen-review'];
 const CODE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|go|rs|java|kt|swift|lua|php|cs|sql)$/;
 const NOT_OURS = /(^|\/)(node_modules|vendor|libs|dist|build|\.claude|test-results)\//;
@@ -57,7 +58,7 @@ const unix = (p) => p.split(path.sep).join('/');
 const refused = (why) => ({ code: 1, lines: ['Setup: NOT WRITTEN - ' + why] });
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, client: null, handoff: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
+  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, client: null, handoff: null, worktree: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
@@ -68,6 +69,7 @@ function parseArgs(argv) {
     else if (a === '--screen-languages') o.screens = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
     else if (a === '--client') o.client = argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true;
     else if (a === '--handoff') o.handoff = argv[++i];
+    else if (a === '--worktree') o.worktree = argv[++i] || '';
     else if (a === '--proof-script') o.proofScript = argv[++i];
     else if (a === '--proof-clients') o.proofClients = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
     else if (a === '--proof-deploy') o.proofDeploy = argv[++i];
@@ -313,6 +315,17 @@ function look(o) {
 
   // What only the owner writes: kept as it is.
   for (const k of ['check', 'fix', 'design']) if (had[k] !== undefined) { file[k] = had[k]; lines.push(k[0].toUpperCase() + k.slice(1) + ': ' + JSON.stringify(had[k]) + ' (kept)'); }
+
+  // When a change gets a copy of its own. Written only when somebody chose it.
+  const chosen = o.worktree !== null ? o.worktree.trim() : had.worktree;
+  if (o.worktree !== null && !config.WORKTREE.includes(chosen)) return refused('--worktree is ' + config.WORKTREE.join(', ') + ', and "' + chosen + '" is none of them.');
+  const copies = { never: 'one change at a time, in the main checkout', 'when-needed': 'a change gets a copy of its own only while another is under way in the main checkout', always: 'every change is built in a copy of its own, and the main checkout stays on its base branch' };
+  if (config.WORKTREE.includes(chosen)) {
+    file.worktree = chosen;
+    lines.push('Worktree: ' + chosen + ' (' + (o.worktree !== null ? 'told' : 'the file says so') + '): ' + copies[chosen] + '.');
+  } else {
+    lines.push('Worktree: when-needed (what a project that names nothing gets): ' + copies['when-needed'] + '. --worktree <always|never> chooses another.' + (chosen === undefined ? '' : ' Left out: ' + JSON.stringify(chosen) + ', which is none of ' + config.WORKTREE.join(', ') + '.'));
+  }
 
   // The models: one equal to the default is left out, so that the file of the person and a
   // later default still reach this project.

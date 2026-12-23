@@ -12,6 +12,14 @@ Written for an agent that has never seen this application and reads this in the 
 What a feature branch is called and what it starts from. How a commit message is written here,
 with a real example. Who pushes and when.
 
+## A copy of its own
+
+A copy made with `git worktree` holds only what git tracks. What makes it ready, in order and
+with the exact commands: the install; each file git ignores that the application needs, and
+where it is copied from (never its content here); the ports, the database and any other thing two
+copies would share, and how this one gets its own. How long it takes, how to see it is ready,
+and what to stop or drop before the copy is removed.
+
 ## Running one test
 
 For each level the specs of this project name (unit, integration, contract, browser): the exact

@@ -67,6 +67,26 @@ test('a copy starts from the base as the remote has it, in one folder next to th
   assert.match(last(from(dir, t, '--status')), /on "fix-total" from fork\/main/);
 });
 
+// `EnterWorktree` takes a worktree of the repository the session is in and refuses any other (tried 2026-12-23).
+test('a session of its own in the copy is offered only where the session can enter it', () => {
+  const t = setup();
+  const apart = go(t, 'add', '--branch', 'fix-a', '--base', 'main');
+  assert.doesNotMatch(text(apart), /EnterWorktree/);
+  assert.match(last(apart), /^Next: every script and every agent of this change takes this folder as the repository \(`--repo .*fix-a`\); the session stays where it is/);
+  writeJson(path.join(t.root, '.claude', 'bstack.json'), {});
+  const own = worktrees.worktree(Object.assign(worktrees.parseArgs(['--repo', t.root, 'add', '--branch', 'fix-b', '--base', 'main']), { cwd: t.root }));
+  assert.match(text(own), /Optional: .*open a new tab .*`EnterWorktree` tool, with `path` .*shop-worktrees.fix-b\./);
+});
+
+test('the main checkout is found from any copy, and a folder that is no copy is its own', () => {
+  const t = setup();
+  go(t, 'add', '--branch', 'fix/a', '--base', 'main');
+  const dir = path.join(path.dirname(t.root), 'shop-worktrees', 'fix-a');
+  assert.strictEqual(fs.realpathSync(config.mainOf(dir)), t.root);
+  assert.strictEqual(config.mainOf(t.root), t.root);
+  assert.strictEqual(config.mainOf(t.project), t.project);
+});
+
 test('a change that needs a pull request that has not landed starts from its branch, and never from one that landed', () => {
   const t = setup();
   const first = path.join(path.dirname(t.root), 'shop-worktrees', 'fix-a');

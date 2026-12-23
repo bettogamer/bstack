@@ -21,6 +21,9 @@ commit, a review in its `record`, a proof in its verdict. Start nothing that can
 node "${CLAUDE_PLUGIN_ROOT}/scripts/pause.js" start --repo <the repository the session is in>
 ```
 
+When the change is in a copy of its own, give the copy as `--repo`, here and in step 4: the note
+is named after the branch that folder is on. With two changes under way, one note for each.
+
 What it prints under "The records already say this" stays out of the note. Each loose end says
 what to do with it: do that now. Work that is half done is not committed to leave the tree
 clean; its files are named in the note with what is missing. If the owner goes on at another

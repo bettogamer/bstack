@@ -39,6 +39,11 @@ Each `NOT SEEN` line names the flag that answers it. Run the script again with t
   say, ask the owner. An addon the test bench does not know is registered there first, and
   that is theirs to do.
 
+The `Worktree:` line says when a change is built in a copy of the product of its own. Do not ask
+about it: it has a usual answer. Tell the owner the other two in one line, and pass `--worktree`
+when they choose: `always` suits a project whose pull requests wait many minutes for their
+checks, `never` one where two copies cannot run or a copy costs too much disk.
+
 Ask in one message everything that is theirs to answer. When the owner says something the
 script saw is wrong, their word goes in with the flag.
 

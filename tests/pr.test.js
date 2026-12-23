@@ -270,19 +270,19 @@ test('watching ends in ready, red or waiting, and a failed check gets one new ru
   go(t, fake, ...openArgs(t));
   let r = go(t, fake, 'watch');
   assert.strictEqual(r.code, 0, r.lines.join('\n'));
-  assert.match(last(r), /READY - every check is green.*The merge is theirs to ask for/);
+  assert.match(last(r), /READY - "feat" in .*: every check is green.*The merge is theirs to ask for/);
   assert.match(go(t, fake, '--status').lines[0], /OPEN - .*checks green/);
 
   fake.s.checks = [{ name: 'check', bucket: 'pass', link: 'L1' }, { name: 'full', bucket: 'pending', link: 'L2' }];
-  assert.match(last(go(t, fake, 'watch')), /WAITING - 1 check\(s\) still running/);
+  assert.match(last(go(t, fake, 'watch')), /WAITING - "feat" in .*: 1 check\(s\) still running/);
 
   fake.s.checks = [{ name: 'check', bucket: 'pass', link: 'L1' }, { name: 'full', bucket: 'fail', link: 'https://ci/full' }];
   r = go(t, fake, 'watch');
   assert.strictEqual(r.code, 1);
-  assert.match(r.lines.join('\n'), /fail {4}full {2}https:\/\/ci\/full\nPR: RED - 1 check\(s\) failed/);
+  assert.match(r.lines.join('\n'), /fail {4}full {2}https:\/\/ci\/full\nPR: RED - "feat" in .*: 1 check\(s\) failed/);
   assert.match(last(go(t, fake, 'watch', '--rerun')), /NOT RERUN.*no failed run/);
   fake.s.failedRuns = [41];
-  assert.match(last(go(t, fake, 'watch', '--rerun')), /RERUN - 1 failed run\(s\) started again, once/);
+  assert.match(last(go(t, fake, 'watch', '--rerun')), /RERUN - "feat" in .*: 1 failed run\(s\) started again, once/);
   assert.ok(fake.calls.includes('run rerun 41 -R acme/shop --failed'));
   assert.match(last(go(t, fake, 'watch', '--rerun')), /NOT RERUN.*already had their one new run/);
   assert.match(last(go(t, fake, 'watch')), /RED.*already used for this commit/);
@@ -404,7 +404,7 @@ test('a change on top of a pull request that has not landed is opened against it
 
   // Its checks are read once, with no waiting, alone or with those of every copy.
   assert.match(last(run('watch', '--once')), /PR: READY/);
-  assert.match(run('checks').lines.join('\n'), /"feat" in .*, on top of https:\/\/github\.com\/acme\/shop\/pull\/5:\n {2}PR: READY/);
+  assert.match(run('checks').lines.join('\n'), /^PR: READY - "feat" in .*It is on top of https:\/\/github\.com\/acme\/shop\/pull\/5\.$/);
   assert.strictEqual(fake.calls.some((c) => c.includes('--watch')), false);
 
   assert.match(last(run('merge')), /NOT MERGED.*builds on https:\/\/github\.com\/acme\/shop\/pull\/5, which is OPEN and not merged.*That one lands first/);
@@ -424,4 +424,54 @@ test('a pull request somebody moved to another branch is not merged there', () =
   assert.strictEqual(run(...openArgs(t)).code, 0);
   fake.s.pr.baseRefName = 'other';
   assert.match(last(run('merge')), /NOT MERGED.*opened against "other" and this change was delivered into "main"/);
+});
+
+// The owner, 2026-12-23: "what happens when the watch of a pull request ends and the session is in
+// the middle of another change?"
+test('the checks of one change say which change they are of, and that the one under way is not left for them', () => {
+  const t = setup();
+  const fake = fakeGh(t);
+  assert.strictEqual(go(t, fake, ...openArgs(t)).code, 0);
+  assert.doesNotMatch(go(t, fake, 'watch').lines.join('\n'), /Apart:/, 'one change alone needs no such line');
+  const dir = path.join(tmp('bstack-deliver-copy-'), 'labels');
+  sh(t.root, ['worktree', 'add', '-q', dir, '-b', 'labels', 'main']);
+  assert.doesNotMatch(go(t, fake, 'watch').lines.join('\n'), /Apart:/, 'nor does a copy nobody builds in');
+  writeJson(builds.file(dir), { branch: 'labels', state: 'open', specFile: t.spec, criteria: [], slices: {} });
+
+  const ready = go(t, fake, 'watch');
+  assert.strictEqual(ready.code, 0);
+  assert.ok(ready.lines.some((l) => l.startsWith('PR: READY - "feat" in ' + t.root + ': ')), ready.lines.join('\n'));
+  assert.ok(last(ready).startsWith('Apart: this is about "feat" and nothing else. Also under way: "labels" in ' + dir + '.'), last(ready));
+  fake.s.checks = [{ name: 'full', bucket: 'fail', link: 'L' }];
+  assert.match(last(go(t, fake, 'watch')), /^Apart: .*A red one is told and not taken up: the owner says whether it goes now/);
+
+  // Asked from the other copy, `checks` says the same, once.
+  const all = delivers.deliver(delivers.parseArgs(['--repo', dir, 'checks']), fake.gh).lines;
+  assert.strictEqual(all.length, 2, all.join('\n'));
+  assert.ok(all[0].startsWith('PR: RED - "feat" in ' + t.root + ': '));
+  assert.ok(all[1].startsWith('Apart: under way now: "labels" in ' + dir + '.'));
+
+  // A change that was delivered and only waits for its checks is not one under way.
+  writeJson(delivers.file(dir), { state: 'open', branch: 'labels', sha: sh(dir, ['rev-parse', 'HEAD']), repo: 'acme/shop', number: 7, url: 'U' });
+  assert.doesNotMatch(go(t, fake, 'watch').lines.join('\n'), /Apart:/);
+});
+
+test('`landed` names the pull request that waited for this one, and the copy to remove', () => {
+  const t = setup();
+  const fake = fakeGh(t);
+  // The change is in a copy, and another one is stacked on its branch.
+  sh(t.root, ['checkout', '-q', 'main']);
+  const dir = path.join(tmp('bstack-deliver-copy-'), 'feat');
+  sh(t.root, ['worktree', 'add', '-q', dir, 'feat']);
+  const up = path.join(path.dirname(dir), 'labels');
+  sh(t.root, ['worktree', 'add', '-q', up, '-b', 'labels', 'feat']);
+  const sha = sh(dir, ['rev-parse', 'HEAD']);
+  sh(dir, ['push', '-q', 'fork', 'feat:main']);
+  writeJson(delivers.file(dir), { state: 'merged', branch: 'feat', remote: 'fork', base: 'main', repo: 'acme/shop', number: 7, url: 'https://github.com/acme/shop/pull/7', sha });
+  writeJson(delivers.file(up), { state: 'open', branch: 'labels', remote: 'fork', base: 'main', repo: 'acme/shop', number: 8, url: 'https://github.com/acme/shop/pull/8', sha, on: { branch: 'feat', number: 7, url: 'https://github.com/acme/shop/pull/7' } });
+  fake.s.pr = { number: 7, state: 'MERGED', url: 'https://github.com/acme/shop/pull/7', headRefOid: sha, mergeCommit: { oid: sha } };
+  const r = delivers.deliver(delivers.parseArgs(['--repo', dir, 'landed']), fake.gh);
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.ok(r.lines.some((l) => l.startsWith('Stacked: https://github.com/acme/shop/pull/8 ("labels", in ' + up + ') was opened against this branch')), r.lines.join('\n'));
+  assert.ok(r.lines.some((l) => l.startsWith('Copy: ') && l.includes('`worktree.js remove --repo ' + dir + '`')), r.lines.join('\n'));
 });

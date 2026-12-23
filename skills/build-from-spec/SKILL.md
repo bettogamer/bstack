@@ -27,14 +27,28 @@ there is none, write it first (last section).
 
 ## 2. Open the build
 
-On a branch of its own, named as the recipe says:
+On a branch of its own, named as the recipe says. The change gets a copy of the product of its
+own when the project says `"worktree": "always"` in `.claude/bstack.json`, or when another change
+is under way in the checkout. Then the copy comes first, and it makes the branch:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree.js" add --branch <branch> --base <base> --remote <remote> --project <the repository the session is in> --repo <product repository>
+```
+
+- The base and the remote are the ones of the recipe `pr-<app>`. Only when the change needs the
+  code of a pull request that has not landed, `--on <its branch>` goes in their place.
+- Make the copy ready as the recipe says (its section on a copy) before the first test.
+- From here to the merge, the folder it printed is `<product repository>` in every command, in
+  every skill and in what you give each agent. The session stays where it is.
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" start --spec <spec file> --project <the repository the session is in> --repo <product repository>
 ```
 
 When it answers that another change is under way in this checkout, do not delete or edit its
-records, and tell the owner there are two changes open and where each one lives.
+records: make the copy, and tell the owner there are two changes open and where each one lives.
+In a project that says `never`, the change waits for the other to land. How one session carries
+two changes is in the `whats-next` skill.
 
 ## 3. Cut the slices
 
@@ -112,7 +126,8 @@ and what they start from; the command that runs a single test file at each level
 integration, browser) and how long each takes; where tests live and how they are named; what
 comes first inside a slice when the project has an order (a contract before its code, a
 migration before its query); the quick check to run before a commit; how commits are written;
-what a builder must never touch. Write `.claude/skills/build-<app>/SKILL.md` from
+what a builder must never touch; how a second copy of the repository is made ready to run (the
+install, the files git ignores, ports and data of its own). Write `.claude/skills/build-<app>/SKILL.md` from
 `${CLAUDE_SKILL_DIR}/recipe-template.md`, with real commands and paths, nothing left as a
 placeholder. The standards of the project stay where the review recipe points: name here only
 the few a builder breaks by not knowing them.

@@ -60,13 +60,18 @@ opens the pull request; you never run `git push` or `gh pr create` for this. Wha
 goes back to the step it names, not around it. Once per change:
 every push starts the checks of the pull request again.
 
+A change made on top of a pull request that has not landed is opened against the branch of that
+one, with the same `--base` in the command: the script does it and says so in a `Stacked:` line.
+Tell the owner which one merges first.
+
 ## 4. Watch
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" watch --repo <product repository>
 ```
 
-In the background: it waits for the checks. Then:
+In the background: it waits for the checks, and nothing else does. Another change can start
+meanwhile, in a copy of its own. When it ends:
 
 - **READY**: one message to the owner with the link and the "For you" part of the page, word
   for word. Then stop. Green checks do not ask for a merge. What the owner answers to a note of
@@ -78,6 +83,17 @@ In the background: it waits for the checks. Then:
   failure is the owner's to hear about, with the log.
 - **WAITING**: run `watch` again.
 
+An `Apart:` line comes when another change is under way. If this session is in the middle of that
+one, what `watch` said is one message to the owner that opens with the name of the change it is
+about, and you go back to the step you were in. A RED is told the same way and not taken up: ask
+whether it goes now or when this step closes.
+
+When the owner asks how their pull requests stand, read them all once, without waiting:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" checks --repo <product repository>
+```
+
 ## 5. Merge, when the owner asks
 
 The merge is the owner's second gate. When their message asks for it by name:
@@ -88,7 +104,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" merge --method <as the recipe says> -
 
 An answer to
 something the page asked ("take the shop's time zone") is not a merge: that is a change, and it
-goes through `build-from-spec` first. If the owner merged it themselves, skip this step.
+goes through `build-from-spec` first. If the owner merged it themselves, skip this step. With
+more than one pull request open, be sure which one they mean before you merge. One on top of
+another waits for the one below; `merge` then moves it to the base by itself.
 
 ## 6. Land
 
@@ -104,6 +122,17 @@ Then what the recipe says comes after a merge: look at the deploy until the new 
 tell the owner what is left on their side, clean the branch. After a one-way door, also look at what it changed where it is deployed, the way the
 recipe says to read it (the rows a migration rewrote: how many, and two of them by eye), and
 tell the owner what you saw.
+
+When `landed` printed a `Copy:` line, the change was built in a copy of its own. Once its lines
+are committed and what you started in it is stopped, remove it, from another folder:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree.js" remove --repo <the copy>
+```
+
+It keeps the records, and deletes the branch when no commit of it would be lost. When it says the
+copy stays, tell the owner why; never force it. A `Stacked:` line names the pull request that
+waited for this one: tell the owner it can merge now.
 
 When `landed` printed a `Plan:` line, the owner proved this phase in the game before the
 merge and its verdict is written: commit the plan, and skip the rest of this section.

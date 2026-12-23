@@ -25,7 +25,9 @@ Copy the steps to your task list.
   the repository you are in and of the product repository. If there is none, write it first
   (last section).
 - **Base**: the branch, tag or commit the change departs from. Take it from what the owner said
-  or from the branch the pull request will target. If you cannot tell, ask; do not guess.
+  or from the branch the pull request will target. If you cannot tell, ask; do not guess. In a
+  copy `worktree.js` made, leave `--base` out: `start` reads what the change departs from, which
+  for one on top of another pull request is the branch of that one.
 - **Criteria**: the spec the owner approved (the `write-spec` skill writes it), the same file the
   walk will use. What `start` refuses about the spec is not worked around. If the
   change has no spec, say so to the owner and go on without `--criteria`: the spec axis will

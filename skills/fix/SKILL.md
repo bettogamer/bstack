@@ -20,7 +20,10 @@ Copy the steps to your task list.
 
 The recipes are the ones of the project: `build-<app>` (how branches are named and what they
 start from, the command that runs one test at each level), `proof-<app>` and `pr-<app>`.
-On a branch of its own, from the base the recipe names:
+On a branch of its own, from the base the recipe names. When the project says
+`"worktree": "always"` in `.claude/bstack.json`, or another change is under way in the checkout,
+the fix gets a copy of its own first, as step 2 of the `build-from-spec` skill makes it, and that
+folder is `<product repository>` from here on:
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" fix --asked "<the owner's words>" \
@@ -40,7 +43,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" fix --asked "<the owner's words>" 
   that one question before opening. If their answer changes what users were promised and not
   only what was broken, it is a change: say so, and it goes through `write-spec`.
 - When the script says another change is under way in this checkout, never move or remove that
-  change's work to make room.
+  change's work to make room: the fix goes in a copy of its own, or waits where the project says
+  `never`.
 - When the script lists changes that landed in the last days and users are hitting the fault
   now, ask the owner one question before the reproduction: revert first, or fix forward? Say
   which change you think brought it and why, what the page of that pull request said about its

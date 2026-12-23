@@ -65,10 +65,13 @@ function parseArgs(argv) {
 
 // Where the session is, where the product is and where specs are kept. null outside a repository.
 function locate(dir) {
-  const here = checks.repoRoot(path.resolve(dir));
-  if (!here) return null;
+  const asked = checks.repoRoot(path.resolve(dir));
+  if (!asked) return null;
+  // Asked about the product, or about a copy of it, from the repository whose file names it:
+  // what the project wrote down is in that file, and the change is in the folder asked about.
+  const here = checks.repoRoot(config.home(asked)) || asked;
   const own = config.project(here);
-  const c = own.values;
+  const c = here === asked ? own.values : Object.assign({}, own.values, { product: asked });
   const named = typeof c.product === 'string' && c.product.trim() !== '';
   return {
     here,
@@ -407,11 +410,14 @@ function withHandoff(o, r) {
   let gone = null;
   try {
     const place = locate(o.repo);
-    const branch = place && place.product ? handoffs.branchOf(place.product) : null;
     if (!place || !place.product) return r;
-    const note = branch ? handoffs.of(place.here, branch) : null;
-    const at = note ? handoffs.writtenAt(place.here, note) : null;
-    if (at) line = 'Handoff: ' + note.shown + ' (' + at + ') - the session before left it for "' + branch + '". Read it before the step: what the owner said that no file holds, what waits for their answer, what was not verified and what to know before touching.';
+    // The change these lines are about may be in another copy: its note has the name of its
+    // branch and, when the session is in the product itself, it was committed in that copy.
+    const branch = r.copy ? r.copy.branch : handoffs.branchOf(place.product);
+    const keeper = r.copy && samePath(place.here, place.product) ? r.copy.dir : place.here;
+    const note = branch ? handoffs.of(keeper, branch) : null;
+    const at = note ? handoffs.writtenAt(keeper, note) : null;
+    if (at) line = 'Handoff: ' + (keeper === place.here ? note.shown : note.file) + ' (' + at + ') - the session before left it for "' + branch + '". Read it before the step: what the owner said that no file holds, what waits for their answer, what was not verified and what to know before touching.';
     const left = handoffs.orphans(place.here, place.product);
     if (left.length) gone = 'Handoff: ' + left.join(', ') + ' - the note' + (left.length === 1 ? '' : 's') + ' of ' + (left.length === 1 ? 'a branch' : 'branches') + ' that no longer exist' + (left.length === 1 ? 's' : '') + '. Read what still waits for the owner, then delete the file in a commit: git keeps it.';
   } catch (_) { return r; }
@@ -536,7 +542,7 @@ function route(o) {
   if (copies.length) {
     const c = copies[0];
     const rest = waiting(place, product, leftSpec.concat(copySpecs)).slice(0, ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').');
-    return { code: 0, flight: true, lines: c.live.lines.concat([c.live.next, 'Worktree: this change is in ' + c.dir + ', and this is ' + path.resolve(product) + '. Its records are in that copy: do the step there, and run this again there.'],
+    return { code: 0, flight: true, copy: { dir: c.dir, branch: c.live.branch }, lines: c.live.lines.concat([c.live.next, 'Worktree: this change is in ' + c.dir + ', and this is ' + path.resolve(product) + '. Its records are in that copy: every script and every agent of the step takes `--repo ' + c.dir + '`, and the session stays where it is.'],
       model(place, c.live.next), planLines, c.live.also, copies.slice(1).map(alsoCopy), held, rest) };
   }
   // Nothing being built here, as far as this copy knows. The records of a change stay in the

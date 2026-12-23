@@ -128,7 +128,13 @@ function add(root, o) {
   lines.push('Prepare: this copy holds only what git tracks' + (missing.length
     ? '. In the main checkout and not here: ' + missing.slice(0, SHOWN).join(', ') + (missing.length > SHOWN ? ' and ' + (missing.length - SHOWN) + ' more' : '')
     : '') + '. The recipe `build-<app>` of the project says how a copy is made ready (the install, the files git ignores, its own ports).');
-  lines.push('Next: every script of this change takes `--repo ' + dir + '`. Its review departs from "' + from + '": `review.js start` reads that from here when no --base is given.');
+  // Only a session of the product itself can enter the copy: the tool takes the worktrees of its
+  // own repository and no other (2026-12-23).
+  const here = config.repoOf(o.cwd || process.cwd());
+  if (here && copies.same(here, main) && copies.same(config.home(main, o.project), main)) {
+    lines.push('Optional: this session goes on from here with `--repo`. When the owner prefers a session for this change alone, they open a new tab (`Claude Code: Open in New Tab`) and ask it to enter the copy: the `EnterWorktree` tool, with `path` ' + dir + '.');
+  }
+  lines.push('Next: every script and every agent of this change takes this folder as the repository (`--repo ' + dir + '`); the session stays where it is. With another change under way, each message to the owner opens with the name of the change it is about. Its review departs from "' + from + '": `review.js start` reads that from here when no --base is given.');
   return { code: 0, lines };
 }
 

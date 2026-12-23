@@ -19,6 +19,9 @@
 // Nothing waits for a pull request but the pull request: `watch --once` reads its checks one time
 // and comes back, and `checks` does that for the pull request of every copy of the product
 // (worktree.js), so the owner asks how they all stand from wherever they are.
+// One session can carry two changes, and the watch of one ends while it is in the middle of the
+// other: what both print names the change and its copy, and an `Apart:` line says that it is told
+// to the owner and does not take the place of the work under way.
 // A change made on the branch of a pull request that has not landed (`worktree.js add --on`) is
 // opened against that branch: its page and its checks are of that change alone. `merge` refuses
 // it until the one below has landed, then moves it to the base and merges it there.
@@ -293,42 +296,64 @@ function current(root, what) {
   return { d };
 }
 
+// The changes of the product somebody is working on now, each in its copy, without the one of
+// `but`: ['"fix-b" in /x/shop-worktrees/fix-b']. One that was delivered and waits for its checks
+// is not one, until its branch moves.
+function underWork(root, but) {
+  return copies.list(root).filter((c) => {
+    if (c.gone || !c.branch || (but && copies.same(c.dir, but))) return false;
+    const run = builds.read(c.dir);
+    const d = read(c.dir);
+    return Boolean(run && run.branch === c.branch && !(d && d.branch === c.branch && d.sha === headOf(c.dir)));
+  }).map((c) => '"' + c.branch + '" in ' + c.dir);
+}
+const APART = 'What this says is one message to the owner that opens with the name of its change, and then the step under way goes on. A red one is told and not taken up: the owner says whether it goes now or when that step closes.';
+
 function watch(root, o, gh) {
+  const r = look(root, o, gh);
+  const others = read(root) ? underWork(root, root) : [];
+  if (others.length) r.lines.push('Apart: this is about "' + read(root).branch + '" and nothing else. Also under way: ' + others.join(', ') + '. If this session is on ' + (others.length === 1 ? 'that one' : 'one of those') + ': ' + APART);
+  return r;
+}
+
+// The checks of the pull request of `root`. The last line names the change and its copy.
+function look(root, o, gh) {
   const got = current(root, 'NOT WATCHED');
   if (got.error) return got.error;
   const { d } = got;
+  const who = '"' + d.branch + '" in ' + root + ': ';
   const pr = prOf(root, gh, d.repo, String(d.number));
-  if (pr && pr.state === 'MERGED') return { code: 0, lines: ['PR: MERGED - ' + d.url + ' is already merged. Run `landed`.'] };
-  if (pr && pr.headRefOid && pr.headRefOid !== d.sha) return refused('NOT WATCHED', 'the pull request is at ' + pr.headRefOid.slice(0, 8) + ' and what was delivered is ' + d.sha.slice(0, 8) + '. Somebody pushed to the branch another way; deliver it again with `open`.');
+  if (pr && pr.state === 'MERGED') return { code: 0, lines: ['PR: MERGED - ' + who + d.url + ' is already merged. Run `landed`.'] };
+  if (pr && pr.headRefOid && pr.headRefOid !== d.sha) return refused('NOT WATCHED', who + 'the pull request is at ' + pr.headRefOid.slice(0, 8) + ' and what was delivered is ' + d.sha.slice(0, 8) + '. Somebody pushed to the branch another way; deliver it again with `open`.');
   if (o.rerun) {
-    if ((d.reruns || 0) >= 1) return refused('NOT RERUN', 'the checks of this commit already had their one new run. A check that fails twice is not flaky: read it, and if the change did not cause it, tell the owner.');
+    if ((d.reruns || 0) >= 1) return refused('NOT RERUN', who + 'the checks of this commit already had their one new run. A check that fails twice is not flaky: read it, and if the change did not cause it, tell the owner.');
     const runs = gh(['run', 'list', '-R', d.repo, '--commit', d.sha, '--status', 'failure', '--json', 'databaseId'], root);
     let ids = [];
     try { ids = JSON.parse(runs.out).map((x) => x.databaseId); } catch (_) { ids = []; }
-    if (ids.length === 0) return refused('NOT RERUN', 'no failed run was found for ' + d.sha.slice(0, 8) + '.');
+    if (ids.length === 0) return refused('NOT RERUN', who + 'no failed run was found for ' + d.sha.slice(0, 8) + '.');
     for (const id of ids) gh(['run', 'rerun', String(id), '-R', d.repo, '--failed'], root);
     d.reruns = (d.reruns || 0) + 1;
     write(root, d);
-    return { code: 0, lines: ['PR: RERUN - ' + ids.length + ' failed run(s) started again, once. Run `watch` again, in the background.'] };
+    return { code: 0, lines: ['PR: RERUN - ' + who + ids.length + ' failed run(s) started again, once. Run `watch` again, in the background.'] };
   }
   if (!o.once) gh(['pr', 'checks', String(d.number), '-R', d.repo, '--watch', '--interval', '30'], root);
   const r = gh(['pr', 'checks', String(d.number), '-R', d.repo, '--json', 'name,bucket,link'], root);
   let list = null;
   try { list = JSON.parse(r.out); } catch (_) { list = null; }
-  if (!Array.isArray(list)) return refused('NOT WATCHED', '`gh pr checks` gave no answer for ' + d.url + ': ' + one(r.err || r.out));
+  if (!Array.isArray(list)) return refused('NOT WATCHED', who + '`gh pr checks` gave no answer for ' + d.url + ': ' + one(r.err || r.out));
   const failed = list.filter((c) => c.bucket === 'fail' || c.bucket === 'cancel');
   const pending = list.filter((c) => c.bucket === 'pending');
   const lines = list.map((c) => '  ' + (c.bucket + '     ').slice(0, 8) + c.name + (c.bucket === 'fail' ? '  ' + c.link : ''));
   if (failed.length) {
     d.ci = 'red';
     write(root, d);
-    return { code: 1, lines: lines.concat(['PR: RED - ' + failed.length + ' check(s) failed on ' + d.url + '. Read the log of each. A failure the change caused goes back to `build-from-spec` as a slice, and the change is delivered again. ' +
+    return { code: 1, lines: lines.concat(['PR: RED - ' + who + failed.length + ' check(s) failed on ' + d.url + '. Read the log of each. A failure the change caused goes back to `build-from-spec` as a slice, and the change is delivered again. ' +
       'A failure in something the change does not touch gets one new run: `watch --rerun`' + ((d.reruns || 0) >= 1 ? ' (already used for this commit: tell the owner)' : '') + '.']) };
   }
-  if (pending.length || list.length === 0) return { code: 1, lines: lines.concat(['PR: WAITING - ' + (list.length === 0 ? 'no check has started' : pending.length + ' check(s) still running') + ' on ' + d.url + '. Run `watch` again.']) };
+  if (pending.length || list.length === 0) return { code: 1, lines: lines.concat(['PR: WAITING - ' + who + (list.length === 0 ? 'no check has started' : pending.length + ' check(s) still running') + ' on ' + d.url + '. Run `watch` again.']) };
   d.ci = 'green';
   write(root, d);
-  return { code: 0, lines: lines.concat(['PR: READY - every check is green on ' + d.url + '. Tell the owner, in one message: the link, and the "For you" part of the page. The merge is theirs to ask for.']) };
+  return { code: 0, lines: lines.concat(['PR: READY - ' + who + 'every check is green on ' + d.url + '. Tell the owner, in one message: the link, and the "For you" part of the page. The merge is theirs to ask for.']) };
 }
 
 // The checks of the pull request of every copy of the product, read once: where they all stand,
@@ -338,9 +363,11 @@ function every(root, gh) {
   for (const c of copies.list(root)) {
     const d = c.gone ? null : read(c.dir);
     if (!d || d.state === 'landed') continue;
-    const r = watch(c.dir, { once: true, rerun: false }, gh);
-    lines.push('"' + d.branch + '" in ' + c.dir + (d.on ? ', on top of ' + d.on.url : '') + ':', '  ' + r.lines[r.lines.length - 1]);
+    const r = look(c.dir, { once: true, rerun: false }, gh);
+    lines.push(r.lines[r.lines.length - 1] + (d.on ? ' It is on top of ' + d.on.url + '.' : ''));
   }
+  const working = lines.length ? underWork(root) : [];
+  if (working.length) lines.push('Apart: under way now: ' + working.join(', ') + '. If this session is on ' + (working.length === 1 ? 'it' : 'one of them') + ': ' + APART);
   return { code: 0, lines: lines.length ? lines : ['PR: NONE - no pull request of ' + copies.mainOf(root) + ' or of its copies waits to land.'] };
 }
 
