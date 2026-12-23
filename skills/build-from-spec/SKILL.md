@@ -55,14 +55,17 @@ repository, the path of the recipe, the path of the spec, the ID of its criterio
 path of `build.js` (`${CLAUDE_PLUGIN_ROOT}/scripts/build.js`, resolved), and the output of
 `git log --oneline <base>..HEAD`. Nothing else: no code pasted, no summary of the
 design. What the earlier slices decided is in their commits.
-When `start` printed a `Launch:` line, launch the builder on the model it names. When it printed
-a `Language:` line, give the builder that line too, as it is.
+When `start` printed a `Launch:` line, launch the builder on the model it names. Give the
+builder the `Standards:` line too, as it is, and the `Language:` and `Conventions:` lines when
+`start` printed them.
 
 When it comes back, read its report and `git show --stat HEAD`, and run `--status`:
 
 - **It committed**: copy the choices it made alone into the decisions table of the spec, as
   `agent` (that table is not frozen; if the spec has none, add it at the end as the spec
-  template of `write-spec` shows it), and go to the next slice.
+  template of `write-spec` shows it), and go to the next slice. A standard its `Standards:` line
+  names goes in the same row as the choice it changed, by its name; the conventions it set are
+  rows too.
 - **It recorded `covered`**: the test of its criterion passed at once because an earlier slice
   of this build already made it true. Check that the criterion it named is the one that did
   it, and go on. If the behaviour was there before the build, no slice made it: that is a
@@ -76,8 +79,8 @@ When it comes back, read its report and `git show --stat HEAD`, and run `--statu
 
 When the core says the session is past its size (`session-size`), the slice in progress is the
 last one here: read it, record it, and stop before the next launch, even with criteria missing.
-The build stays open and its record says which ones; the handoff only adds what the record and
-the commits do not say. A new session goes on from there with the `whats-next` skill.
+The build stays open and its record says which ones; the `pause-safely` skill leaves the note
+for the session that goes on, which starts with the `whats-next` skill.
 
 A recipe gap a builder names is fixed in the recipe now, before the next slice reads it.
 
