@@ -8,7 +8,7 @@ bstack is one plugin with the same steps in any project. What still lives in a p
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The workflow, the same in any project: a short spec the owner approves, each criterion built test first, a review and a proof by agents that did not write the code, and a pull request the owner merges. Around it, the tools: a plan in phases, decision records, the reading of screens, a retrospective and a scoreboard. What a web project adds is under `tech/web/`. | v0.20.0 (one hook with eleven rules, a session size notice, a notice of the next step, thirteen skills, six agents) |
+| `bstack` | The workflow, the same in any project: a short spec the owner approves, each criterion built test first, a review and a proof by agents that did not write the code, and a pull request the owner merges. Around it, the tools: a plan in phases, decision records, the reading of screens, a retrospective and a scoreboard. What a web project adds is under `tech/web/`. | v0.20.1 (one hook with eleven rules, a session size notice, a notice of the next step, thirteen skills, six agents) |
 | `bstack-wow` | World of Warcraft addons: in-game verification, taint and secret values, `.toc`, SavedVariables, vendored libraries, packaging. | v0.11.0 (two hooks, three skills, three agents, a reference for reading screens) |
 | `bstack-client` | Projects with a client: what the client said is kept word for word, what they did not say is a question with the answer taken meanwhile, and a question closes only with the file that proves the answer. | v0.6.0 (the record and its script, two skills, the bridge with `write-spec`) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
@@ -50,7 +50,7 @@ Run with no flag it writes nothing: it prints what it saw, the file it would wri
 
 **Models.** Three layers, and the last one that names a model wins: the default (`fable` for the session of `write-spec`, `opus` for the session of `build-from-spec`, and the model each agent names in its own file), the file of the person (`~/.claude/bstack.json`, for all their projects) and the file of the project. `setup.js models` prints the table of who names each one; `models --user spec=opus` and `models --project builder=sonnet` write, and an empty value removes. The `Model:` line of `next.js` names a second model, the next one down of `fable`, `opus`, `sonnet`, `haiku`, for the day the first is not available: bstack cannot see a quota, so it tells the person what to change to. An agent takes `inherit` to run on the model of the session. When somebody changed the model of an agent, the `start` of its step prints a `Launch:` line and the agent that hands out the work passes that model. Only the defaults are tested: no measurement compares what a reader finds or a builder builds on another model.
 
-## The tools (v0.20.0)
+## The tools (v0.20.1)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -224,7 +224,7 @@ An agent of the same name under `.claude/agents/` in a repository is a separate 
 
 `screens.md` is what the game adds to the `screen-reviewer` agent: three questions that only exist here (what Escape closes, what happens in combat, what is read over the world), what the common ones look like in an addon, what a capture of the game can get wrong, and which differences with a design are limits of the game. What a component of the UI library does not allow is not one of them.
 
-## The steps of a change (v0.20.0)
+## The steps of a change (v0.20.1)
 
 The steps only act in a git repository whose root `package.json` declares a `check` or a `check:full` script.
 
