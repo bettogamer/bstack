@@ -102,7 +102,12 @@ function parseArgs(argv) {
 }
 
 // The words after `--` as one command line, each word kept whole.
-const quote = (a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : "'" + a.replace(/'/g, "'\\''") + "'");
+// `cmd.exe` does not know the single quote: on Windows a word is kept whole by double quotes.
+const quote = (a) => {
+  if (/^[\w@%+=:,./-]+$/.test(a)) return a;
+  if (process.platform === 'win32') return '"' + a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
+  return "'" + a.replace(/'/g, "'\\''") + "'";
+};
 const commandLine = (words) => (words.length === 1 ? words[0] : words.map(quote).join(' '));
 
 function spawnRun(command, root) {

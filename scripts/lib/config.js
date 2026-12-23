@@ -31,8 +31,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const FILE = path.join('.claude', 'bstack.json');
-const BEFORE = { web: path.join('.claude', 'bstack-web.json'), client: path.join('.claude', 'bstack-client.json') };
+// Written with `/` on every system: these names are printed, and `path.join(dir, FILE)` takes them as they are.
+const FILE = '.claude/bstack.json';
+const BEFORE = { web: '.claude/bstack-web.json', client: '.claude/bstack-client.json' };
 const CLIENT = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
 // From the most capable to the least. The second model of a session is the next one down.
 const LADDER = ['fable', 'opus', 'sonnet', 'haiku'];

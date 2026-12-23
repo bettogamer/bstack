@@ -323,14 +323,20 @@ function underWay(product) {
     also: pending && d.branch !== branch ? ['Also: ' + d.url + ' was delivered from "' + d.branch + '" and was never recorded as landed.'] : [] };
 }
 
+// Git writes a Windows path with `/` and the session with `\`: two spellings of one folder.
+const samePath = (a, b) => {
+  const [x, y] = [path.resolve(a), path.resolve(b)];
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+};
+
 // The other copies of the product (`git worktree list`). Each keeps its own records.
 function otherCopies(product) {
   const found = [];
   for (const line of (git(product, ['worktree', 'list', '--porcelain']) || '').split('\n')) {
     if (!line.startsWith('worktree ')) continue;
     const dir = line.slice('worktree '.length);
-    const root = fs.existsSync(dir) ? checks.repoRoot(dir) : null;
-    if (root && root !== product && !found.includes(root)) found.push(root);
+    const root = fs.existsSync(dir) ? path.resolve(checks.repoRoot(dir)) : null;
+    if (root && !samePath(root, product) && !found.includes(root)) found.push(root);
   }
   return found;
 }
@@ -475,7 +481,7 @@ function route(o) {
   if (copies.length) {
     const c = copies[0];
     const rest = waiting(place, product, leftSpec.concat(copySpecs)).slice(0, ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').');
-    return { code: 0, flight: true, lines: c.live.lines.concat([c.live.next, 'Worktree: this change is in ' + c.dir + ', and this is ' + product + '. Its records are in that copy: do the step there, and run this again there.'],
+    return { code: 0, flight: true, lines: c.live.lines.concat([c.live.next, 'Worktree: this change is in ' + c.dir + ', and this is ' + path.resolve(product) + '. Its records are in that copy: do the step there, and run this again there.'],
       model(place, c.live.next), planLines, c.live.also, copies.slice(1).map(alsoCopy), held, rest) };
   }
   // Nothing being built here, as far as this copy knows. The records of a change stay in the
