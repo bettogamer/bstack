@@ -10,12 +10,15 @@
 // hands out one agent after another with no prompt of the owner in between, and one reached 210k
 // before anything was said. An agent that launches another is not measured: the transcript is the
 // session's, and the notice is for the one who hands out the work.
+// What to write for the next session is not said here: the `pause-safely` skill says it, from
+// what `pause.js` prints. In a project that is not set up for bstack the notice stays short.
 //
 //   BSTACK_SESSION_BIG   threshold in tokens (default 150000); 0 turns the notice off.
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const config = require('../scripts/lib/config.js');
 
 const BIG = 150000;
 const STEP = 50000;
@@ -62,21 +65,31 @@ const ON_PROMPT = 'Answer this prompt, finish the step in progress and do not st
 const ON_AGENT = 'You have just launched an agent. Wait for it, check and record what it did as the procedure you are ' +
   'following says, and launch no other in this session: what is left goes to a new one. ';
 
+// Briefly, 2026-12-19 to 22: the notice listed what the handoff holds ("what is done, what is
+// verified, what comes next"), and 45 % of the bytes of its 16 notes repeated what the records
+// already say (docs/research 58). The skill starts from what the records say.
+const PAUSE = 'Then tell the owner the session is large and open the `pause-safely` skill of bstack: it leaves ' +
+  'the handoff the next session picks up from, with only what no record holds, and gives the last ' +
+  'line of your answer, which names the step the new session opens and the model it runs on.';
+const PLAIN = 'Then tell the owner the session is large, write down what the next session will not ' +
+  'find in the repository, and propose to continue in a new session.';
+
 // What to say, or null. `said` is the last step a notice was given for (-1: none yet); `doing`
-// is what to finish before the handoff.
-function notice(context, big, said, doing = ON_PROMPT) {
+// is what to finish before the handoff; `setUp` is whether the project uses bstack.
+function notice(context, big, said, doing = ON_PROMPT, setUp = true) {
   const step = stepOf(context, big);
   if (step < 0 || step <= said) return null;
   const k = (n) => Math.round(n / 1000) + 'k';
   return 'bstack [session-size]: the context of this session is at ' + k(context) + ' tokens (threshold ' +
     k(big) + '). Past this size the model reasons worse and every step costs more. ' +
-    doing + 'Then tell the owner ' +
-    'the session is large, write the handoff where the project keeps it (what is done, what is ' +
-    'verified, what comes next, the files that matter; point to plans and commits instead of ' +
-    'repeating them) and propose to continue in a new session. End with one line that names the ' +
-    'step the new session opens and, when the project says it, the model it runs on (in a web ' +
-    'project, the `Model:` line of the `next` script of bstack): the owner picks the model ' +
-    'before opening it.';
+    doing + (setUp ? PAUSE : PLAIN);
+}
+
+// Does the session run in a project that is set up for bstack? The file is in the repository
+// the session is in.
+function usesBstack(cwd) {
+  const here = typeof cwd === 'string' && cwd ? config.repoOf(cwd) : null;
+  return Boolean(here && config.setUp(here));
 }
 
 // The line the owner sees, apart from the agent's answer. Briefly, 2026-12-20: the agent put the
@@ -100,7 +113,7 @@ function main() {
   const step = stepOf(context, big);
   // After a compaction the context is small again: the next time it grows, say so again.
   if (step < said) { try { fs.writeFileSync(state, String(step)); } catch (_) { /* best effort */ } return; }
-  const text = notice(context, big, said, afterAgent ? ON_AGENT : ON_PROMPT);
+  const text = notice(context, big, said, afterAgent ? ON_AGENT : ON_PROMPT, usesBstack(input.cwd));
   if (!text) return;
   try { fs.writeFileSync(state, String(step)); } catch (_) { /* best effort */ }
   // `additionalContext` reaches the agent; `systemMessage` is shown to the owner.
@@ -115,4 +128,4 @@ if (require.main === module) {
   process.exit(0);
 }
 
-module.exports = { BIG, STEP, threshold, lastContext, tailLines, stepOf, notice, forOwner, stateFile };
+module.exports = { BIG, STEP, threshold, lastContext, tailLines, stepOf, notice, forOwner, stateFile, usesBstack };

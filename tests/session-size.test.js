@@ -5,7 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { threshold, lastContext, tailLines, stepOf, notice, forOwner, stateFile } = require('../hooks/session-size.js');
+const { threshold, lastContext, tailLines, stepOf, notice, forOwner, stateFile, usesBstack } = require('../hooks/session-size.js');
 
 const HOOK = path.join(__dirname, '..', 'hooks', 'session-size.js');
 const call = (input, cacheRead, extra = {}) => JSON.stringify({ type: 'assistant', ...extra,
@@ -42,7 +42,37 @@ test('the notice is given once per step and names the size and the threshold', (
   assert.match(notice(163400, 150000, -1), /^bstack \[session-size\]: .* at 163k tokens \(threshold 150k\)/);
   assert.strictEqual(notice(170000, 150000, 0), null);
   assert.match(notice(205000, 150000, 0), /205k/);
-  assert.match(notice(163400, 150000, -1), /End with one line that names the step the new session opens and.*the model it runs on/);
+});
+
+// Briefly wrote 16 handoffs from the list this notice gave, and 45 % of their bytes repeated the
+// records. The notice now names the skill that starts from the records.
+test('the notice sends to the pause-safely skill, and no longer lists what a handoff holds', () => {
+  const said = notice(163400, 150000, -1);
+  assert.match(said, /open the `pause-safely` skill of bstack: it leaves the handoff the next session picks up from/);
+  assert.match(said, /the last line of your answer, which names the step the new session opens and the model it runs on\.$/);
+  assert.doesNotMatch(said, /what is done|what is verified|what comes next/);
+});
+
+test('in a project that is not set up for bstack the notice stays short and names no skill', () => {
+  const plain = notice(163400, 150000, -1, undefined, false);
+  assert.match(plain, /^bstack \[session-size\]: .* at 163k tokens .*write down what the next session will not find in the repository, and propose to continue in a new session\.$/);
+  assert.doesNotMatch(plain, /pause-safely/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-size-project-'));
+  fs.mkdirSync(path.join(dir, '.git'));
+  fs.mkdirSync(path.join(dir, 'src'));
+  assert.strictEqual(usesBstack(path.join(dir, 'src')), false);
+  fs.mkdirSync(path.join(dir, '.claude'));
+  fs.writeFileSync(path.join(dir, '.claude', 'bstack.json'), '{}');
+  assert.strictEqual(usesBstack(path.join(dir, 'src')), true);
+  assert.strictEqual(usesBstack(undefined), false);
+  const s = run([call(10, 155000)]);
+  assert.match(s.go(null, { cwd: path.join(dir, 'src') }).said.hookSpecificOutput.additionalContext, /open the `pause-safely` skill/);
+  s.done();
+  const t = run([call(10, 155000)]);
+  fs.rmSync(path.join(dir, '.claude'), { recursive: true });
+  assert.doesNotMatch(t.go(null, { cwd: path.join(dir, 'src') }).said.hookSpecificOutput.additionalContext, /pause-safely/);
+  t.done();
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 // Briefly, 2026-12-20: the agent wrote the notice as a long sentence in its answer and the owner
@@ -91,7 +121,7 @@ test('launching an agent is a moment to look too, and both moments share the ste
   assert.match(said.systemMessage, /^⚠ bstack: sesión en 152k/);
   const out = said.hookSpecificOutput;
   assert.strictEqual(out.hookEventName, 'PostToolUse');
-  assert.match(out.additionalContext, /^bstack \[session-size\]: .*152k.*Wait for it.*launch no other in this session.*handoff/);
+  assert.match(out.additionalContext, /^bstack \[session-size\]: .*152k.*Wait for it.*launch no other in this session.*continue in a new session/);
   assert.strictEqual(s.go([call(10, 163000)], launch).out, '');
   assert.strictEqual(s.go([prompt('sigue')]).out, '');
   assert.match(s.go([call(10, 201000)]).said.hookSpecificOutput.additionalContext, /^bstack \[session-size\]: .*201k.*Answer this prompt/);
