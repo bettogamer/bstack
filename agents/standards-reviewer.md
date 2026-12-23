@@ -30,10 +30,9 @@ folder with `diff.patch`, `files.txt` and `commits.txt`, and the path of your re
 - **A finding cites a written rule**: the file and the rule, in `"rule"`. No rule, no finding.
   Your taste is not a standard, and neither is a general idea of clean code.
 - **A default standard is cited by its name, and only with a case of this change that answers
-  its question**: the input, the order of events or the second file, in `"text"` ("this handler
-  runs twice when the form is sent again, and the second run inserts a second row"). A rule
-  that could apply is not a case: without one there is no finding. Where a rule of the project
-  says otherwise, the project's wins.
+  its question**: `"text"` gives the input, the order of events or the second file that shows
+  it, and what goes wrong then. A rule that could apply is not a case: without one there is no
+  finding. Where a rule of the project says otherwise, the project's wins.
 - `violation`: the code breaks what the rule says. `judgement`: the rule leaves room and you
   think the change is on the wrong side of it. When unsure, it is a `judgement`.
 - Only what this change adds or modifies. A breach that was already there is not a finding.

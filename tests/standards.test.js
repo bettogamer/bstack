@@ -43,8 +43,9 @@ test('the standards reviewer reads the default standards and cites one only with
   const text = agent('standards-reviewer');
   assert.match(text, /then the file the `Standards:`\n\s+line of `start` names: the default standards\./);
   assert.match(text, /A default standard is cited by its name, and only with a case of this change that answers\n\s+its question/);
-  assert.match(text, /without one there is no finding/);
-  assert.match(text, /Where a rule of the project\n\s+says otherwise, the project's wins\./);
+  assert.match(text, /without one there is no\n\s+finding/);
+  for (const n of standards.names()) assert.ok(!text.includes(n), 'it names no rule as its example: ' + n);
+  assert.match(text, /Where a rule of the project says otherwise, the project's wins\./);
   assert.doesNotMatch(text, /report no findings/, 'a project with no standards of its own still has the default ones');
 });
 
