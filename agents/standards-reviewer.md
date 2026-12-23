@@ -1,6 +1,6 @@
 ---
 name: standards-reviewer
-description: Reads a change it did not write against the standards the project wrote down and the default ones of bstack. Launched only by the code-review skill of bstack.
+description: Reads a change it did not write against the standards the project wrote down. Launched only by the code-review skill of bstack.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: opus
 ---
