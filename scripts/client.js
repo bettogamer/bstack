@@ -26,9 +26,8 @@
 // files cite these ids, as a product kept apart from its documents does.
 //
 // Where the files live is the project's to say, under `client` in `.claude/bstack.json`
-// (`evidence`, `said`, `questions`); the folder of its specs is `specs` in the same file. This
-// plugin is installed apart from bstack, so it reads that file itself until it moves into it;
-// the two files of before (`bstack-client.json`, `bstack-web.json`) are read when it is missing.
+// (`evidence`, `said`, `questions`); the folder of its specs is `specs` in the same file, which
+// lib/config.js reads.
 //
 // The specs of the project (the folder that file names) are read for the rows
 // of their decisions table that cite a question, and for their `Landed:` line: that is how an
@@ -41,11 +40,9 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
+const config = require('./lib/config.js');
 
 const USAGE = 'usage: client.js said --from <file in the evidence folder> "<literal>"... [--note "<text>"] | correct <id> "<literal>" | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> [--date <day>] | decide <id> ["<answer>"] [--date <day>] | note <id> "<text>" [--date <day>] | confirm <id> "<part>" --source <file> [--date <day>] | asked <id>... --in <file> [--date <day>] | list [--open|--decided|--unasked|--waiting|--built|--all] [--date <today>] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>]   (a day is YYYY-MM-DD)';
-const FILE = '.claude/bstack.json';
-const BEFORE = { client: '.claude/bstack-client.json', web: '.claude/bstack-web.json' };
-const DEFAULTS = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
 const NEW_ID = { said: { prefix: 'SAID', width: 3 }, questions: { prefix: 'Q', width: 3 } };
 const TITLES = { said: '# What the client said', questions: '# What is still not known' };
 const ID = '[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\\d+[a-z]?';
@@ -57,25 +54,6 @@ const STATES = ['open', 'answered', 'decided'];
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const CONFIRMED = 'confirmed by the client: ';
 const CITE = new RegExp(`(?<![A-Za-z0-9-])${ID}(?![A-Za-z0-9])`, 'g');
-
-const readJson = (file) => { try { const v = JSON.parse(fs.readFileSync(file, 'utf8')); return v && typeof v === 'object' ? v : {}; } catch (_) { return {}; } };
-
-// What the project wrote down: { client, specs }. The one file when it is there, whatever the
-// files of before say; those two otherwise.
-function written(repo) {
-  if (fs.existsSync(path.join(repo, FILE))) {
-    const own = readJson(path.join(repo, FILE));
-    return { client: own.client && typeof own.client === 'object' ? own.client : {}, specs: own.specs };
-  }
-  return { client: readJson(path.join(repo, BEFORE.client)), specs: readJson(path.join(repo, BEFORE.web)).specs };
-}
-
-function config(repo) {
-  const own = written(repo).client;
-  const cfg = {};
-  for (const k of Object.keys(DEFAULTS)) cfg[k] = typeof own[k] === 'string' && own[k].trim() ? own[k].trim().replace(/\/+$/, '') : DEFAULTS[k];
-  return cfg;
-}
 
 // One entry: the lines under `## <id>` sorted into fields, the literal words, what happened
 // later, and whatever else was written there.
@@ -115,7 +93,7 @@ function render(b) {
 }
 
 function read(repo) {
-  const cfg = config(repo);
+  const cfg = config.client(repo);
   const book = { cfg, repo };
   for (const kind of ['said', 'questions']) {
     const file = path.join(repo, cfg[kind]);
@@ -238,7 +216,7 @@ function problems(book, also) {
 // The decisions of the specs that cite each id: Map id -> [{ spec, title, landed, rows: [{ id, by }] }].
 function specCitations(repo) {
   const out = new Map();
-  const folder = written(repo).specs;
+  const folder = config.project(repo).values.specs;
   if (typeof folder !== 'string' || !folder.trim()) return out;
   let names = [];
   try { names = fs.readdirSync(path.join(repo, folder)).filter((n) => n.endsWith('.md')).sort(); } catch (_) { return out; }
@@ -530,4 +508,4 @@ if (require.main === module) {
   process.exit(code);
 }
 
-module.exports = { run, parse, render, read, nextId, problems, config, DEFAULTS, STATES };
+module.exports = { run, parse, render, read, nextId, problems, STATES };

@@ -1,4 +1,5 @@
 'use strict';
+require('./lib/no-user-file.js');
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawnSync } = require('node:child_process');
