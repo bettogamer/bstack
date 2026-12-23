@@ -101,7 +101,9 @@ test('red is recorded only for a test that fails, and green only after red', () 
 });
 
 test('a command keeps its words whole, and a green run with another command is told apart', () => {
-  assert.strictEqual(builds.commandLine(['pnpm', 'vitest', 'run', 'a.test.ts', '-t', 'no sales']), "pnpm vitest run a.test.ts -t 'no sales'");
+  // The quote is the one the shell of the system knows: `cmd.exe` has no single quote.
+  const q = process.platform === 'win32' ? '"' : "'";
+  assert.strictEqual(builds.commandLine(['pnpm', 'vitest', 'run', 'a.test.ts', '-t', 'no sales']), 'pnpm vitest run a.test.ts -t ' + q + 'no sales' + q);
   assert.strictEqual(builds.commandLine(['pnpm vitest run "a b"']), 'pnpm vitest run "a b"');
 
   const { root, spec } = setup();
