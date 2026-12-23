@@ -2,7 +2,8 @@
 'use strict';
 // bstack · scoreboard.
 // A handful of figures about how the work went, read from git history and from
-// Claude Code transcripts. Read-only: it never writes to a repository or a transcript.
+// Claude Code transcripts, and how the default standards were used, read from the specs and the
+// reviews of the project. Read-only: it never writes to a repository or a transcript.
 // Each figure is shown for a window and for the window just before it, so the
 // direction is visible. Run it before and after changing the process.
 //
@@ -15,6 +16,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { FORBIDDEN } = require('../hooks/rules/no-ai-attribution.js');
+const config = require('./lib/config.js');
+const standards = require('./lib/standards.js');
 
 const DAY = 24 * 60 * 60 * 1000;
 const FIX_AFTER_TAG_MS = 48 * 60 * 60 * 1000;
@@ -244,7 +247,12 @@ function scoreRepo(repo, opts) {
   const to = now;
   const from = to - days * DAY;
   const before = from - days * DAY;
-  const out = { repo: path.basename(path.resolve(repo)), git: null, sessions: null, oldestSession: null };
+  const out = { repo: path.basename(path.resolve(repo)), git: null, sessions: null, oldestSession: null, standards: null };
+  // Not of a window: the records hold every change, and ten of them is what a verdict takes.
+  try {
+    const named = config.project(repo).values.product;
+    out.standards = standards.usage(repo, typeof named === 'string' && named.trim() ? config.expand(named, repo) : repo);
+  } catch (_) { out.standards = null; }
   const g = readGit(repo, before);
   if (g) {
     out.git = { now: summarizeGit(g.commits, g.tags, from, to), before: summarizeGit(g.commits, g.tags, before, from) };
@@ -360,6 +368,7 @@ function render(scores, opts) {
     for (const t of table) lines.push('  ' + t[0].padEnd(w0) + '  ' + t[1].padEnd(w1) + '  ' + t[2]);
     if (score.sessions) lines.push(...contextLines(score.sessions.now));
     if (score.sessions && opts.carries) lines.push(...skillLines(score.sessions.now.skills || {}, opts.carries.names));
+    if (score.standards) lines.push(...standards.usageLines(score.standards));
     if (score.oldestSession) lines.push('  oldest transcript on disk: ' + score.oldestSession);
     lines.push('');
   }
@@ -406,4 +415,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, recordedVerdictOf, ruleName, summarizeSession, summarizeSessions, carried, skillLines, median, parseArgs, rows, targetOf, contextLines, scoreRepo, FIGURES, projectsDir };
+module.exports = { render, DAY, HOOK_BLOCK, textOf, transcriptDir, readTranscripts, isFix, hasAiTrailer, summarizeGit, slugFor, verdictOf, recordedVerdictOf, ruleName, summarizeSession, summarizeSessions, carried, skillLines, median, parseArgs, rows, targetOf, contextLines, scoreRepo, FIGURES, projectsDir };

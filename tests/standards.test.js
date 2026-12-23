@@ -47,3 +47,58 @@ test('the standards reviewer reads the default standards and cites one only with
   assert.match(text, /Where a rule of the project\n\s+says otherwise, the project's wins\./);
   assert.doesNotMatch(text, /report no findings/, 'a project with no standards of its own still has the default ones');
 });
+
+// Decision 18 of docs/research 48, and 58 §4: the counter reads what the steps already keep.
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
+const GIT = require('../scripts/lib/bin.js').bin('git');
+const checks = require('../scripts/check.js');
+
+function project() {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-standards-')));
+  spawnSync(GIT, ['init', '-q', '-b', 'main'], { cwd: root });
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
+  write('.claude/bstack.json', JSON.stringify({ specs: 'docs/specs' }));
+  const spec = (rows) => ['# x', '', 'Spec: draft', '', '## Decisions', '', '<!-- bstack:decisions -->', '| ID | Decision | Answer | By | Criteria |', '|---|---|---|---|---|'].concat(rows, ['']).join('\n');
+  write('docs/specs/01.md', spec(['| D1 | How the import writes | It upserts by reference (`safe-to-run-twice`) | agent | C2 |', '| D2 | Which format | CSV, the owner mentioned easy-to-trace | owner | C1 |']));
+  write('docs/specs/02.md', spec(['| D1 | `safe-to-run-twice`: the job claims the row before it sends | a claim column | agent | C1 |', '| D2 | `code-in-english`: the table is `orders` | orders | agent | C3 |']));
+  const review = (name, read, findings) => {
+    const dir = path.join(path.dirname(checks.stampFile(root)), 'review', name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'standards.json'), JSON.stringify({ read, findings: [] }));
+    fs.writeFileSync(path.join(dir, 'findings.json'), JSON.stringify(findings));
+  };
+  const cite = (rule, answer) => ({ id: 'S1', axis: 'standards', cites: rule, answer, note: 'x' });
+  review('20261220-000000-aaaaaaaa', ['docs/standards.md'], [cite('docs/standards.md: validate-at-boundary by another name', 'fixed')]);
+  review('20261224-000000-bbbbbbbb', ['docs/standards.md', standards.FILE], [cite('tech/default-standards.md: validate-at-boundary', 'declined'), cite('`validate-at-boundary`', 'declined'), cite('validate-at-boundary', 'fixed'), { id: 'B1', axis: 'bugs', cites: 'safe-to-run-twice', answer: 'fixed' }]);
+  review('20261225-000000-cccccccc', [standards.FILE], [cite('`easy-to-trace`', 'owner'), cite('docs/standards.md: rule 4', 'fixed')]);
+  return root;
+}
+
+test('the counter reads which standard a builder named in the decisions of the specs and which one a review cited, with its answers', () => {
+  const u = standards.usage(project());
+  assert.strictEqual(u.changes, 2, 'only the reviews that read the default standards');
+  assert.deepStrictEqual(u.named, { 'safe-to-run-twice': 2, 'code-in-english': 1 }, 'a row of the owner is not a builder naming it');
+  assert.deepStrictEqual(u.cited, { 'validate-at-boundary': { fixed: 1, declined: 2, owner: 0, open: 0 }, 'easy-to-trace': { fixed: 0, declined: 0, owner: 1, open: 0 } });
+  assert.deepStrictEqual(standards.usageLines(u), [
+    '  Default standards, over 2 change(s) reviewed against them',
+    '    named by a builder: safe-to-run-twice 2, code-in-english 1',
+    '    cited in a review: validate-at-boundary 3 (1 fixed, 2 declined), easy-to-trace 1 (1 owner)',
+    '    never named or cited: data-shape-first, domain-in-one-place, types-reject-impossible, separate-shared-state',
+    '    declined more often than not: validate-at-boundary. The rule is not needed here, or it is badly written.',
+  ]);
+});
+
+test('after ten changes a standard nobody named or cited is one to propose deleting, and a project that never used them gets no line', () => {
+  assert.deepStrictEqual(standards.usageLines({ changes: 0, named: {}, cited: {} }), []);
+  const lines = standards.usageLines({ changes: standards.ENOUGH, named: { 'easy-to-trace': 1 }, cited: {} }, ['easy-to-trace', 'code-in-english']);
+  assert.strictEqual(lines[3], '    never named or cited: code-in-english. After 10 changes, each is one to propose deleting.');
+  const none = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-standards-none-')));
+  assert.deepStrictEqual(standards.usage(none), { changes: 0, named: {}, cited: {} });
+});
+
+test('the scoreboard shows the lines of the standards under the figures of a repository', () => {
+  const { render } = require('../scripts/scoreboard.js');
+  const text = render([{ repo: 'shop', git: null, sessions: null, oldestSession: null, standards: { changes: 3, named: { 'easy-to-trace': 1 }, cited: {} } }], { now: Date.parse('2026-12-23T00:00:00Z'), days: 30, big: 150000 });
+  assert.match(text, /\n {2}Default standards, over 3 change\(s\) reviewed against them\n {4}named by a builder: easy-to-trace 1\n {4}cited in a review: none\n/);
+});
