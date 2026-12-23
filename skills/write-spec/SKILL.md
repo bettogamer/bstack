@@ -17,7 +17,7 @@ Copy the steps to your task list. Define in one session and build in another.
 
 ## 1. Find the recipe
 
-The recipe is a skill of the project named `spec-<app>` (`define-<app>` in a project set up before the step was renamed): where specs live, which sources to
+The recipe is a skill of the project named `spec-<app>`: where specs live, which sources to
 read and how, who decides what, the words of the domain. Look for it in `.claude/skills/` of
 the repository you are in and of the product repository. If there is none, write it first
 (last section).
