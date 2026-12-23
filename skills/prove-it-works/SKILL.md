@@ -27,11 +27,10 @@ Copy the steps to your task list.
 
 ## 1. Find the recipe
 
-Where an agent walks, the recipe is a skill of the project named `proof-<app>` (`walk-<app>` in
-a project set up before the step was renamed): how to launch this application, how to tell the
-instance is fit to drive, how to drive it, where evidence goes, how to clean up. Look for it
-in `.claude/skills/` of the repository you are in and of the product repository. If there is
-none, write it first (last section).
+Where an agent walks, the recipe is a skill of the project named `proof-<app>`: how to launch
+this application, how to tell the instance is fit to drive, how to drive it, where evidence
+goes, how to clean up. Look for it in `.claude/skills/` of the repository you are in and of the
+product repository. If there is none, write it first (last section).
 
 Where the owner walks there is no recipe: the script file, the clients and the commands that
 deploy and read are `proof` in `.claude/bstack.json`. When `start` says one is missing, that
