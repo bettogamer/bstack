@@ -3,7 +3,7 @@ require('./lib/no-user-file.js');
 require('./lib/no-ports-file.js');
 const test = require('node:test');
 const assert = require('node:assert');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
@@ -153,7 +153,8 @@ test('the system is asked who listens on a port, and it is never told to stop it
     assert.strictEqual(ports.listening([]).size, 0);
   } finally { await new Promise((done) => server.close(done)); }
   assert.strictEqual(ports.listening([port]).size, 0);
-  assert.strictEqual(fs.readFileSync(path.join(__dirname, '..', 'scripts', 'lib', 'ports.js'), 'utf8').match(/\bkill\b(?! of a program)/), null);
+  // The one `kill` in it carries signal 0, which sends nothing: it asks whether the script that left a lock is still there.
+  assert.strictEqual(fs.readFileSync(path.join(__dirname, '..', 'scripts', 'lib', 'ports.js'), 'utf8').match(/\bkill\b(?! of a program|\(pid, 0\))/), null);
 });
 
 test('worktree.js add says the ports of the copy, --status says them again, and removing the copy frees them', () => {
@@ -335,4 +336,80 @@ test('a copy whose own file lists no port yet takes the list of the main checkou
   fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), JSON.stringify({ worktree: 'always' }));
   assert.strictEqual(ports.of(dir, dir, { listening: nobody }), null);
   assert.strictEqual(ports.keyOf(dir) in held(), false);
+});
+
+// Audit of 2026-12-23: two `worktree.js add` at the same time both said 3110. Each read the file
+// of the machine before the other wrote it, and the one that wrote last took the line of the
+// other out, so that copy moved to another number at its next run and nothing said so.
+const PORTS = path.join(__dirname, '..', 'scripts', 'lib', 'ports.js');
+// A script of its own that asks the ports of `dir`, and takes `ms` to ask the system who listens.
+const ASK = [
+  'const ports = require(process.argv[1]);',
+  'const wait = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };',
+  'const got = ports.of(process.argv[2], process.argv[2], { listening: () => { wait(Number(process.argv[3])); return new Map(); } });',
+  'process.stdout.write(JSON.stringify(got));',
+].join('\n');
+const asks = (dir, ms) => new Promise((done, failed) => {
+  const child = spawn(process.execPath, ['-e', ASK, PORTS, dir, String(ms)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let said = '';
+  child.stdout.on('data', (d) => { said += d; });
+  child.on('error', failed);
+  child.on('close', (code) => (code === 0 ? done(JSON.parse(said)) : failed(new Error('the script that asks ended with ' + code))));
+});
+
+test('scripts that give ports at the same time give each copy its own, and no line of the file is lost', async () => {
+  const root = product('shop', { E2E_PORT: 3100 });
+  const dirs = ['fix-a', 'fix-b', 'fix-c', 'fix-d'].map((b) => copy(root, b));
+  // Each takes a quarter of a second between reading the file and writing it: without the lock
+  // all four read it empty.
+  const got = await Promise.all(dirs.map((d) => asks(d, 250)));
+  assert.deepStrictEqual(got.map((g) => g.env.E2E_PORT).sort(), [3110, 3120, 3130, 3140]);
+  assert.deepStrictEqual(Object.keys(held()).sort(), [root].concat(dirs).map(ports.keyOf).sort());
+  // What each was told is what the file holds for it, and what it is told at its next run.
+  for (const [i, d] of dirs.entries()) {
+    assert.strictEqual(held()[ports.keyOf(d)].env.E2E_PORT, got[i].env.E2E_PORT);
+    assert.deepStrictEqual([of(d).fresh, of(d).env.E2E_PORT], [undefined, got[i].env.E2E_PORT]);
+  }
+  assert.strictEqual(fs.existsSync(ports.lockOf()), false);
+});
+
+test('a lock a script still holds is waited for, and one left behind is taken away', () => {
+  const root = product('shop', { E2E_PORT: 3100 });
+  const lock = ports.lockOf();
+  const never = () => assert.fail('it waited for a lock nobody holds');
+  // The program above this one is there for as long as the test runs.
+  const other = String(process.ppid);
+
+  // Held by a script that is still there: it waits, and runs once that one lets go.
+  fs.writeFileSync(lock, other);
+  let waited = 0;
+  assert.strictEqual(ports.changing(process.env, () => 'ran', { sleep: () => { if (++waited === 3) fs.unlinkSync(lock); } }), 'ran');
+  assert.strictEqual(waited, 3);
+  assert.strictEqual(fs.existsSync(lock), false);
+
+  // Left by a script that ended without taking it away.
+  fs.writeFileSync(lock, String(spawnSync(process.execPath, ['-e', '']).pid));
+  assert.strictEqual(ports.changing(process.env, () => 'ran', { sleep: never }), 'ran');
+  // Older than any run takes, whatever its pid says now: the system gives a pid again.
+  fs.writeFileSync(lock, other);
+  assert.strictEqual(ports.changing(process.env, () => 'ran', { sleep: never, now: () => Date.now() + ports.LEFT_BEHIND + 1000 }), 'ran');
+  // Under the pid of this very script, which holds none while it asks for one.
+  fs.writeFileSync(lock, String(process.pid));
+  const a = copy(root, 'fix-a');
+  assert.strictEqual(of(a).env.E2E_PORT, 3110);
+  assert.strictEqual(fs.existsSync(lock), false);
+
+  // A change that fails lets go of the lock all the same.
+  assert.throws(() => ports.changing(process.env, () => { throw new Error('no'); }), /no/);
+  assert.strictEqual(fs.existsSync(lock), false);
+  // A run that outlived its lock finds the one of another script, and leaves it.
+  ports.changing(process.env, () => fs.writeFileSync(lock, other));
+  assert.strictEqual(fs.readFileSync(lock, 'utf8'), other);
+  fs.unlinkSync(lock);
+
+  // Nothing is locked to answer a folder that already holds what it should.
+  fs.writeFileSync(lock, other);
+  assert.strictEqual(of(a).env.E2E_PORT, 3110);
+  assert.strictEqual(of(root).slot, 0);
+  fs.unlinkSync(lock);
 });

@@ -20,6 +20,11 @@
 // checkout and nothing said so (audit of 2026-12-23). A copy whose file lists them is run with
 // its own list: that is what its code reads.
 //
+// Two scripts that give ports at the same time would read the same file and give the same number
+// twice, and the one that wrote last would take the line of the other out (audit of 2026-12-23:
+// two `worktree.js add` at once both said 3110). So the file is changed by one script at a time:
+// whoever writes it holds a lock next to it from the reading to the writing, and the others wait.
+//
 // A file only knows the programs bstack starts. So before a run the ports are also asked of the
 // system: who listens there now. This script names that program and never stops it.
 
@@ -57,8 +62,8 @@ function read(env = process.env) {
   }
   return { copies };
 }
-// Written whole and then renamed: two sessions that write at once leave one file or the other,
-// never half of each. The copy whose line was lost asks again at its next run.
+// Written whole and then renamed: whoever reads while another writes sees one file or the
+// other, never half of each. Called with the lock held (`changing`).
 function write(reg, env = process.env) {
   const target = file(env);
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -66,8 +71,56 @@ function write(reg, env = process.env) {
   fs.writeFileSync(tmp, JSON.stringify(reg, null, 2) + '\n');
   fs.renameSync(tmp, target);
 }
+
+// ------------------------------------------------------------- one writer at a time
+
+// No script holds the file this long: giving a copy its ports takes a tenth of a second, and a
+// few seconds when programs listen on the first numbers it tries.
+const LEFT_BEHIND = 30000;
+const PAUSE = 25;
+const lockOf = (env = process.env) => file(env) + '.lock';
+const sleep = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+// Signal 0 sends nothing: it only asks the system whether that program is there.
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const holderOf = (lock) => { try { return fs.readFileSync(lock, 'utf8').trim(); } catch (_) { return null; } };
+// A lock nobody will take away: the script that made it ended without doing so (its pid is of
+// no program, or of this one, which holds none while it asks), or it is older than any run.
+function leftBehind(lock, now) {
+  let age;
+  try { age = now - fs.statSync(lock).mtimeMs; } catch (_) { return false; }
+  const pid = Number(holderOf(lock));
+  return age > LEFT_BEHIND || (Number.isInteger(pid) && pid > 0 && (pid === process.pid || !alive(pid)));
+}
+// Runs `change` as the only script that changes the file of the machine, and returns what it
+// returns. `change` reads the file again: what it read before it held the lock may be old.
+// A lock left behind is moved away under a name of its own, so of two scripts that see it only
+// one takes it away. `o`: { now, sleep } for a test.
+function changing(env, change, o = {}) {
+  const lock = lockOf(env);
+  const now = o.now || Date.now;
+  const mine = String(process.pid);
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  const since = Date.now();
+  for (;;) {
+    try { fs.writeFileSync(lock, mine, { flag: 'wx' }); break; } catch (e) {
+      // EPERM: Windows says it of a file that is being deleted while another script still reads
+      // it, which passes; of a folder nothing can be written in, it does not.
+      if (e.code !== 'EEXIST' && !(process.platform === 'win32' && e.code === 'EPERM' && Date.now() - since < LEFT_BEHIND)) throw e;
+    }
+    if (leftBehind(lock, now())) {
+      const aside = lock + '.' + mine + '.left';
+      try { fs.renameSync(lock, aside); fs.rmSync(aside, { force: true }); } catch (_) { /* another script took it away first */ }
+      continue;
+    }
+    (o.sleep || sleep)(PAUSE);
+  }
+  try { return change(); } finally {
+    // Only its own: a run that outlived its lock finds the one of another script here.
+    if (holderOf(lock) === mine) { try { fs.unlinkSync(lock); } catch (_) { /* already gone */ } }
+  }
+}
 // Takes out of the file the folders that are no longer there.
-const prune = (env = process.env) => write(read(env), env);
+const prune = (env = process.env) => changing(env, () => write(read(env), env));
 
 // ------------------------------------------------------------- who listens
 
@@ -151,6 +204,9 @@ function allocate(reg, key, mainKey, declared, ask) {
 // What the folder `root` holds: { dir, main, slot, env, fixed, fresh }, written down the first
 // time it is asked. `home` is the repository whose file lists the ports of the project. null
 // when the project lists none; `problem` says why a copy could be given none.
+// A folder that already holds what it should is answered from one reading of the file. Anything
+// that changes the file is done with the lock held, from a reading made then: the number a copy
+// is given is the lowest one free at that moment, whoever else asked a moment before.
 // `o`: { env, listening, now } for a test.
 function of(root, home, o = {}) {
   const env = o.env || process.env;
@@ -161,38 +217,46 @@ function of(root, home, o = {}) {
   const lent = !own && key !== mainKey ? config.ports(config.mainOf(root)) : null;
   const declared = own || lent;
   const borrowed = lent ? { lent: true } : {};
-  const reg = read(env);
-  const had = reg.copies[key] || null;
-  if (!declared) {
-    // A project that is set up and lists no port holds none. One whose file cannot be found
-    // from here keeps what was written down.
-    if (had && config.setUp(home)) { delete reg.copies[key]; write(reg, env); return null; }
-    return had ? Object.assign({ dir: key }, had) : null;
-  }
   const at = (o.now || new Date()).toISOString();
-  const base = { main: mainKey, slot: 0, env: declared.env, fixed: declared.fixed };
-  const known = (e, as) => Boolean(e) && e.main === as.main && e.slot === as.slot && same(e.env, as.env) && same(e.fixed, as.fixed);
-  if (key === mainKey) {
-    if (known(had, base)) return Object.assign({ dir: key }, had);
-    reg.copies[key] = Object.assign({}, base, { at });
-    write(reg, env);
-    return Object.assign({ dir: key, fresh: true }, reg.copies[key]);
-  }
-  // The main checkout holds its ports whether or not anything ran there yet.
-  let changed = false;
-  if (!reg.copies[mainKey] && fs.existsSync(mainKey)) { reg.copies[mainKey] = Object.assign({}, base, { at }); changed = true; }
-  if (had && had.slot > 0 && known(had, { main: mainKey, slot: had.slot, env: shift(declared.env, had.slot), fixed: declared.fixed })) {
-    if (changed) write(reg, env);
-    return Object.assign({ dir: key }, had, borrowed);
-  }
-  const got = allocate(reg, key, mainKey, declared, o.listening || listening);
-  if (!got) {
-    if (changed) write(reg, env);
-    return { dir: key, main: mainKey, slot: null, env: {}, fixed: declared.fixed, problem: 'NOT GIVEN - no number up to ' + SLOTS + ' leaves every port of this project free and under ' + LAST + '. ' + file(env) + ' says which folder holds what.' };
-  }
-  reg.copies[key] = { main: mainKey, slot: got.slot, env: got.env, fixed: declared.fixed, at };
-  write(reg, env);
-  return Object.assign({ dir: key, fresh: true }, reg.copies[key], borrowed);
+  // What `reg` says of this folder, and whether `reg` was changed to say it: { value, write }.
+  // `held` says the lock is held: without it nothing is given, and `write` alone comes back.
+  const settle = (reg, held) => {
+    const had = reg.copies[key] || null;
+    if (!declared) {
+      // A project that is set up and lists no port holds none. One whose file cannot be found
+      // from here keeps what was written down.
+      if (had && config.setUp(home)) { delete reg.copies[key]; return { value: null, write: true }; }
+      return { value: had ? Object.assign({ dir: key }, had) : null, write: false };
+    }
+    const base = { main: mainKey, slot: 0, env: declared.env, fixed: declared.fixed };
+    const known = (e, as) => Boolean(e) && e.main === as.main && e.slot === as.slot && same(e.env, as.env) && same(e.fixed, as.fixed);
+    if (key === mainKey) {
+      if (known(had, base)) return { value: Object.assign({ dir: key }, had), write: false };
+      reg.copies[key] = Object.assign({}, base, { at });
+      return { value: Object.assign({ dir: key, fresh: true }, reg.copies[key]), write: true };
+    }
+    // The main checkout holds its ports whether or not anything ran there yet.
+    let write = false;
+    if (!reg.copies[mainKey] && fs.existsSync(mainKey)) { reg.copies[mainKey] = Object.assign({}, base, { at }); write = true; }
+    if (had && had.slot > 0 && known(had, { main: mainKey, slot: had.slot, env: shift(declared.env, had.slot), fixed: declared.fixed })) {
+      return { value: Object.assign({ dir: key }, had, borrowed), write };
+    }
+    if (!held) return { write: true };
+    const got = allocate(reg, key, mainKey, declared, o.listening || listening);
+    if (!got) {
+      return { value: { dir: key, main: mainKey, slot: null, env: {}, fixed: declared.fixed, problem: 'NOT GIVEN - no number up to ' + SLOTS + ' leaves every port of this project free and under ' + LAST + '. ' + file(env) + ' says which folder holds what.' }, write };
+    }
+    reg.copies[key] = { main: mainKey, slot: got.slot, env: got.env, fixed: declared.fixed, at };
+    return { value: Object.assign({ dir: key, fresh: true }, reg.copies[key], borrowed), write: true };
+  };
+  const seen = settle(read(env), false);
+  if (!seen.write) return seen.value;
+  return changing(env, () => {
+    const reg = read(env);
+    const now = settle(reg, true);
+    if (now.write) write(reg, env);
+    return now.value;
+  });
 }
 
 // Said with the ports of a copy that took the list of the main checkout.
@@ -244,4 +308,4 @@ function shared(main, declared, env = process.env) {
   return found;
 }
 
-module.exports = { STEP, HANDED_OUT, LENT, file, read, prune, listening, who, line, of, before, environment, said, advice, shared, keyOf };
+module.exports = { STEP, HANDED_OUT, LENT, LEFT_BEHIND, file, lockOf, changing, read, prune, listening, who, line, of, before, environment, said, advice, shared, keyOf };
