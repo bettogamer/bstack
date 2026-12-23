@@ -206,7 +206,7 @@ test('a question says which spec built on it, and the list names what landed wit
     '| D2 | How the reason is written | Free text, not the list of Q-001 | owner | C1 |',
     '| D5 | Whole or per product | Whole (star of **Q-001**) | client | C1 |',
     '| D6 | Who rejects | Who can accept, Q-002 | client | C7 |', '', '## Notes', '', 'Q-003 is cited here and not in a row.', ''].join('\n');
-  const dir = repo({ '.claude/bstack-client.json': '{}', '.claude/bstack-web.json': JSON.stringify({ specs: 'docs/specs' }), 'docs/specs/23-reject.md': spec(false) });
+  const dir = repo({ '.claude/bstack.json': JSON.stringify({ specs: 'docs/specs', client: {} }), 'docs/specs/23-reject.md': spec(false) });
   for (const q of ['Whole or per product?', 'Who rejects?', 'Does the sender hear of it?']) client(dir, 'ask', q, '--meanwhile', 'yes');
   client(dir, 'decide', 'Q-001', 'Whole, with a free text reason', '--date', '2026-12-20');
   const shown = client(dir, 'show', 'Q-001', 'Q-003').out;
@@ -243,30 +243,27 @@ test('a file that keeps ids of its own keeps them', () => {
 });
 
 test('where the files live is the project\'s to say', () => {
-  const dir = repo({ '.claude/bstack-client.json': '{ "evidence": "material", "said": "docs/discovery/said.md", "questions": "docs/discovery/questions.md" }', 'material/call.txt': 'x' });
+  const dir = repo({ '.claude/bstack.json': '{ "client": { "evidence": "material", "said": "docs/discovery/said.md", "questions": "docs/discovery/questions.md" } }', 'material/call.txt': 'x' });
   assert.strictEqual(client(dir, 'said', '--from', SHOT, 'x').code, 1);
   assert.strictEqual(client(dir, 'said', '--from', 'call.txt', 'I want it blue').code, 0);
   assert.strictEqual(fs.existsSync(path.join(dir, 'docs/discovery/said.md')), true);
 });
 
-test('the one file of the project says where the record and the specs are, over the two of before', () => {
+test('the one file of the project says where the record and the specs are', () => {
   const spec = ['# Reject a transfer', '', 'Spec: approved 2026-12-20 22:09 · criteria 2546169e0c09', '',
     '<!-- bstack:decisions -->', '| ID | Decision | Answer | By | Criteria |', '|---|---|---|---|---|',
     '| D5 | Whole or per product | Whole (Q-001) | client | C1 |', ''].join('\n');
   const dir = repo({
     '.claude/bstack.json': JSON.stringify({ specs: 'specs', client: { evidence: 'material', said: 'record/said.md', questions: 'record/questions.md' } }),
-    '.claude/bstack-client.json': '{ "questions": "old/questions.md" }',
-    '.claude/bstack-web.json': '{ "specs": "old/specs" }',
     'material/call.txt': 'x', 'specs/23-reject.md': spec,
   });
   assert.strictEqual(client(dir, 'said', '--from', 'call.txt', 'I want it blue').code, 0);
   assert.strictEqual(client(dir, 'ask', 'Whole or per product?', '--meanwhile', 'whole').code, 0);
   assert.strictEqual(fs.existsSync(path.join(dir, 'record/said.md')), true);
   assert.strictEqual(fs.existsSync(path.join(dir, 'record/questions.md')), true);
-  assert.strictEqual(fs.existsSync(path.join(dir, 'old')), false);
   assert.match(client(dir, 'show', 'Q-001').out, /Cited by specs\/23-reject\.md D5 \(client\)/);
   // A `client` key that names no place: the default ones.
-  const plain = repo({ '.claude/bstack.json': '{ "client": {} }', '.claude/bstack-client.json': '{ "said": "old/said.md" }', 'docs/client/call.txt': 'x' });
+  const plain = repo({ '.claude/bstack.json': '{ "client": {} }', 'docs/client/call.txt': 'x' });
   assert.strictEqual(client(plain, 'said', '--from', 'call.txt', 'x').code, 0);
   assert.strictEqual(fs.existsSync(path.join(plain, 'docs/client/said.md')), true);
 });
@@ -352,11 +349,11 @@ test('without the key and without a record, nothing is written and the refusal s
 });
 
 test('a record whose project does not name it works as before, and check says so', () => {
-  const dir = repo({ '.claude/bstack-web.json': '{}', 'docs/client/questions.md': '# What is still not known\n\n## Q-001\nState: open\nQuestion: q\nMeanwhile: m\n' });
+  const dir = repo({ '.claude/bstack.json': '{}', 'docs/client/questions.md': '# What is still not known\n\n## Q-001\nState: open\nQuestion: q\nMeanwhile: m\n' });
   assert.strictEqual(client(dir, 'ask', 'another?', '--meanwhile', 'm').code, 0);
   assert.strictEqual(client(dir, 'said', '--from', SHOT, 'x').code, 0);
   const r = client(dir, 'check');
   assert.strictEqual(r.code, 0);
-  assert.match(r.out, /every citation holds\.\nNote: \.claude\/bstack-web\.json does not say this project has a client, and the record is there: everything works the same\. .*setup\.js" --write writes it down\.$/);
+  assert.match(r.out, /every citation holds\.\nNote: \.claude\/bstack\.json does not say this project has a client, and the record is there: everything works the same\. .*setup\.js" --write writes it down\.$/);
   assert.doesNotMatch(client(dir, 'list').out, /Note:/);
 });

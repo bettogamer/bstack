@@ -40,25 +40,6 @@ test('a project with no file is not set up, and one with the file is', () => {
   assert.ok(broken.error);
 });
 
-test('the two files of before are read in the shape of the new one, and the new one wins', () => {
-  const dir = project({
-    '.claude/bstack-web.json': { product: '../shop', specs: 'docs/specs', models: { define: 'opus', build: 'sonnet' }, fix: { maxLines: 80 } },
-    '.claude/bstack-client.json': { questions: 'docs/discovery/questions.md' },
-  });
-  const p = config.project(dir);
-  assert.strictEqual(p.setUp, true);
-  assert.strictEqual(p.named, config.BEFORE.web);
-  assert.deepStrictEqual(p.values.models, { build: 'sonnet', spec: 'opus' });
-  assert.strictEqual(p.values.fix.maxLines, 80);
-  assert.deepStrictEqual(config.client(dir), { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/discovery/questions.md' });
-  fs.writeFileSync(path.join(dir, config.FILE), JSON.stringify({ specs: 'specs' }));
-  assert.strictEqual(config.project(dir).values.specs, 'specs');
-  assert.strictEqual(config.project(dir).values.product, undefined);
-  assert.strictEqual(config.client(dir).questions, 'docs/client/questions.md');
-  // Only the client's file of before: the project is set up too.
-  assert.strictEqual(config.setUp(project({ '.claude/bstack-client.json': {} })), true);
-});
-
 test('with no file that names a model, every session and agent runs on its default', () => {
   const m = config.models(project(), person());
   assert.deepStrictEqual(m.spec, { model: 'fable', from: 'default', base: 'fable', second: 'opus' });

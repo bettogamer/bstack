@@ -376,7 +376,7 @@ test('a screen no capture shows is recorded as read only in the code, and does n
 const project = (design) => {
   const dir = tmp('bstack-project-');
   fs.mkdirSync(path.join(dir, '.claude'));
-  fs.writeFileSync(path.join(dir, '.claude', 'bstack-web.json'), JSON.stringify({ design }));
+  fs.writeFileSync(path.join(dir, '.claude', 'bstack.json'), JSON.stringify({ design }));
   return dir;
 };
 

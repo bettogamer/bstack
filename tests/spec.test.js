@@ -336,7 +336,7 @@ function clientRepo(questions, config) {
   const root = tmp('bstack-spec-client-');
   fs.mkdirSync(path.join(root, '.git'));
   const rel = config && config.questions ? config.questions : 'docs/client/questions.md';
-  if (config) { fs.mkdirSync(path.join(root, '.claude')); fs.writeFileSync(path.join(root, '.claude', 'bstack-client.json'), JSON.stringify(config)); }
+  if (config) { fs.mkdirSync(path.join(root, '.claude')); fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), JSON.stringify({ client: config })); }
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
   fs.writeFileSync(path.join(root, rel), '# What is still not known\n\n' + questions.map(([id, s]) => '## ' + id + '\nState: ' + s + '\nQuestion: q\n').join('\n'));
   fs.mkdirSync(path.join(root, 'docs', 'specs'), { recursive: true });

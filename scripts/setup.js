@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 // bstack · writes down that a project uses bstack: `.claude/bstack.json`, from what the project
-// already has. It looks before it asks: the files of before, the package.json, the folders, the
-// names of the code. What it could not see it names, with the flag that answers it.
+// already has. It looks before it asks: the package.json, the folders, the names of the code. What it could not see it names, with the flag that answers it.
 //
 //   node setup.js [--repo <dir>]                       says what it sees and what it would write
-//   node setup.js --write [--repo <dir>]               writes the file and removes the two of before
+//   node setup.js --write [--repo <dir>]               writes the file
 //       [--product <dir>] [--specs <dir>] [--code-language en] [--screen-languages es,en]
 //       [--client [<folder>]]                        the project has a client; the record goes in docs/client, or there
 //       [--handoff <folder>]                         where the note of a pause is kept, when it is not docs/handoff
@@ -203,7 +202,7 @@ function recipes(here, skip = []) {
 
 const hasSpec = (dir) => { try { return fs.readdirSync(dir).some((n) => n.endsWith('.md') && /^Spec:\s/m.test(fs.readFileSync(path.join(dir, n), 'utf8'))); } catch (_) { return false; } };
 
-// Everything the report says and the file `--write` would write: { code, lines, file, remove }.
+// Everything the report says and the file `--write` would write: { code, lines, file, unseen, same }.
 function look(o) {
   const here = checks.repoRoot(path.resolve(o.repo));
   if (!here) return refused(path.resolve(o.repo) + ' is not inside a git repository. Run it in the repository sessions open in.');
@@ -211,8 +210,7 @@ function look(o) {
   const own = config.project(here);
   if (own.error) return refused(path.join(here, own.named) + ' cannot be read (' + own.error + '). Fix the file, or delete it and run this again: nothing is written over a file that cannot be read.');
   const had = own.values;
-  const fromBefore = own.setUp && own.named !== config.FILE;
-  const lines = ['Project: ' + here + (own.setUp ? ' - set up, from ' + own.files.join(' and ') + (fromBefore ? ' (the file' + (own.files.length > 1 ? 's' : '') + ' of before)' : '') : ' - not set up: it has no ' + config.FILE)];
+  const lines = ['Project: ' + here + (own.setUp ? ' - set up, from ' + config.FILE : ' - not set up: it has no ' + config.FILE)];
   const file = {};
   const unseen = [];
 
@@ -348,8 +346,7 @@ function look(o) {
 
   const ordered = {};
   for (const k of ORDER.concat(other)) if (file[k] !== undefined) ordered[k] = file[k];
-  const remove = fromBefore ? own.files.slice() : [];
-  return { code: 0, here, lines, file: ordered, remove, unseen, same: own.named === config.FILE && JSON.stringify(had) === JSON.stringify(ordered) };
+  return { code: 0, here, lines, file: ordered, unseen, same: own.setUp && JSON.stringify(had) === JSON.stringify(ordered) };
 }
 
 const pretty = (v) => JSON.stringify(v, null, 2) + '\n';
@@ -363,14 +360,12 @@ function setup(o) {
   if (!o.write) {
     lines.push(seen.same ? config.FILE + ' already says this:' : 'It would write ' + config.FILE + ':');
     lines.push.apply(lines, pretty(seen.file).trimEnd().split('\n'));
-    if (seen.remove.length) lines.push('And remove ' + seen.remove.join(' and ') + ': one file, so that two never say different things. Git keeps them.');
     lines.push(seen.same ? 'Setup: nothing to write.' : 'Setup: nothing was written. Run it again with --write' + (seen.unseen.length ? ', with what was not seen' : '') + '.');
     return { code: 0, lines, file: seen.file };
   }
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, pretty(seen.file));
-  for (const f of seen.remove) fs.rmSync(path.join(seen.here, f), { force: true });
-  lines.push('Setup: WRITTEN - ' + target + (seen.remove.length ? ', and removed ' + seen.remove.join(' and ') : '') + '. Nothing was committed: the commit is the owner\'s.' +
+  lines.push('Setup: WRITTEN - ' + target + '. Nothing was committed: the commit is the owner\'s.' +
     (seen.unseen.length ? ' Still not seen: ' + seen.unseen.join('; ') + '.' : ''));
   lines.push('From now on this project is set up: a session that opens here is told where its work stands, and a pull request of its product waits for a check, a review and a proof.');
   return { code: 0, lines, file: seen.file };
@@ -416,7 +411,7 @@ function models(o, env = process.env) {
   if (o.project) {
     if (!here) return refused(path.resolve(o.repo) + ' is not inside a git repository.');
     const own = config.project(here);
-    if (own.named !== config.FILE || !own.setUp) return refused(here + ' has no ' + config.FILE + (own.setUp ? ', only the file of before' : '') + '. `setup.js --write` writes it; then name the model.');
+    if (!own.setUp) return refused(here + ' has no ' + config.FILE + '. `setup.js --write` writes it; then name the model.');
     if (own.error) return refused(path.join(here, config.FILE) + ' cannot be read (' + own.error + '). Fix the file first.');
     target = path.join(here, config.FILE);
   } else {

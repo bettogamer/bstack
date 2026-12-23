@@ -3,9 +3,7 @@
 //
 // A project says it uses bstack with `.claude/bstack.json` (setup.js writes it). A project that
 // has none is not set up: the rules of the owner still run there, and the rules of a pull request
-// and the notice of a session say nothing. The two files of before (`bstack-web.json` and
-// `bstack-client.json`) are read when the new one is missing, in the shape of the new one, so a
-// project that has them is set up and changes nothing the day the plugin is updated.
+// and the notice of a session say nothing.
 //
 //   { "product": "../shop", "specs": "docs/specs", "handoff": "docs/handoff",
 //     "language": { "code": "en", "screens": ["es"] },
@@ -39,7 +37,6 @@ const path = require('path');
 
 // Written with `/` on every system: these names are printed, and `path.join(dir, FILE)` takes them as they are.
 const FILE = '.claude/bstack.json';
-const BEFORE = { web: '.claude/bstack-web.json', client: '.claude/bstack-client.json' };
 const HANDOFF = 'docs/handoff';
 const CLIENT = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
 // From the most capable to the least. The second model of a session is the next one down.
@@ -58,31 +55,12 @@ function readJson(file) {
   try { return { value: JSON.parse(text) }; } catch (e) { return { error: e.message }; }
 }
 
-// What the files of before say, in the shape of the new one. null when the project has neither.
-function before(dir) {
-  const web = readJson(path.join(dir, BEFORE.web));
-  const client = readJson(path.join(dir, BEFORE.client));
-  if (web.missing && client.missing) return null;
-  const values = Object.assign({}, isObject(web.value) ? web.value : {});
-  if (isObject(values.models) && 'define' in values.models) {
-    const m = Object.assign({}, values.models);
-    if (!('spec' in m)) m.spec = m.define;
-    delete m.define;
-    values.models = m;
-  }
-  if (isObject(client.value)) values.client = client.value;
-  else if (!client.missing) values.client = {};
-  return { values, files: [web.missing ? null : BEFORE.web, client.missing ? null : BEFORE.client].filter(Boolean), error: web.error || client.error || null };
-}
-
-// What the project in `dir` wrote down: { dir, setUp, named, files, values, error }.
+// What the project in `dir` wrote down: { dir, setUp, named, values, error }.
 // `named` is the file a message tells the person to look at.
 function project(dir) {
   const own = readJson(path.join(dir, FILE));
-  if (!own.missing) return { dir, setUp: true, named: FILE, files: [FILE], values: isObject(own.value) ? own.value : {}, error: own.error || (isObject(own.value) ? null : 'it is not an object') };
-  const old = before(dir);
-  if (old) return { dir, setUp: true, named: old.files[0], files: old.files, values: old.values, error: old.error };
-  return { dir, setUp: false, named: FILE, files: [], values: {}, error: null };
+  if (own.missing) return { dir, setUp: false, named: FILE, values: {}, error: null };
+  return { dir, setUp: true, named: FILE, values: isObject(own.value) ? own.value : {}, error: own.error || (isObject(own.value) ? null : 'it is not an object') };
 }
 
 const setUp = (dir) => project(dir).setUp;
@@ -265,4 +243,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, BEFORE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, before, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home };
+module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home };

@@ -80,7 +80,7 @@ test('a fix opens from the owner\'s words and up to three criteria written befor
   // A change that landed days ago is named when the fix opens; an old one is not.
   assert.ok(!r.lines.some((l) => l.startsWith('Landed in the last')));
   const project = tmp('bstack-fix-landed-');
-  writeJson(path.join(project, '.claude', 'bstack-web.json'), { specs: 'specs' });
+  writeJson(path.join(project, '.claude', 'bstack.json'), { specs: 'specs' });
   const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
   fs.mkdirSync(path.join(project, 'specs'));
   fs.writeFileSync(path.join(project, 'specs', 'a.md'), '# A\n\nSpec: draft\nLanded: ' + day(2) + ' · https://github.com/acme/shop/pull/7\n');
@@ -130,7 +130,7 @@ test('a change built from a spec does not close on the quick check', () => {
 test('a fix that outgrew the route, or touches what the project says a fix never touches, does not close', () => {
   const root = setup();
   const project = tmp('bstack-fix-project-');
-  writeJson(path.join(project, '.claude', 'bstack-web.json'), { fix: { maxLines: 10, never: ['**/migrations/**'] } });
+  writeJson(path.join(project, '.claude', 'bstack.json'), { fix: { maxLines: 10, never: ['**/migrations/**'] } });
   assert.match(open(root, '--project', project).lines.join('\n'), /up to 10 lines.*away from: \*\*\/migrations\/\*\*/);
   fs.mkdirSync(path.join(root, 'db', 'migrations'), { recursive: true });
   fs.writeFileSync(path.join(root, 'db', 'migrations', '002.sql'), 'alter table x;\n');

@@ -52,10 +52,10 @@ test('the names of the code say its language, and too few of them say nothing', 
   assert.strictEqual(setups.codeLanguage(Object.keys(SPANISH).map((f) => 'node_modules/x/' + f).concat(Object.keys(ENGLISH))).code, 'en');
 });
 
-test('a project with the files of before gets the one file from them, with nothing left to ask', () => {
+test('a project that has its file is told what it says and what is seen, with nothing left to ask, and a model equal to the default is left out', () => {
   const product = repo(Object.assign({ 'package.json': WEB, 'apps/web/index.html': '<!doctype html>\n<html lang="es">\n', 'apps/web/src/es.json': '{}' }, ENGLISH));
   const here = repo({
-    '.claude/bstack-web.json': { product, specs: 'docs/specs', models: { define: 'fable', build: 'opus', builder: 'sonnet' }, fix: { maxLines: 80, never: ['db/**'] } },
+    '.claude/bstack.json': { product, specs: 'docs/specs', models: { spec: 'fable', build: 'opus', builder: 'sonnet' }, fix: { maxLines: 80, never: ['db/**'] } },
     'docs/client/questions.md': '# What is still not known\n',
     '.claude/skills/define-shop/SKILL.md': 'x', '.claude/skills/build-shop/SKILL.md': 'x',
   });
@@ -67,16 +67,13 @@ test('a project with the files of before gets the one file from them, with nothi
     fix: { maxLines: 80, never: ['db/**'] }, models: { builder: 'sonnet' },
   });
   assert.ok(!r.lines.some((l) => l.startsWith('Not seen')), r.lines.join('\n'));
-  assert.match(line(r, 'Models:'), /^Models: builder: sonnet \(kept\)\. Not written, because it is the default: build: opus, spec: fable\./);
+  assert.match(line(r, 'Models:'), /^Models: builder: sonnet \(kept\)\. Not written, because it is the default: spec: fable, build: opus\./);
   assert.match(line(r, 'Recipes:'), /define-shop \(a name of before; it still works\), build-shop\. Not written yet: review-<app>, proof-<app>, pr-<app>, screen-review-<app>/);
-  assert.match(line(r, 'And remove'), /^And remove \.claude\/bstack-web\.json/);
   assert.match(last(r), /^Setup: nothing was written\. Run it again with --write\.$/);
-  assert.strictEqual(fs.existsSync(path.join(here, '.claude', 'bstack.json')), false);
 
   const w = go(here, '--write');
-  assert.match(w.lines.join('\n'), /Setup: WRITTEN - .*bstack\.json, and removed \.claude\/bstack-web\.json\. Nothing was committed/);
+  assert.match(w.lines.join('\n'), /Setup: WRITTEN - .*bstack\.json\. Nothing was committed/);
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(here, '.claude', 'bstack.json'), 'utf8')), r.file);
-  assert.strictEqual(fs.existsSync(path.join(here, '.claude', 'bstack-web.json')), false);
   // Run again: the file already says it.
   const again = go(here);
   assert.match(last(again), /^Setup: nothing to write\.$/);
@@ -158,12 +155,12 @@ test('models shows who names each one, and writes in the file of the person or o
 });
 
 test('models refuses what cannot be a model, a name that is none, and a project with no file of its own', () => {
-  const here = repo({ 'package.json': WEB, '.claude/bstack-web.json': {} });
+  const here = repo({ 'package.json': WEB });
   assert.match(last(go(here, 'models', 'spec=opus')), /NOT WRITTEN - say where to write: --user .* or --project/);
   assert.match(last(go(here, 'models', '--user', 'define=opus')), /NOT WRITTEN - "define" is no session or agent of bstack\. They are: spec, build, acceptance-tester, /);
   assert.match(last(go(here, 'models', '--user', 'builder=gpt')), /NOT WRITTEN - "builder=gpt": an agent is launched on fable, opus, sonnet, haiku or inherit/);
   assert.match(last(go(here, 'models', '--user', 'spec=inherit')), /NOT WRITTEN - "spec=inherit": `inherit` is for an agent/);
-  assert.match(last(go(here, 'models', '--project', 'spec=opus')), /NOT WRITTEN - .* has no \.claude\/bstack\.json, only the file of before\. `setup\.js --write` writes it; then name the model\.$/);
+  assert.match(last(go(here, 'models', '--project', 'spec=opus')), /NOT WRITTEN - .* has no \.claude\/bstack\.json\. `setup\.js --write` writes it; then name the model\.$/);
   assert.strictEqual(fs.existsSync(process.env.BSTACK_USER_CONFIG), false);
 });
 

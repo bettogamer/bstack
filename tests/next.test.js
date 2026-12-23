@@ -54,12 +54,12 @@ function repo(prefix, pkg) {
 }
 
 // Two repositories, as in the pilot: `home` is where sessions open and specs are kept, `product`
-// holds the code. `home` names the product and the specs folder in .claude/bstack-web.json.
+// holds the code. `home` names the product and the specs folder in .claude/bstack.json.
 function setup(config) {
   const product = repo('bstack-next-product-', { name: 'app', scripts: { 'check:full': 'x' } });
   const home = repo('bstack-next-home-', { name: 'docs' });
   fs.mkdirSync(path.join(home, 'docs', 'specs'), { recursive: true });
-  writeJson(path.join(home, '.claude', 'bstack-web.json'), Object.assign({ product, specs: 'docs/specs' }, config));
+  writeJson(path.join(home, '.claude', 'bstack.json'), Object.assign({ product, specs: 'docs/specs' }, config));
   const spec = path.join(home, 'docs', 'specs', '01-export.md');
   fs.writeFileSync(spec, TEXT);
   return { product, home, spec };
@@ -109,22 +109,22 @@ test('in a project that is neither web nor an addon, and with nothing under way,
 
 test('a product named in the configuration that is not a repository is an error, not a guess', () => {
   const home = repo('bstack-next-lost-', { name: 'docs' });
-  writeJson(path.join(home, '.claude', 'bstack-web.json'), { product: path.join(os.tmpdir(), 'no-such-product-' + process.pid) });
+  writeJson(path.join(home, '.claude', 'bstack.json'), { product: path.join(os.tmpdir(), 'no-such-product-' + process.pid) });
   const r = at(home);
   assert.strictEqual(r.code, 1);
   assert.match(r.lines[0], /is not a git repository/);
 });
 
 test('a draft goes to define, and an approved spec nobody built goes to build in another session', () => {
-  const t = setup({ models: { build: 'opus', define: '' } });
+  const t = setup({ models: { build: 'opus', spec: '' } });
   let r = at(t.home);
   assert.strictEqual(r.flight, true);
   assert.match(nextLine(r), /^Next: write-spec - .*01-export\.md is a draft/);
-  assert.ok(!r.lines.some((l) => l.startsWith('Model:')), 'the project named no model for define');
+  assert.ok(!r.lines.some((l) => l.startsWith('Model:')), 'the project turned the line of write-spec off');
   approve(t.spec);
   r = at(t.home);
   assert.match(nextLine(r), /^Next: build-from-spec - .*approved and nothing was built.*session other than the one that defined it/);
-  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"build-from-spec" runs on opus \(\.claude\/bstack-web\.json names it;/);
+  assert.match(r.lines.find((l) => l.startsWith('Model:')), /"build-from-spec" runs on opus \(\.claude\/bstack\.json names it;/);
   // Edited after the approval: back to the owner.
   fs.writeFileSync(t.spec, fs.readFileSync(t.spec, 'utf8').replace('3 sales', '4 sales'));
   assert.match(nextLine(at(t.home)), /^Next: write-spec - .*edited after the owner approved/);
@@ -288,7 +288,7 @@ test('a branch with work of its own and no record is said, and no build is opene
 // the session was told to ask what that branch was.
 test('a branch whose own commits touch only its approved spec goes to build', () => {
   const root = repo('bstack-next-spec-', { name: 'app', scripts: { 'check:full': 'x' } });
-  writeJson(path.join(root, '.claude', 'bstack-web.json'), { specs: 'docs/specs' });
+  writeJson(path.join(root, '.claude', 'bstack.json'), { specs: 'docs/specs' });
   const dir = path.join(root, 'docs', 'specs');
   fs.mkdirSync(dir, { recursive: true });
   const other = path.join(dir, '01-other.md');
@@ -517,7 +517,7 @@ test('while a change is being built the plan is one line, and the step of the ch
   assert.match(planLineOf(r), /0 of 3 phases verified/);
 });
 
-// Briefly, 2026-12-19: a project with no .claude/bstack-web.json. With the spec of P2 approved,
+// Briefly, 2026-12-19: a project with no file of its own. With the spec of P2 approved,
 // the router did not see it and sent the next session to define P2 again.
 test('with no folder of specs configured, an approved spec is found next to the spec of the last change', () => {
   const t = setup({ specs: '' });
@@ -533,7 +533,7 @@ test('with no folder of specs configured, an approved spec is found next to the 
 
 // ---------------------------------------------------------------- the model of a session
 
-// Briefly, 2026-12-20: with no .claude/bstack-web.json the `Model:` line came out in 0 of 13
+// Briefly, 2026-12-20: with no file of the project the `Model:` line came out in 0 of 13
 // sessions and the owner changed the model by hand.
 test('a project that names no model gets fable to define and opus to build, and the file changes them', () => {
   let t = setup();
@@ -541,10 +541,10 @@ test('a project that names no model gets fable to define and opus to build, and 
   assert.match(line, /^Model: the session of "write-spec" runs on fable \(nobody named another; `setup\.js models` shows and changes them\); when fable is not available, on opus, which nobody measured for this step\. If this session is on neither, say so/);
   approve(t.spec);
   assert.match(at(t.home).lines.find((l) => l.startsWith('Model:')), /the session of "build-from-spec" runs on opus \(nobody named another;.*when opus is not available, on sonnet/);
-  // The file of before said `define`; it is read as `spec`.
-  t = setup({ models: { define: 'opus' } });
+  // The file of the project names another.
+  t = setup({ models: { spec: 'opus' } });
   line = at(t.home).lines.find((l) => l.startsWith('Model:'));
-  assert.match(line, /^Model: the session of "write-spec" runs on opus \(\.claude\/bstack-web\.json names it;.*on sonnet/);
+  assert.match(line, /^Model: the session of "write-spec" runs on opus \(\.claude\/bstack\.json names it;.*on sonnet/);
   // No file at all, the case of Briefly.
   const alone = repo('bstack-next-alone-', { name: 'app', scripts: { 'check:full': 'x' } });
   const spec = path.join(alone, 'docs', 'specs', '01-export.md');
@@ -571,8 +571,8 @@ test('the file of the person changes the model of a project that names none, and
   try {
     const plain = setup();
     assert.match(at(plain.home).lines.find((l) => l.startsWith('Model:')), /^Model: the session of "write-spec" runs on opus \(.*bstack\.json names it; `setup\.js models` shows and changes them\); when opus is not available, on sonnet/);
-    const named = setup({ models: { define: 'fable' } });
-    assert.match(at(named.home).lines.find((l) => l.startsWith('Model:')), /^Model: the session of "write-spec" runs on fable \(\.claude\/bstack-web\.json names it;/);
+    const named = setup({ models: { spec: 'fable' } });
+    assert.match(at(named.home).lines.find((l) => l.startsWith('Model:')), /^Model: the session of "write-spec" runs on fable \(\.claude\/bstack\.json names it;/);
   } finally { process.env.BSTACK_USER_CONFIG = before; }
 });
 
@@ -736,7 +736,7 @@ test('the note of a pause is said after the step with its date, and one whose br
   r = at(t.home);
   assert.deepStrictEqual(r.lines.filter((l) => l.startsWith('Handoff:')), ['Handoff: docs/handoff/feat-export.md - the note of a branch that no longer exists. Read what still waits for the owner, then delete the file in a commit: git keeps it.']);
   // The project names another folder: the note is looked for there.
-  writeJson(path.join(t.home, '.claude', 'bstack-web.json'), { product: t.product, specs: 'docs/specs', handoff: 'notes' });
+  writeJson(path.join(t.home, '.claude', 'bstack.json'), { product: t.product, specs: 'docs/specs', handoff: 'notes' });
   assert.ok(!at(t.home).lines.some((l) => l.startsWith('Handoff:')));
   fs.mkdirSync(path.join(t.home, 'notes'));
   fs.writeFileSync(path.join(t.home, 'notes', 'main.md'), 'Next session: write-spec\n');

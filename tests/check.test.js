@@ -186,11 +186,6 @@ test('a project that is not set up for bstack opens its pull requests with no ga
   sh(root, ['rm', '-q', '.claude/bstack.json']);
   sh(root, ['commit', '-q', '-m', 'chore: no bstack here']);
   assert.strictEqual(gate.evaluate('gh pr create --fill', root), null);
-  // The files of before count until they are retired.
-  fs.mkdirSync(path.join(root, '.claude'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.claude', 'bstack-web.json'), '{}');
-  assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'check-before-pr');
-  fs.rmSync(path.join(root, '.claude', 'bstack-web.json'));
   // The session is in another repository, whose file names this one as the product.
   const home = makeRepo(null);
   fs.writeFileSync(path.join(home, '.claude', 'bstack.json'), JSON.stringify({ product: root }));
