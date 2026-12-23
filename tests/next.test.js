@@ -423,7 +423,7 @@ const planLineOf = (r) => r.lines.find((l) => l.startsWith('Plan:'));
 const withPhase = (t, id) => fs.writeFileSync(t.spec, fs.readFileSync(t.spec, 'utf8').replace('Spec: draft', 'Spec: draft\nPhase: ' + id));
 
 test('with a signed plan and nothing under way, the next phase without a spec goes to define', () => {
-  const t = setup({ models: { define: 'fable' } });
+  const t = setup({ models: { spec: 'fable' } });
   fs.rmSync(t.spec);
   planned(t, true, ['planned', 'planned', 'planned'], path.join('docs', 'plan'));
   const r = at(t.home);
