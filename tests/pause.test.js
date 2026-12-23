@@ -166,3 +166,15 @@ test('the project names another folder for its notes, and start and check use it
   assert.match(go(root, 'start').lines[0], /^Handoff: notes\/pause\/main\.md in /);
   assert.match(go(root, 'check').lines[0], /there is no note in .*notes\/pause\/main\.md/);
 });
+
+// The skill is written last and repeats nothing the script prints (docs/research 48, §16): it
+// names the two commands, and the titles of the four parts are the ones the script checks.
+test('the pause-safely skill runs both commands and names the four parts as the script does', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'skills', 'pause-safely', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(text, /scripts\/pause\.js" start --repo/);
+  assert.match(text, /scripts\/pause\.js" check --repo/);
+  for (const [title] of pauses.PARTS) assert.ok(text.includes('\n| ' + title + ' | '), title);
+  assert.ok(text.split('\n').length <= 60, 'a short skill: the script says the rest');
+  const notice = require('../hooks/session-size.js').notice(160000, 150000, -1);
+  assert.match(notice, /`pause-safely` skill/, 'the notice of a large session sends here');
+});
