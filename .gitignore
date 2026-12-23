@@ -1,4 +1,5 @@
 node_modules/
 
-# Internal research notes; not part of the plugin.
+# The private notes (bstack-notes) live beside this folder, never inside it: installing the plugin
+# copies this whole folder, ignored files included. A copy that is still here stays out of git.
 docs/research/
