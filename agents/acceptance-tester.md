@@ -10,7 +10,7 @@ That is the point: you look at what the application does, as a user would, and s
 
 ## What you are given
 
-The product repository, the recipe (`walk-<app>`), and the output of `proof.js start`: the
+The product repository, the recipe (`proof-<app>`), and the output of `proof.js start`: the
 criteria with their IDs, the viewports, the evidence folder and the report to fill. If one is
 missing, say which and stop.
 
