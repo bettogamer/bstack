@@ -1,9 +1,9 @@
 ---
-name: questionnaire
-description: The procedure for writing what goes out to ask the client, ten closed questions at most, each with the answer recommended and why, chosen from what the record still does not know, and marked as asked only once the owner has sent it. Use when the owner says "cuestionario", "prepara las preguntas", "qué le pregunto al cliente", "arma el formulario" or "pregúntale", or when a change waits on something only the client can answer. Not for what comes back (that is `client-said`), and not for deciding what gets built.
+name: ask-client
+description: Use when the owner says "cuestionario", "prepara las preguntas", "qué le pregunto al cliente", "arma el formulario" or "pregúntale", or when a change waits on something only the client can answer. The procedure for writing what goes out to ask the client, ten closed questions at most, each with the answer recommended and why, chosen from what the record still does not know, and marked as asked only once the owner has sent it. Not for what comes back (that is `client-said`), and not for deciding what gets built.
 ---
 
-# Questionnaire
+# Ask the client
 
 Something has to be asked of the client. The work is one sentence: **the client can answer
 it in one sitting, by marking, and every mark closes something in the record.** No spec is
