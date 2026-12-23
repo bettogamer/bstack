@@ -36,3 +36,14 @@ test('the builder reads the standards before it writes and names in its report t
   assert.match(text, /With a `Conventions:` line, one more line lists what you set that nobody told you\./);
   assert.ok(standards.names().includes((text.match(/"`([a-z-]+)`: /) || [])[1]), 'its example names a rule that exists');
 });
+
+// Briefly, 14 reviews: 19 of its 20 findings of standards were a `judgement`. Eight wide rules
+// cited without a case would multiply them, and each finding costs an answer.
+test('the standards reviewer reads the default standards and cites one only with a case of the change', () => {
+  const text = agent('standards-reviewer');
+  assert.match(text, /then the file the `Standards:`\n\s+line of `start` names: the default standards\./);
+  assert.match(text, /A default standard is cited by its name, and only with a case of this change that answers\n\s+its question/);
+  assert.match(text, /without one there is no finding/);
+  assert.match(text, /Where a rule of the project\n\s+says otherwise, the project's wins\./);
+  assert.doesNotMatch(text, /report no findings/, 'a project with no standards of its own still has the default ones');
+});
