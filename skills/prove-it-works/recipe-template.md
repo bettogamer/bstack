@@ -16,7 +16,8 @@ running first (Docker, a tunnel). How long it takes.
 ## Doctor
 
 One read-only check that answers "is this instance fit to drive?": what must be up, which ports
-must be free or ours, which build is served. What each failure means. Whether a second instance
+must be free or ours (by the name of its variable: a copy has other numbers, and `proof.js
+start` prints them), which build is served. What each failure means. Whether a second instance
 can run beside this one; if it cannot, say so.
 
 ## Drive

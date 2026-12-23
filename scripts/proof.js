@@ -38,6 +38,10 @@
 // another. The script file is not code of the product (check.js): rewriting it leaves the check
 // standing. A verdict stands for the code that was deployed: `record` refuses another.
 //
+// A project that lists its ports (`ports` in .claude/bstack.json, lib/ports.js): `start` says the
+// ones of the copy that is walked, for whoever starts the application, and names the program
+// that already listens on one. It starts nothing and stops nothing.
+//
 // The criteria are the list or table under the `<!-- bstack:criteria -->` marker of a Markdown
 // file, each with an ID (C1, C2, AC-3...). The file may live in another repository. When it is
 // a spec (scripts/spec.js), it must be approved and unchanged since, and only the criteria it
@@ -62,6 +66,7 @@ const GOOD = ['pass', 'notes', 'waived'];
 const DEFAULT_VIEWPORTS = ['phone', 'desktop'];
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
+const ports = require('./lib/ports.js');
 const pg = require('../tech/wow/proof.js');
 const BROWSER = tech.DRIVERS[tech.WEB];
 const PG = tech.DRIVERS[tech.WOW];
@@ -193,6 +198,15 @@ function start(root, o) {
   lines.push('For each criterion: "result" is met, not-met or n/a (n/a needs a "note" saying why), and "evidence" names one file per viewport, saved in the evidence folder during this walk.');
   lines.push('"ran" lists every command you ran: { "command", "outcome" }. "findings" lists anything else you saw: { "class": defect | design | decision, "text", "evidence" }.');
   lines.push('If the environment kept you from walking, write why in "blocked" and stop. Leave the product code exactly as it is: `record` refuses a tree that changed.');
+  // The application is started by whoever walks: this script only says where, and who is there.
+  const pre = ports.before(root, home, { listening: o.listening, env: o.env });
+  if (pre.env) lines.push('Ports: ' + ports.line(pre.entry) + ', the ones of this copy. Start the application with them (`env ' + ports.line(pre.entry) + ' <command>`): the numbers the recipe gives are the ones of the main checkout.');
+  else lines.push.apply(lines, pre.lines);
+  for (const b of pre.busy) {
+    lines.push('Ports: ' + ports.said(b) + '. ' + (b.inside
+      ? 'It was started from this copy: make sure it runs the code as it is now before you walk it.'
+      : 'It is not this copy: what answers there is not the code of this change. Do not walk it, and do not stop it: wait for it to end, or tell the owner which program it is.'));
+  }
   lines.push.apply(lines, config.forWork(config.home(root, o.project), ['acceptance-tester'].concat(reads.agents), { language: false }));
   return { code: 0, lines };
 }

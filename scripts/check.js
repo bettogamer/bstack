@@ -22,6 +22,10 @@
 // Addon: there is one check, and it takes seconds, so --quick runs the same chain and its stamp
 // is a full one. With files, luac and luacheck look at those files alone; with --only, only those
 // stages run. Either is a part of the check: it says so, and it leaves no stamp.
+// A project that lists its ports (`ports` in .claude/bstack.json, lib/ports.js): what is run gets
+// the ports of the copy it runs in, as variables. When a program already listens on one, the
+// full check does not run: it would fail, or test a program that is not this code. It says which
+// program, and stops none. The quick check says it and runs.
 // --status runs nothing and says whether the code as it is now carries a stamp.
 // Exit code: 0 for PASS (and for a part of the chain that was asked for and is green), 1 for
 // anything else.
@@ -33,6 +37,7 @@ const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 const tech = require('./lib/tech.js');
 const config = require('./lib/config.js');
+const ports = require('./lib/ports.js');
 
 const { FULL, QUICK, scripts } = tech;
 // What the stamp of an addon names: the chain of tech/wow/check.js, which is its full check.
@@ -213,8 +218,9 @@ function parseArgs(argv) {
 }
 
 // Runs the check of the repository `opts.repo` is in. `run` is injectable so that tests need
-// neither pnpm nor Lua: `run(command, args, root)` gives { status, output } in a web project and
-// { status, missing, lines } in an addon.
+// neither pnpm nor Lua: `run(command, args, root, env)` gives { status, output } in a web project
+// and { status, missing, lines } in an addon. `env` is the environment of what is run: the one
+// of this process, with the ports of the copy when the project lists them.
 function check(opts, run) {
   const root = repoRoot(path.resolve(opts.repo));
   if (!root) return { code: 1, lines: ['Verdict: BLOCKED - ' + path.resolve(opts.repo) + ' is not inside a git repository.'] };
@@ -228,16 +234,24 @@ function check(opts, run) {
     const cover = stampCovers(root, workingTree(root));
     return { code: cover.ok ? 0 : 1, lines: ['Verdict: ' + (cover.ok ? 'PASS - ' : 'NOT CHECKED - ') + cover.why + '.'] };
   }
-  if (command) return commandCheck(root, opts, command, config.project(home).named, run || shellRun);
-  return kind === tech.WOW ? addonCheck(root, opts, run) : webCheck(root, opts, run || spawnRun);
+  if (!command && kind === tech.WOW) return addonCheck(root, opts, run);
+  const pre = ports.before(root, home, { listening: opts.listening, env: opts.env });
+  const full = !opts.quick && (Boolean(command) || !opts.script || opts.script === FULL);
+  if (pre.busy.length && full) {
+    return { code: 1, lines: pre.lines.concat(pre.busy.map((b) => 'Ports: ' + ports.said(b) + '. ' + ports.advice(b)),
+      ['Verdict: BLOCKED - ' + pre.busy.length + ' port(s) this check takes ' + (pre.busy.length === 1 ? 'is' : 'are') + ' in use, so nothing was run: it would fail there, or test a program that is not this code.']) };
+  }
+  const told = pre.lines.concat(pre.busy.map((b) => 'Ports: ' + ports.said(b) + '. This check ran all the same: if it failed on that port, that is why.'));
+  const r = command ? commandCheck(root, opts, command, config.project(home).named, run || shellRun, ports.environment(pre, opts.env)) : webCheck(root, opts, run || spawnRun, ports.environment(pre, opts.env));
+  return { code: r.code, lines: told.concat(r.lines) };
 }
 
 // The command the project names. It is the one check of the project: full, and quick too.
-function commandCheck(root, opts, command, named, run) {
+function commandCheck(root, opts, command, named, run, env) {
   const out = [];
   const tree = workingTree(root);
   const started = Date.now();
-  const r = run(command, [], root);
+  const r = run(command, [], root, env);
   const seconds = Math.round((Date.now() - started) / 1000);
   if (r.status !== 0) {
     out.push(tail(String(r.output || ''), opts.maxLines || MAX_LINES));
@@ -285,7 +299,7 @@ function addonCheck(root, opts, run) {
 }
 
 // The check of a web project: a script of its package.json.
-function webCheck(root, opts, run) {
+function webCheck(root, opts, run, env) {
   const out = [];
   const declared = scripts(root);
   const maxLines = opts.maxLines || MAX_LINES;
@@ -299,7 +313,7 @@ function webCheck(root, opts, run) {
   const tree = workingTree(root);
   const pm = packageManager(root);
   const started = Date.now();
-  const r = run(pm, ['run', script], root);
+  const r = run(pm, ['run', script], root, env);
   const seconds = Math.round((Date.now() - started) / 1000);
   // The code that was checked is the code as it was when the run started.
   if (r.status !== 0) {
@@ -325,14 +339,14 @@ function webCheck(root, opts, run) {
   return { code: 0, lines: out };
 }
 
-function spawnRun(command, args, root) {
-  const r = spawnSync(bin(command), args, { cwd: root, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 256 * 1024 * 1024 });
+function spawnRun(command, args, root, env) {
+  const r = spawnSync(bin(command), args, { cwd: root, encoding: 'utf8', env: env || process.env, shell: process.platform === 'win32', maxBuffer: 256 * 1024 * 1024 });
   if (r.error) return { status: 127, output: String(r.error.message) };
   return { status: r.status === null ? 1 : r.status, output: (r.stdout || '') + (r.stderr || '') };
 }
 
-function shellRun(command, _args, root) {
-  const r = spawnSync(command, { cwd: root, encoding: 'utf8', shell: true, maxBuffer: 256 * 1024 * 1024 });
+function shellRun(command, _args, root, env) {
+  const r = spawnSync(command, { cwd: root, encoding: 'utf8', env: env || process.env, shell: true, maxBuffer: 256 * 1024 * 1024 });
   if (r.error) return { status: 127, output: String(r.error.message) };
   return { status: r.status === null ? 1 : r.status, output: (r.stdout || '') + (r.stderr || '') };
 }

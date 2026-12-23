@@ -21,6 +21,11 @@ Run it yourself, never through a subagent. A long one runs in the background.
   luac and luacheck look at those alone. `--only luac,luacheck` runs only those stages. A part
   of the chain leaves no record, so it runs whole before a commit, a proof and a pull request.
 
+In a project that lists its ports (`ports` in `.claude/bstack.json`) the script gives what it
+runs the ports of the copy it runs in: write no port in front of the command. When a `Ports:`
+line says a program holds one, the full check did not run. Stop that program only when this
+session started it, by its pid; otherwise wait for it, or tell the owner which program it is.
+
 When you report, name every stage that was blocked or skipped: neither one ran.
 
 A green check says the code passes what a machine can run. It does not say the change works:

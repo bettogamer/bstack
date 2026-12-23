@@ -9,12 +9,19 @@
 //       [--client [<folder>]]                        the project has a client; the record goes in docs/client, or there
 //       [--handoff <folder>]                         where the note of a pause is kept, when it is not docs/handoff
 //       [--worktree never|when-needed|always]        when a change is built in a copy of its own (worktree.js)
+//       [--ports E2E_PORT=3100,API_PORT=43100]       the ports its check and its proof take, each under the variable that changes it
+//       [--fixed-ports DB_PORT=54329]                the ones written in the code, that no variable changes
 //       an addon, proven in the game:  [--proof-script <file>] [--proof-clients forever,retail]
 //                                      [--proof-deploy "<command with {client}>"] [--proof-reader "<command with {client} and {script}>"]
 //   node setup.js models [--repo <dir>]                the model of every session and agent, and who names it
 //   node setup.js models --user spec=opus builder=     writes in the file of the person (an empty value removes)
 //   node setup.js models --project builder=sonnet      writes in the file of the project
 //
+// The ports are looked for in the code: a variable with a number to fall back on
+// (`process.env.E2E_PORT ?? 3100`, `${API_PORT:-43100}`) and a constant (`const DB_PORT = 54329`).
+// Only the ones seen in a test or in the configuration of a test runner are written: a port of
+// development is not one the check takes. `--write` also writes them in the file of the machine
+// (lib/ports.js), and says which ones a folder of another project already holds.
 // It can be run again: what the file already says wins over what is seen, and a flag wins over both.
 // The file is the switch: with none, the rules of a pull request and the notice of a session say
 // nothing in that project (lib/config.js).
@@ -27,9 +34,10 @@ const { bin } = require('./lib/bin.js');
 const checks = require('./check.js');
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
+const ports = require('./lib/ports.js');
 
-const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--worktree <never|when-needed|always>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
-const ORDER = ['product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'worktree', 'models'];
+const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--worktree <never|when-needed|always>] [--ports <NAME=port,...>] [--fixed-ports <name=port,...>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
+const ORDER = ['product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'worktree', 'ports', 'models'];
 const STEPS = ['spec', 'build', 'review', 'proof', 'pr', 'screen-review'];
 const CODE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|go|rs|java|kt|swift|lua|php|cs|sql)$/;
 const NOT_OURS = /(^|\/)(node_modules|vendor|libs|dist|build|\.claude|test-results)\//;
@@ -41,6 +49,16 @@ const LOCALE_DIR = /(^|\/)(?:locales?|i18n|messages|lang|translations)\/([a-z]{2
 const PG_SCRIPT = /(^|\/)PGPull\.lua$/;
 const DEPLOY_SCRIPT = /(^|\/)scripts\/deploy(?:[-_]local)?\.ps1$/i;
 const POWERSHELL = 'powershell -NoProfile -ExecutionPolicy Bypass -File ';
+// Where a port of the check is written: a test, or the configuration of what runs the tests.
+const TEST_PLACE = /(^|\/)(e2e|tests?|__tests__|contract|cypress)\/|\.(test|spec)\.[a-z]+$|(^|\/)(playwright|cypress|vitest|jest|wdio)[^/]*\.config\.[a-z]+$/i;
+const PORT_FILE = /\.(tsx?|jsx?|mjs|cjs|mts|cts|sh|bash|ya?ml|json|env|example)$|(^|\/)\.env[^/]*$/;
+// `process.env.E2E_PORT ?? '3100'`, `Number(process.env.E2E_PORT) || 3100`, `${API_PORT:-43100}`.
+const PORT_VARIABLE = [
+  /process\.env(?:\.|\[['"])([A-Z_][A-Z0-9_]*PORT[A-Z0-9_]*)(?:['"]\])?\s*\)?\s*(?:\?\?|\|\|)\s*['"`]?(\d{2,5})\b/g,
+  /\$\{([A-Z_][A-Z0-9_]*PORT[A-Z0-9_]*):-(\d{2,5})\}/g,
+];
+// `const DB_PORT = 54329;`: a number nothing outside the file changes.
+const PORT_CONSTANT = /\b(?:const|let|var)\s+([A-Za-z_]*PORT[A-Za-z0-9_]*)\s*=\s*(\d{2,5})\s*;?\s*(?:\/\/.*)?$/gm;
 const SAMPLE = 40;
 const ENOUGH = 5;
 // Words that show the language of the names of a project. The Spanish ones were chosen after
@@ -58,7 +76,8 @@ const unix = (p) => p.split(path.sep).join('/');
 const refused = (why) => ({ code: 1, lines: ['Setup: NOT WRITTEN - ' + why] });
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, client: null, handoff: null, worktree: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
+  const pairs = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => [x.slice(0, x.indexOf('=')).trim(), Number(x.slice(x.indexOf('=') + 1))]);
+  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, client: null, handoff: null, worktree: null, ports: null, fixedPorts: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
@@ -70,6 +89,8 @@ function parseArgs(argv) {
     else if (a === '--client') o.client = argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true;
     else if (a === '--handoff') o.handoff = argv[++i];
     else if (a === '--worktree') o.worktree = argv[++i] || '';
+    else if (a === '--ports') o.ports = pairs(argv[++i]);
+    else if (a === '--fixed-ports') o.fixedPorts = pairs(argv[++i]);
     else if (a === '--proof-script') o.proofScript = argv[++i];
     else if (a === '--proof-clients') o.proofClients = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
     else if (a === '--proof-deploy') o.proofDeploy = argv[++i];
@@ -186,6 +207,29 @@ function addonProof(root, files) {
   // The client the reader is asked about comes first: it is the one the project proves on.
   if (first) { out.clients = [first].concat(out.clients.filter((c) => c !== first)); out.from.clients = (out.from.clients ? out.from.clients + ', and ' : '') + 'the client ' + out.from.reader + ' asks about, first'; }
   return out;
+}
+
+// The ports the code of a product names: { variable: [{ name, port, where, test }], constant: [...] }.
+// One line for each name and number, with the first file it was seen in; `test` says a test or
+// the configuration of a test runner names it.
+function seenPorts(root, files) {
+  const found = { variable: new Map(), constant: new Map() };
+  const note = (kind, name, port, where) => {
+    if (!config.isPort(port)) return;
+    const key = name + '=' + port;
+    const had = found[kind].get(key);
+    if (!had) found[kind].set(key, { name, port, where, test: TEST_PLACE.test(where) });
+    else if (!had.test && TEST_PLACE.test(where)) Object.assign(had, { where, test: true });
+  };
+  for (const f of files) {
+    if (!PORT_FILE.test(f) || NOT_OURS.test('/' + f) || /(^|\/)(pnpm-lock\.yaml|package-lock\.json)$/.test(f)) continue;
+    let text = '';
+    try { text = fs.readFileSync(path.join(root, f), 'utf8'); } catch (_) { continue; }
+    if (text.length > 512 * 1024 || !/PORT/i.test(text)) continue;
+    for (const re of PORT_VARIABLE) for (const m of text.matchAll(re)) note('variable', m[1], Number(m[2]), f);
+    for (const m of text.matchAll(PORT_CONSTANT)) note('constant', m[1], Number(m[2]), f);
+  }
+  return { variable: [...found.variable.values()], constant: [...found.constant.values()] };
 }
 
 // `skip` names the steps this project needs no recipe for.
@@ -327,6 +371,50 @@ function look(o) {
     lines.push('Worktree: when-needed (what a project that names nothing gets): ' + copies['when-needed'] + '. --worktree <always|never> chooses another.' + (chosen === undefined ? '' : ' Left out: ' + JSON.stringify(chosen) + ', which is none of ' + config.WORKTREE.join(', ') + '.'));
   }
 
+  // The ports the check and the proof take. A file that already lists them is the list: what is
+  // seen and not in it is named, never added, because leaving one out is a choice too. A flag
+  // wins over both; a name seen with two numbers is left for a person to say.
+  const listed = isObject(had.ports);
+  const hadPorts = isObject(had.ports) ? had.ports : {};
+  const hadFixed = isObject(hadPorts.fixed) ? hadPorts.fixed : {};
+  for (const [flag, given] of [['--ports', o.ports], ['--fixed-ports', o.fixedPorts]]) {
+    const wrong = (given || []).find(([n, p]) => !n || !config.isPort(p) || (flag === '--ports' && !config.PORT_NAME.test(n)));
+    if (wrong) return refused(flag + ' takes <NAME>=<port>, separated by commas' + (flag === '--ports' ? ', each name the environment variable that changes that port' : '') + ', and "' + wrong[0] + '=' + wrong[1] + '" is not one.');
+  }
+  const seen = seenPorts(product, files);
+  const inTests = (list) => list.filter((p) => p.test);
+  const twice = (list) => new Set(list.filter((p, i) => list.some((q, j) => j !== i && q.name === p.name)).map((p) => p.name));
+  const unsure = listed ? new Set() : twice(inTests(seen.variable));
+  const env = {};
+  const fixed = {};
+  const how = {};
+  if (!listed) for (const p of inTests(seen.variable)) if (!unsure.has(p.name)) { env[p.name] = p.port; how[p.name] = 'seen in ' + p.where; }
+  for (const [k, v] of Object.entries(hadPorts)) if (config.PORT_NAME.test(k) && config.isPort(v)) { env[k] = v; how[k] = 'the file says so'; }
+  for (const [k, v] of o.ports || []) { env[k] = v; how[k] = 'told'; }
+  // A constant that only repeats the number a variable falls back on is that variable, not a port of its own.
+  if (!listed) for (const p of inTests(seen.constant)) if (!Object.values(env).includes(p.port) && !(p.name in env)) { fixed[p.name] = p.port; how[p.name] = 'seen in ' + p.where; }
+  for (const [k, v] of Object.entries(hadFixed)) if (filled(k) && config.isPort(v)) { fixed[k] = v; how[k] = 'the file says so'; }
+  for (const [k, v] of o.fixedPorts || []) { fixed[k] = v; how[k] = 'told'; }
+  for (const k of Object.keys(fixed)) if (k in env) delete fixed[k];
+  const declared = { env, fixed };
+  if (Object.keys(env).length || Object.keys(fixed).length) {
+    file.ports = Object.assign({}, env, Object.keys(fixed).length ? { fixed } : {});
+    lines.push('Ports: the ones the check and the proof take. The main checkout keeps them; every copy gets its own, ' + ports.STEP + ' apart, that no copy of any project on this machine holds (`worktree.js add`).');
+    for (const [k, v] of Object.entries(env)) lines.push('  ' + k + '=' + v + ' (' + how[k] + ')');
+    for (const [k, v] of Object.entries(fixed)) lines.push('  ' + k + ' ' + v + ' (' + how[k] + ') - FIXED: no variable changes it, so two copies cannot run what takes it at the same time. Making it a variable is a change of the product.');
+    const high = Object.entries(env).concat(Object.entries(fixed)).filter(([, v]) => v >= ports.HANDED_OUT).map(([k, v]) => v + ' (' + k + ')');
+    if (high.length) lines.push('  Note: ' + high.join(', ') + ' ' + (high.length === 1 ? 'is' : 'are') + ' in the range the system hands out to any program (' + ports.HANDED_OUT + ' and up): one can be taken by chance. A number under ' + ports.HANDED_OUT + ' is not.');
+    for (const s of ports.shared(product, declared, o.env)) lines.push('  Note: ' + s.port + ' (' + s.name + ') is also ' + s.theirs + ' of ' + s.dir + ': the two cannot run at the same time. Which of the two moves is the owner\'s to say.');
+  } else {
+    lines.push('Ports: none seen in a test or in the configuration of a test runner. If the check or the proof takes one: --ports <NAME=port,...>, each under the variable that changes it.');
+  }
+  if (unsure.size) { lines.push('  NOT WRITTEN - seen with two numbers: ' + inTests(seen.variable).filter((p) => unsure.has(p.name)).map((p) => p.name + '=' + p.port + ' (' + p.where + ')').join(', ') + '. Say which with --ports.'); unseen.push('the number of ' + [...unsure].join(', ') + ': --ports <NAME=port>'); }
+  const all = Object.values(env).concat(Object.values(fixed));
+  const left = listed ? inTests(seen.variable).concat(inTests(seen.constant)).filter((p) => !(p.name in env) && !(p.name in fixed) && !all.includes(p.port)) : [];
+  if (left.length) lines.push('  Seen in the tests and not in the file: ' + left.map((p) => p.name + ' ' + p.port + ' (' + p.where + ')').join(', ') + '. The file is the list: add one with --ports, or with --fixed-ports when no variable changes it.');
+  const apart = seen.variable.filter((p) => !p.test && !(p.name in env)).concat(seen.constant.filter((p) => !p.test && !(p.name in fixed) && !Object.values(env).includes(p.port)));
+  if (apart.length) lines.push('  Also in the code, outside the tests, and not written: ' + apart.slice(0, 12).map((p) => p.name + ' ' + p.port + ' (' + p.where + ')').join(', ') + (apart.length > 12 ? ' and ' + (apart.length - 12) + ' more' : '') + '. A port of development is not one the check takes; if the proof starts the application on one, add it with --ports.');
+
   // The models: one equal to the default is left out, so that the file of the person and a
   // later default still reach this project.
   if (isObject(had.models)) {
@@ -359,7 +447,7 @@ function look(o) {
 
   const ordered = {};
   for (const k of ORDER.concat(other)) if (file[k] !== undefined) ordered[k] = file[k];
-  return { code: 0, here, lines, file: ordered, unseen, same: own.setUp && JSON.stringify(had) === JSON.stringify(ordered) };
+  return { code: 0, here, product, lines, file: ordered, unseen, same: own.setUp && JSON.stringify(had) === JSON.stringify(ordered) };
 }
 
 const pretty = (v) => JSON.stringify(v, null, 2) + '\n';
@@ -378,6 +466,12 @@ function setup(o) {
   }
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, pretty(seen.file));
+  // The main checkout of the product holds the ports of the project from now on, in the file of
+  // the machine: a copy of any other project is never given one of them.
+  if (seen.file.ports) {
+    const held = ports.of(config.mainOf(seen.product), seen.here, { env: o.env });
+    if (held && !held.problem) lines.push('Ports: written down for ' + held.dir + ' in ' + ports.file(o.env) + ', the file of this machine that says which folder holds which port.');
+  }
   lines.push('Setup: WRITTEN - ' + target + '. Nothing was committed: the commit is the owner\'s.' +
     (seen.unseen.length ? ' Still not seen: ' + seen.unseen.join('; ') + '.' : ''));
   lines.push('From now on this project is set up: a session that opens here is told where its work stands, and a pull request of its product waits for a check, a review and a proof.');
@@ -454,4 +548,4 @@ if (require.main === module) {
   process.exit(r.code);
 }
 
-module.exports = { run, setup, look, models, parseArgs, codeLanguage, screenLanguages, ownNames, recipes, kind, addonProof, CODE, NOT_OURS };
+module.exports = { run, setup, look, models, parseArgs, codeLanguage, screenLanguages, ownNames, recipes, kind, addonProof, seenPorts, CODE, NOT_OURS };

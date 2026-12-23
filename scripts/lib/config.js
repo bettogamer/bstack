@@ -14,6 +14,7 @@
 //     "fix": { "maxLines": 60, "never": ["**/migrations/**"] },
 //     "design": { "screens": ["apps/web/src/**"] },
 //     "worktree": "always",
+//     "ports": { "E2E_API_PORT": 43100, "E2E_WEB_PORT": 45174, "fixed": { "DB_PORT": 54329 } },
 //     "models": { "spec": "opus", "builder": "sonnet" } }
 //
 // `check` and `proof` are the two things a technology gives a step (lib/tech.js), said by the
@@ -29,6 +30,12 @@
 // (worktree.js): `never`, one change at a time in the main checkout; `when-needed`, only while
 // another change is under way there (what a project that names nothing gets); `always`, every
 // change in a copy of its own, and the main checkout stays on its base branch.
+//
+// `ports` lists the ports the check and the proof of the project take on the machine: each under
+// the name of the environment variable that changes it, with the number the code uses when
+// nobody sets that variable. Under `fixed`, the ports written in the code that no variable
+// changes. The main checkout keeps those numbers; every copy gets its own, 10 apart, and no two
+// copies of any project on the machine get the same (lib/ports.js).
 //
 // `client` says the project has a client, and where the record of what they said is kept
 // (client.js). Without it nothing is asked about a client, unless there is a record already.
@@ -114,6 +121,18 @@ const WORKTREE = ['never', 'when-needed', 'always'];
 function worktree(dir) {
   const w = project(dir).values.worktree;
   return WORKTREE.includes(w) ? w : 'when-needed';
+}
+
+// The ports the project says it takes: { env: { NAME: port }, fixed: { name: port } }, or null
+// when it names none. `env` are the ones a variable changes, under the name of that variable.
+const PORT_NAME = /^[A-Z_][A-Z0-9_]*$/;
+const isPort = (n) => Number.isInteger(n) && n > 0 && n <= 65535;
+function ports(dir) {
+  const p = project(dir).values.ports;
+  if (!isObject(p)) return null;
+  const env = Object.fromEntries(Object.entries(p).filter(([k, v]) => PORT_NAME.test(k) && isPort(v)));
+  const fixed = isObject(p.fixed) ? Object.fromEntries(Object.entries(p.fixed).filter(([k, v]) => filled(k) && isPort(v))) : {};
+  return Object.keys(env).length || Object.keys(fixed).length ? { env, fixed } : null;
 }
 
 // The command the project names as its full check, or null: its technology says it then.
@@ -271,4 +290,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home, mainOf, sameDir, worktree, WORKTREE };
+module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home, mainOf, sameDir, worktree, WORKTREE, ports, PORT_NAME, isPort };

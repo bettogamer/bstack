@@ -22,6 +22,9 @@
 // forces: what it does not remove it names, with the reason.
 // The project says when a change gets a copy (`worktree` in .claude/bstack.json: `never`,
 // `when-needed` or `always`); where it says `never`, `add` makes none.
+// A project that lists its ports (`ports` in .claude/bstack.json) has each copy given its own
+// (lib/ports.js): `add` says which, `--status` says them again to whoever starts the application
+// by hand, and `remove` gives them back.
 // Every command takes --repo <dir>: the copy, or any copy of the product. Exit code: 0 when the
 // command did what it was asked.
 
@@ -35,6 +38,7 @@ const builds = require('./build.js');
 const delivers = require('./pr.js');
 const copies = require('./lib/copies.js');
 const config = require('./lib/config.js');
+const ports = require('./lib/ports.js');
 
 const SHOWN = 8;
 
@@ -46,6 +50,22 @@ const gitOut = (root, args) => { const r = git(root, args); return r.status === 
 const hasBranch = (root, name) => gitOut(root, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + name]) !== null;
 const refused = (what, why) => ({ code: 1, lines: ['Worktree: ' + what + ' - ' + why] });
 const inside = (dir, parent) => { const rel = path.relative(parent, dir); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
+
+// What the folder `dir` holds of the ports of the project, as lines. None when the project lists no port.
+function portLines(dir, home, o) {
+  const p = ports.of(dir, home, { listening: o.listening, env: o.env, now: o.now });
+  if (!p) return [];
+  if (p.problem) return ['Ports: ' + p.problem];
+  const lines = [];
+  const fixed = Object.entries(p.fixed).map(([k, v]) => v + ' (' + k + ')');
+  if (Object.keys(p.env).length) {
+    lines.push(p.slot === 0
+      ? 'Ports: ' + ports.line(p) + ', the ones of the project: the main checkout keeps them, and every copy gets its own.'
+      : 'Ports: ' + ports.line(p) + ', of this copy alone (copy ' + p.slot + ' of ' + p.main + '). check.js, build.js and proof.js set them for what they run; whoever starts the application by hand writes them in front of the command (`env ' + ports.line(p) + ' <command>`).');
+  }
+  if (fixed.length) lines.push('Ports: ' + fixed.join(' and ') + ' ' + (fixed.length === 1 ? 'is' : 'are') + ' written in the code and no variable changes ' + (fixed.length === 1 ? 'it' : 'them') + ': two copies cannot run what takes ' + (fixed.length === 1 ? 'it' : 'them') + ' at the same time. Making ' + (fixed.length === 1 ? 'it a variable' : 'them variables') + ' is a change of the product, and the owner\'s to ask for.');
+  return lines;
+}
 
 function parseArgs(argv) {
   const o = { command: null, repo: process.cwd(), branch: null, base: null, remote: null, on: null, landed: false, status: false, now: null, cwd: null, project: null };
@@ -125,9 +145,11 @@ function add(root, o) {
     if (ahead > 0) lines.push('Note: the local "' + o.base + '" of ' + main + ' has ' + ahead + ' commit(s) that "' + from + '" does not. They are not in this copy: a pull request carries only what departs from the remote.');
   }
   const missing = notHere(main, dir);
+  const given = portLines(dir, config.home(main, o.project, o.cwd || undefined), o);
   lines.push('Prepare: this copy holds only what git tracks' + (missing.length
     ? '. In the main checkout and not here: ' + missing.slice(0, SHOWN).join(', ') + (missing.length > SHOWN ? ' and ' + (missing.length - SHOWN) + ' more' : '')
-    : '') + '. The recipe `build-<app>` of the project says how a copy is made ready (the install, the files git ignores, its own ports).');
+    : '') + '. The recipe `build-<app>` of the project says how a copy is made ready (the install, the files git ignores' + (given.length ? ').' : ', its own ports).'));
+  lines.push.apply(lines, given);
   // Only a session of the product itself can enter the copy: the tool takes the worktrees of its
   // own repository and no other (2026-12-23).
   const here = config.repoOf(o.cwd || process.cwd());
@@ -190,8 +212,12 @@ function removeOne(main, c, o) {
   const own = path.dirname(checks.stampFile(c.dir));
   const kept = path.join(checks.recordDirs(main).common, 'landed', String(s.d.branch).replace(/[^\w.-]+/g, '-') + '-' + String(s.d.landedAt || s.d.at || '').slice(0, 10));
   try { if (fs.existsSync(own) && !fs.existsSync(kept)) { fs.mkdirSync(path.dirname(kept), { recursive: true }); fs.cpSync(own, kept, { recursive: true }); } } catch (_) { return stays('its records could not be copied to ' + kept); }
+  // Its name in the file of the ports is read while the folder is still there.
+  const held = Boolean(ports.read(o.env).copies[ports.keyOf(c.dir)]);
   const gone = git(main, ['worktree', 'remove', c.dir]);
   if (gone.status !== 0) return stays('`git worktree remove` was refused: ' + gone.err.split('\n').pop());
+  if (held) ports.prune(o.env);
+  const freed = held ? ' Its ports are free again.' : '';
 
   // The branch goes only when no commit of it would be lost: it is in the base it landed in, or
   // git itself sees it merged. A squash leaves neither, and the branch stays.
@@ -201,7 +227,7 @@ function removeOne(main, c, o) {
     const deleted = git(main, ['branch', inBase ? '-D' : '-d', s.d.branch]).status === 0;
     branch = deleted ? ' Its branch "' + s.d.branch + '" is deleted: every commit of it is in the base.' : ' Its branch "' + s.d.branch + '" stays: git does not see it merged (a squash rewrites the commits).';
   }
-  return { removed: true, line: '  removed  ' + c.dir + ' - ' + s.text + '. Records kept in ' + kept + '.' + branch };
+  return { removed: true, line: '  removed  ' + c.dir + ' - ' + s.text + '. Records kept in ' + kept + '.' + branch + freed };
 }
 
 function remove(root, o) {
@@ -218,17 +244,18 @@ function remove(root, o) {
   return { code: r.removed ? 0 : 1, lines: [r.line, 'Worktree: ' + (r.removed ? 'REMOVED' : 'NOT REMOVED') + ' - ' + c.dir + '.'] };
 }
 
-function status(root) {
-  if (copies.isMain(root)) return { code: 1, lines: ['Worktree: MAIN - ' + root + ' is the main checkout. `list` shows its copies.'] };
+function status(root, o) {
+  const given = portLines(root, config.home(root, o.project, o.cwd || undefined), o);
+  if (copies.isMain(root)) return { code: 1, lines: given.concat(['Worktree: MAIN - ' + root + ' is the main checkout. `list` shows its copies.']) };
   const c = copies.read(root);
-  if (!c) return { code: 1, lines: ['Worktree: UNKNOWN - ' + root + ' is a copy this script did not make: no record says what it departs from.'] };
-  return { code: 0, lines: ['Worktree: ' + root + ', on "' + c.branch + '" from ' + c.from + (c.on ? ', and it builds on "' + c.on + '"' : '') + '.'] };
+  if (!c) return { code: 1, lines: given.concat(['Worktree: UNKNOWN - ' + root + ' is a copy this script did not make: no record says what it departs from.']) };
+  return { code: 0, lines: given.concat(['Worktree: ' + root + ', on "' + c.branch + '" from ' + c.from + (c.on ? ', and it builds on "' + c.on + '"' : '') + '.']) };
 }
 
 function worktree(o) {
   const root = checks.repoRoot(path.resolve(o.repo));
   if (!root) return { code: 1, lines: ['Worktree: ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
-  if (o.status) return status(root);
+  if (o.status) return status(root, o);
   if (o.command === 'add') return add(root, o);
   if (o.command === 'list') return list(root);
   if (o.command === 'remove') return remove(root, o);

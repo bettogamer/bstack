@@ -44,6 +44,12 @@ about it: it has a usual answer. Tell the owner the other two in one line, and p
 when they choose: `always` suits a project whose pull requests wait many minutes for their
 checks, `never` one where two copies cannot run or a copy costs too much disk.
 
+The `Ports:` lines list the ports the check and the proof take, as the script saw them in the
+tests. Read them against the recipes: add with `--ports` one the proof starts the application on
+and the script left out, and say which number is right for a name it saw with two. Tell the
+owner in one line each `FIXED` port (two copies cannot run at once until it is a variable: a
+change of the product, theirs to ask for) and each port a folder of another project also holds.
+
 Ask in one message everything that is theirs to answer. When the owner says something the
 script saw is wrong, their word goes in with the flag.
 

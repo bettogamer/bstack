@@ -36,6 +36,10 @@
 // is under way in the checkout; `never`, and the second change waits for the first to land.
 // A change already under way in the main checkout goes on there until it lands.
 //
+// A project that lists its ports (`ports` in .claude/bstack.json, lib/ports.js): the command of
+// `red`, `green` and `covered` gets the ports of the copy it runs in, as variables, so nobody
+// writes them in front of it. When a program already listens on one, the run says which.
+//
 // A criterion proven only in the running product needs no test here: the acceptance-tester walks it
 // in the application, or the owner proves it in the game. Exit code: 0 when the command did what it was asked, 1 otherwise. `--status`
 // answers 0 only for a build that is closed on the code as it stands, so a build still open is 1.
@@ -58,6 +62,7 @@ const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 const standards = require('./lib/standards.js');
 const copies = require('./lib/copies.js');
+const ports = require('./lib/ports.js');
 // A file that is a test or belongs to one: it does not count towards the size of a fix.
 // What each technology adds to a fix, read by whoever makes one.
 const knowledge = (kind) => path.join(__dirname, '..', 'tech', kind, 'fix.md');
@@ -118,12 +123,20 @@ const quote = (a) => {
 };
 const commandLine = (words) => (words.length === 1 ? words[0] : words.map(quote).join(' '));
 
-function spawnRun(command, root) {
-  const r = spawnSync(command, { cwd: root, encoding: 'utf8', shell: true, maxBuffer: 256 * 1024 * 1024 });
+function spawnRun(command, root, env) {
+  const r = spawnSync(command, { cwd: root, encoding: 'utf8', env: env || process.env, shell: true, maxBuffer: 256 * 1024 * 1024 });
   if (r.error) return { status: 127, output: String(r.error.message) };
   return { status: r.status === null ? 1 : r.status, output: (r.stdout || '') + (r.stderr || '') };
 }
 const tail = (text) => text.replace(/\s+$/, '').split('\n').slice(-TAIL);
+
+// Runs the command of a criterion with the ports of this copy: { status, output, said }.
+// `said` are the lines about the ports, shown before what the run printed.
+function runWithPorts(run_, command, root, o) {
+  const pre = ports.before(root, config.home(root, o.project), { listening: o.listening, env: o.env });
+  const r = run_(command, root, ports.environment(pre, o.env));
+  return Object.assign({}, r, { said: pre.lines.concat(pre.busy.map((b) => 'Ports: ' + ports.said(b) + '. If the run failed on that port, that is why, and it is not a red: ' + ports.advice(b))) });
+}
 
 const refused = (what, why) => ({ code: 1, lines: ['Build: ' + what + ' - ' + why] });
 
@@ -356,8 +369,8 @@ function red(root, o, run_) {
   const { run, c } = got;
   if (!o.run || o.run.length === 0) return refused('RED NOT RECORDED', 'give the command that runs the test of ' + c.id + ' after `--`. Only that test, not the whole suite.');
   const command = commandLine(o.run);
-  const r = run_(command, root);
-  const shown = tail(r.output).map((l) => '  | ' + l);
+  const r = runWithPorts(run_, command, root, o);
+  const shown = r.said.concat(tail(r.output).map((l) => '  | ' + l));
   if (r.status === 0 && run.kind === FIX) {
     return { code: 1, lines: shown.concat(['Build: RED NOT RECORDED - `' + command + '` passes, so it does not reproduce what the owner reported. Make it fail the way they saw it fail, with their data and their steps. ' +
       'If it cannot be made to fail, stop: tell the owner what you tried and what you need from them (the file, the address, the account). A fix written without a reproduction is a guess.']) };
@@ -383,17 +396,17 @@ function green(root, o, run_) {
   const s = run.slices[c.id];
   if (!s || !s.red) return refused('GREEN NOT RECORDED', 'nobody saw the test of ' + c.id + ' fail. `red --criterion ' + c.id + ' -- <command>` comes first, before the code.');
   const command = o.run && o.run.length ? commandLine(o.run) : s.red.command;
-  const r = run_(command, root);
+  const r = runWithPorts(run_, command, root, o);
   if (r.status !== 0) {
-    return { code: 1, lines: tail(r.output).map((l) => '  | ' + l).concat(['Build: GREEN NOT RECORDED - `' + command + '` still fails (exit ' + r.status + '). ' +
+    return { code: 1, lines: r.said.concat(tail(r.output).map((l) => '  | ' + l), ['Build: GREEN NOT RECORDED - `' + command + '` still fails (exit ' + r.status + '). ' +
       'Fix the code, not the test: the test says what the spec says.']) };
   }
   const now = o.now || new Date();
   s.green = { command, at: now.toISOString(), tree: checks.workingTree(root) };
   write(root, run);
   const left = run.criteria.filter((x) => needsTest(x) && !done(run.slices[x.id])).map((x) => x.id);
-  return { code: 0, lines: ['Build: GREEN recorded for ' + c.id + '.' + (command !== s.red.command ? ' It ran another command than red did; the record says so.' : ''),
-    'Commit the slice. ' + (left.length ? 'Still without red and green: ' + left.join(', ') + '.' : 'Every criterion a test proves has its red and its green.')] };
+  return { code: 0, lines: r.said.concat(['Build: GREEN recorded for ' + c.id + '.' + (command !== s.red.command ? ' It ran another command than red did; the record says so.' : ''),
+    'Commit the slice. ' + (left.length ? 'Still without red and green: ' + left.join(', ') + '.' : 'Every criterion a test proves has its red and its green.')]) };
 }
 
 // A criterion a later one may lean on: its own test was seen red and then green.
@@ -416,18 +429,18 @@ function covered(root, o, run_) {
   }
   if (!o.run || o.run.length === 0) return refused('COVERED NOT RECORDED', 'give the command that runs the test of ' + c.id + ' after `--`. It still gets a test of its own: the one `red` refused.');
   const command = commandLine(o.run);
-  const r = run_(command, root);
+  const r = runWithPorts(run_, command, root, o);
   if (r.status !== 0) {
-    return { code: 1, lines: tail(r.output).map((l) => '  | ' + l).concat(['Build: COVERED NOT RECORDED - `' + command + '` fails (exit ' + r.status + '), so ' + by.id + ' did not make ' + c.id + ' true. ' +
+    return { code: 1, lines: r.said.concat(tail(r.output).map((l) => '  | ' + l), ['Build: COVERED NOT RECORDED - `' + command + '` fails (exit ' + r.status + '), so ' + by.id + ' did not make ' + c.id + ' true. ' +
       'That is a red: record it with `red --criterion ' + c.id + '` and build the slice.']) };
   }
   const now = o.now || new Date();
   run.slices[c.id] = { mark: c.mark, covered: Object.assign({ by: by.id, command, at: now.toISOString(), tree: checks.workingTree(root) }, byWalk ? { byWalk: true } : {}) };
   run.state = 'open';
   write(root, run);
-  return { code: 0, lines: ['Build: COVERED recorded for ' + c.id + ' - its test passes on the code of ' + by.id + ' and was never seen failing.' +
+  return { code: 0, lines: r.said.concat(['Build: COVERED recorded for ' + c.id + ' - its test passes on the code of ' + by.id + ' and was never seen failing.' +
     (byWalk ? ' ' + by.id + ' is proven by walking, so no record shows its slice either: the walk of ' + by.id + ' answers for both.' : ''),
-    'Commit the test. The review is told, and reads this test harder: nothing here shows it can fail.'] };
+    'Commit the test. The review is told, and reads this test harder: nothing here shows it can fail.']) };
 }
 
 function close(root, o) {

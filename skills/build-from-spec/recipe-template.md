@@ -16,9 +16,15 @@ with a real example. Who pushes and when.
 
 A copy made with `git worktree` holds only what git tracks. What makes it ready, in order and
 with the exact commands: the install; each file git ignores that the application needs, and
-where it is copied from (never its content here); the ports, the database and any other thing two
-copies would share, and how this one gets its own. How long it takes, how to see it is ready,
-and what to stop or drop before the copy is removed.
+where it is copied from (never its content here); the database and any other thing two copies
+would share, and how this one gets its own. How long it takes, how to see it is ready, and what
+to stop or drop before the copy is removed.
+
+No port number is written here. The project lists its ports in `.claude/bstack.json` (`ports`),
+each copy is given its own, and the scripts set them for what they run; `worktree.js --status`
+says them to whoever starts the application by hand. Say here only which variable reaches which
+command when it is started by hand, and which port is written in the code and no variable
+changes: while one is, two copies cannot run what takes it at the same time.
 
 ## Running one test
 
