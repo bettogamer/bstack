@@ -27,7 +27,9 @@
 //
 // Where the files live is the project's to say, under `client` in `.claude/bstack.json`
 // (`evidence`, `said`, `questions`); the folder of its specs is `specs` in the same file, which
-// lib/config.js reads.
+// lib/config.js reads. That key is also what says the project has a client: without it, and with
+// no record written yet, `said` and `ask` refuse. A record that exists keeps working without the
+// key, and `check` says the file does not name it.
 //
 // The specs of the project (the folder that file names) are read for the rows
 // of their decisions table that cite a question, and for their `Landed:` line: that is how an
@@ -281,9 +283,19 @@ const question = (book, id) => {
   return { b: hit.b };
 };
 
+// The key and the record of the project: whether it has a client at all, and what to say when
+// the file does not name it.
+const SETUP = `node "${path.join(__dirname, 'setup.js')}"`;
+const named = (book) => config.hasClient(book.repo);
+const kept = (book) => book.said.exists || book.questions.exists;
+const off = (book) => !named(book) && !kept(book);
+const NO_CLIENT = (book) => `This project has no client: ${config.project(book.repo).named} has no \`client\` key, and there is no record in ${book.cfg.evidence}/. Nothing was written. If it does have one, the owner says so and this turns it on: ${SETUP} --client --write   (--client <folder> keeps the record in another one).`;
+const NOT_NAMED = (book) => `Note: ${config.project(book.repo).named} does not say this project has a client, and the record is there: everything works the same. ${SETUP} --write writes it down.`;
+
 function cmdSaid(opts, book) {
   const texts = opts.words.slice(1).map((t) => t.replace(/\r\n/g, '\n').trim()).filter(Boolean);
   if (!texts.length || !opts.from) return { code: 2, out: 'said takes --from, the file the words come from, and each sentence of the client in quotes, exactly as they wrote it.\n' + USAGE };
+  if (off(book)) return { code: 1, out: NO_CLIENT(book) };
   const from = evidence(book, opts.from);
   if (!from) return { code: 1, out: `${opts.from} is not a file in ${book.cfg.evidence}/. Save what the client sent there first, with the day in its name, and never edit it.` };
   const id = nextId(book.said.blocks, 'said');
@@ -323,6 +335,7 @@ function cmdAsk(opts, book) {
   const meanwhile = one(opts.meanwhile);
   if (!text || opts.words.length > 2) return { code: 2, out: 'ask takes one question, in quotes.\n' + USAGE };
   if (!meanwhile) return { code: 2, out: 'ask needs --meanwhile: the answer you recommend, which is taken until the client says otherwise.' };
+  if (off(book)) return { code: 1, out: NO_CLIENT(book) };
   const about = idsOf(opts.about);
   const missing = about.filter((id) => !find(book, id));
   if (missing.length) return { code: 1, out: `${missing.join(', ')} ${missing.length === 1 ? 'does' : 'do'} not exist.` };
@@ -499,7 +512,10 @@ function run(argv) {
   const cmd = COMMANDS[opts.words[0]];
   if (!cmd) return { code: 2, out: USAGE };
   if (['list', 'check'].includes(opts.words[0]) && opts.words.length > 1) return { code: 2, out: USAGE };
-  return cmd(opts, read(opts.repo));
+  const book = read(opts.repo);
+  const r = cmd(opts, book);
+  if (opts.words[0] === 'check' && !named(book) && kept(book)) r.out += '\n' + NOT_NAMED(book);
+  return r;
 }
 
 if (require.main === module) {

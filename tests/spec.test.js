@@ -377,3 +377,15 @@ test('without a client record nothing about the client is asked of a spec', () =
   fs.writeFileSync(file, withRows(['| D3 | Whole or per product | Whole, the star | client | C1 |']));
   assert.strictEqual(go(file, 'check').code, 0);
 });
+
+test('a project that names its client asks for a question from the first day, before there is a record', () => {
+  const root = tmp('bstack-spec-newclient-');
+  fs.mkdirSync(path.join(root, '.git'));
+  fs.mkdirSync(path.join(root, '.claude'));
+  fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), '{ "client": {} }');
+  const file = path.join(root, 'export.md');
+  fs.writeFileSync(file, withRows(['| D3 | Whole or per product | Whole, the star | client | C1 |']));
+  assert.match(go(file, 'check').lines.join('\n'), /D3 waits on the client and cites no question of docs\/client\/questions\.md/);
+  fs.writeFileSync(file, withRows(['| D3 | Whole or per product | Whole, the star | owner | C1 |']));
+  assert.strictEqual(go(file, 'check').code, 0);
+});

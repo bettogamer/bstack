@@ -222,3 +222,19 @@ test('an addon that ProvingGrounds does not know is told what a proof in the gam
   assert.strictEqual(web.file.proof, undefined);
   assert.ok(!web.lines.some((l) => l.startsWith('Proof:')));
 });
+
+test('--client says the project has one, in the usual folder or in another, and never leaves a record behind', () => {
+  const root = repo({ 'package.json': '{}' });
+  assert.match(line(go(root), 'Client'), /^Client: none \(no record in docs\/client\)\. If the project has one: --client\.$/);
+  assert.strictEqual(go(root).file.client, undefined);
+  assert.deepStrictEqual(go(root, '--client').file.client, { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' });
+  assert.deepStrictEqual(go(root, '--client', './material/', '--code-language', 'en').file.client, { evidence: 'material', said: 'material/said.md', questions: 'material/questions.md' });
+  assert.match(go(root, '--client', '../out').lines[0], /is not one\. Give it from the root/);
+
+  assert.strictEqual(go(root, '--client', 'material', '--write').code, 0);
+  assert.strictEqual(go(root, '--client').file.client.evidence, 'material', 'the file wins over the usual folder');
+  fs.mkdirSync(path.join(root, 'material'));
+  fs.writeFileSync(path.join(root, 'material', 'said.md'), '# What the client said\n');
+  assert.match(go(root, '--client', 'docs/client').lines[0], /^Setup: NOT WRITTEN - the record of the client is already written in material\/said\.md, and nothing here moves it to docs\/client\./);
+  assert.strictEqual(go(root, '--client', 'material').code, 0);
+});

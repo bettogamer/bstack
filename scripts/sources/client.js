@@ -19,12 +19,14 @@ const client = require('../client.js');
 const specs = require('../spec.js');
 
 // The questions of the record in the repository that holds this file: { rel, states } with a
-// state per id, or null when the repository keeps no record.
+// state per id. null when the project has no client: its file does not name one (the `client` key
+// of .claude/bstack.json) and it keeps no record. One that is named and has no record yet has no
+// question to cite, so its first `client` row has to open one.
 function record(file) {
   const repo = config.repoOf(path.dirname(path.resolve(file)));
   if (!repo) return null;
   const { questions } = client.read(repo);
-  if (!questions.exists) return null;
+  if (!questions.exists && !config.hasClient(repo)) return null;
   return { rel: questions.rel, states: new Map(questions.blocks.map((b) => [b.id, String(b.fields.State || '').split(/\s/)[0].toLowerCase()])) };
 }
 

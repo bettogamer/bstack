@@ -7,6 +7,7 @@
 //   node setup.js [--repo <dir>]                       says what it sees and what it would write
 //   node setup.js --write [--repo <dir>]               writes the file and removes the two of before
 //       [--product <dir>] [--specs <dir>] [--code-language en] [--screen-languages es,en]
+//       [--client [<folder>]]                        the project has a client; the record goes in docs/client, or there
 //       an addon, proven in the game:  [--proof-script <file>] [--proof-clients forever,retail]
 //                                      [--proof-deploy "<command with {client}>"] [--proof-reader "<command with {client} and {script}>"]
 //   node setup.js models [--repo <dir>]                the model of every session and agent, and who names it
@@ -26,7 +27,7 @@ const checks = require('./check.js');
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 
-const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
+const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
 const ORDER = ['product', 'specs', 'language', 'client', 'check', 'proof', 'fix', 'design', 'models'];
 const STEPS = [['spec', 'define'], ['build'], ['review'], ['proof', 'walk'], ['pr', 'deliver'], ['screen-review']];
 const CODE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|go|rs|java|kt|swift|lua|php|cs|sql)$/;
@@ -56,7 +57,7 @@ const unix = (p) => p.split(path.sep).join('/');
 const refused = (why) => ({ code: 1, lines: ['Setup: NOT WRITTEN - ' + why] });
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
+  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, client: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
@@ -65,6 +66,7 @@ function parseArgs(argv) {
     else if (a === '--specs') o.specs = argv[++i];
     else if (a === '--code-language') o.code = argv[++i];
     else if (a === '--screen-languages') o.screens = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
+    else if (a === '--client') o.client = argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true;
     else if (a === '--proof-script') o.proofScript = argv[++i];
     else if (a === '--proof-clients') o.proofClients = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
     else if (a === '--proof-deploy') o.proofDeploy = argv[++i];
@@ -254,13 +256,19 @@ function look(o) {
   if (Object.keys(language).length) file.language = language;
 
   // The client.
-  const paths = config.client(here);
+  let paths = config.client(here);
   const record = ['said', 'questions'].filter((k) => fs.existsSync(path.join(here, paths[k])));
-  if (isObject(had.client) || record.length) {
+  if (filled(o.client)) {
+    const folder = unix(path.relative(here, path.resolve(here, o.client.trim())));
+    if (!folder || folder.startsWith('..') || path.isAbsolute(folder)) return refused('the record of the client is kept in a folder of this repository, and "' + o.client + '" is not one. Give it from the root: --client docs/client.');
+    if (record.length && folder !== paths.evidence) return refused('the record of the client is already written in ' + record.map((k) => paths[k]).join(' and ') + ', and nothing here moves it to ' + folder + '. Move the files and name them under `client` in ' + config.FILE + '.');
+    if (!record.length) paths = { evidence: folder, said: folder + '/said.md', questions: folder + '/questions.md' };
+  }
+  if (o.client || config.hasClient(here) || record.length) {
     file.client = paths;
     lines.push('Client: ' + paths.evidence + ' (' + (record.length ? record.map((k) => paths[k]).join(', ') : 'no record written yet') + ')');
   } else {
-    lines.push('Client: none (no record in ' + paths.evidence + ').');
+    lines.push('Client: none (no record in ' + paths.evidence + '). If the project has one: --client.');
   }
 
   // How a change is proven, where the technology cannot say all of it: an addon is proven by the

@@ -23,6 +23,9 @@
 // of the game it is proven on (the first is the one a proof runs on unless told otherwise), the
 // command that deploys to one and the command that reads the verdict of a script from one.
 //
+// `client` says the project has a client, and where the record of what they said is kept
+// (client.js). Without it nothing is asked about a client, unless there is a record already.
+//
 // Models come in three layers and the last one that names a model wins: the default (of a
 // session, here; of an agent, the `model:` of its own file), the file of the person
 // (`~/.claude/bstack.json`, for all their projects) and the file of the project.
@@ -79,6 +82,10 @@ function project(dir) {
 }
 
 const setUp = (dir) => project(dir).setUp;
+
+// Does the file of the project say it has a client? The key `client` is the switch; an empty
+// object is enough.
+const hasClient = (dir) => isObject(project(dir).values.client);
 
 // Where the record of the client is kept. The paths are the default ones when the project names none.
 function client(dir) {
@@ -248,4 +255,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, BEFORE, CLIENT, LADDER, INHERIT, SESSIONS, readJson, before, project, setUp, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home };
+module.exports = { FILE, BEFORE, CLIENT, LADDER, INHERIT, SESSIONS, readJson, before, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home };
