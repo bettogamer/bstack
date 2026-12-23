@@ -1,5 +1,5 @@
 {
   "name": "bstack",
   "description": "A development process for Claude Code, the same steps in any project: the owner approves a short spec, each criterion is built test first by an agent with a clean context, the agents that review and prove the change are not the ones that wrote it, and it is delivered as a pull request the owner merges. Rules that enforce themselves instead of being written down.",
-  "version": "0.23.0"
+  "version": "0.24.0"
 }
