@@ -20,6 +20,14 @@ not redo the steps the lines above it show as done. When it says nothing is next
 owner asks, say where the change stands in two lines and stop. When what the script says and
 what the owner asks differ, tell them what the records say before doing either.
 
+## A note from the session before
+
+A line starting with `Handoff:` names the note the session before left for this branch when it
+stopped (the `pause-safely` skill writes it). Read it before opening the step: it holds what no
+record does. What it says waits for the owner, ask them first. When the line says the branch of
+a note no longer exists, read what in it still waits for the owner, tell them, and delete the
+file in a commit.
+
 ## Notes of the walks nobody answered
 
 A line starting with `Notes:` counts what the walks saw that did not stop a change and that
@@ -111,7 +119,7 @@ plan only when the contract points to it by name. The contract goes to `write-sp
 - A fix is one session, from the report to the pull request.
 - A phase of a plan is defined in the session that opened it, and built in another.
 - From `build-from-spec` to `open-pr` the session stays the same. If it grows past the size the core
-  warns about, open a new one: this script tells it where to go on.
+  warns about, `pause-safely` closes it and a new one goes on: this script tells it where.
 
 ## Models
 
