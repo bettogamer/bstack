@@ -243,3 +243,38 @@ test('a copy whose record names a branch that is no longer there is told so, and
   // Told the base, the review opens.
   assert.strictEqual(reviews.review({ command: 'start', repo: dirOf('fix-b'), base: 'fork/main', criteria: null, status: false, now: null }).code, 0);
 });
+
+// Audit of 2026-12-23: after a squash, `remove` deleted the branch and said "every commit of it
+// is in the base". None is: `git branch -d` passed because the branch follows the one that was
+// pushed (`pr.js open` pushes with --set-upstream), which holds them.
+test('a branch that landed as a squash is deleted for what is true of it: the remote holds its commits, the base holds other ones', () => {
+  const t = setup();
+  const dirOf = (b) => path.join(path.dirname(t.root), 'shop-worktrees', b);
+  const has = (b) => spawnSync(GIT, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + b], { cwd: t.root }).status === 0;
+  // A change delivered from its copy, and landed as one commit of the base.
+  const squashed = (b) => {
+    go(t, 'add', '--branch', b, '--base', 'main', '--remote', 'fork');
+    fs.writeFileSync(path.join(dirOf(b), b + '.js'), 'x();\n');
+    sh(dirOf(b), ['add', '-A']);
+    sh(dirOf(b), ['commit', '-q', '-m', 'fix: ' + b]);
+    sh(dirOf(b), ['push', '-q', '--set-upstream', 'fork', b]);
+    sh(t.root, ['merge', '-q', '--squash', b]);
+    sh(t.root, ['commit', '-q', '-m', 'fix: ' + b + ' (#7)']);
+    sh(t.root, ['push', '-q', 'fork', 'main']);
+    writeJson(delivers.file(dirOf(b)), { state: 'landed', branch: b, url: 'https://github.com/acme/shop/pull/7', remote: 'fork', base: 'main', landedAt: '2026-12-23T10:00:00.000Z' });
+  };
+  squashed('fix-a');
+  const r = from(dirOf('fix-a'), t, 'remove');
+  assert.strictEqual(r.code, 0, text(r));
+  assert.match(text(r), /Its branch "fix-a" is deleted: the base holds this change as other commits \(a squash rewrites them\), and "fork\/fix-a" holds every commit of the branch, as it was pushed\./);
+  assert.doesNotMatch(text(r), /every commit of it is in the base/);
+  assert.strictEqual(has('fix-a'), false);
+
+  // With a commit that was never pushed, the branch stays: that one would be lost.
+  squashed('fix-b');
+  fs.writeFileSync(path.join(dirOf('fix-b'), 'later.js'), 'y();\n');
+  sh(dirOf('fix-b'), ['add', '-A']);
+  sh(dirOf('fix-b'), ['commit', '-q', '-m', 'fix: later']);
+  assert.match(text(from(dirOf('fix-b'), t, 'remove')), /Its branch "fix-b" stays: git does not see it merged/);
+  assert.strictEqual(has('fix-b'), true);
+});

@@ -233,7 +233,8 @@ function removeOne(main, c, o) {
   const freed = held ? ' Its ports are free again.' : '';
 
   // The branch goes only when no commit of it would be lost: it is in the base it landed in, or
-  // git itself sees it merged. A squash leaves neither, and the branch stays.
+  // git itself sees it merged, in the branch it follows or in the one the main checkout is on.
+  // After a squash the base holds none of its commits: it goes when all of them were pushed.
   // It stays too while a copy departs from it: the change built on this one is reviewed from
   // this branch, and without it `review.js start` has nothing to read from and the review that
   // change already has covers it no more (audit of 2026-12-23).
@@ -246,8 +247,17 @@ function removeOne(main, c, o) {
     if (on.length) {
       branch = ' Its branch "' + s.d.branch + '" stays: ' + on.map((x) => x.dir + ' ("' + x.branch + '")').join(' and ') + ' depart' + (on.length === 1 ? 's' : '') + ' from it, and the review of ' + (on.length === 1 ? 'that change' : 'each') + ' reads what it adds from there. It goes when ' + (on.length === 1 ? 'that copy' : 'the last of them') + ' is removed.';
     } else {
-      const deleted = git(main, ['branch', inBase(s.d.branch) ? '-D' : '-d', s.d.branch]).status === 0;
-      branch = deleted ? ' Its branch "' + s.d.branch + '" is deleted: every commit of it is in the base.' : ' Its branch "' + s.d.branch + '" stays: git does not see it merged (a squash rewrites the commits).';
+      // Outside the base, git deletes a branch whose commits are all in the one it follows: the
+      // one `pr.js open` pushed. After a squash that is why it goes, and the line says that, not
+      // that the base holds its commits (audit of 2026-12-23).
+      const whole = inBase(s.d.branch);
+      const follows = whole ? null : gitOut(main, ['rev-parse', '--abbrev-ref', s.d.branch + '@{upstream}']);
+      const pushed = Boolean(follows) && git(main, ['merge-base', '--is-ancestor', s.d.branch, follows]).status === 0;
+      const deleted = git(main, ['branch', whole ? '-D' : '-d', s.d.branch]).status === 0;
+      branch = ' Its branch "' + s.d.branch + '" ' + (!deleted ? 'stays: git does not see it merged (a squash rewrites the commits).'
+        : whole ? 'is deleted: every commit of it is in the base.'
+          : pushed ? 'is deleted: the base holds this change as other commits (a squash rewrites them), and "' + follows + '" holds every commit of the branch, as it was pushed.'
+            : 'is deleted: git sees every commit of it in the branch the main checkout is on.');
     }
   }
   // The branch this change was built on stayed for it. With no copy on it and none that departs
