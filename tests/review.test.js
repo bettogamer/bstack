@@ -300,7 +300,7 @@ test('start names the default standards when the standards axis reads, and not f
   const root = makeRepo();
   const all = go(root, { command: 'start', base: 'main', criteria: criteriaFile() }).lines;
   assert.ok(all.includes(standards.line()), all.join('\n'));
-  assert.ok(all.some((l) => l.includes('"rule": the file and the rule it breaks (a default standard by its name, `safe-to-run-twice`)')));
+  assert.ok(all.some((l) => l.includes('"rule": the file and the rule it breaks (a default standard, by its name)')));
   const fix = go(root, { command: 'start', base: 'main', axes: ['bugs'] }).lines;
   assert.ok(!fix.some((l) => l.startsWith('Standards: ')));
 });

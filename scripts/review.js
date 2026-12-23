@@ -177,7 +177,7 @@ function start(root, o) {
     '  commits.txt  the commits since the base',
     'Reports to fill, one per axis:',
     '  standards  ' + (reports.standards || skipped.trim()),
-    reports.standards ? '             "read": the standards files read. "findings": { "file", "line", "kind": violation | judgement, "rule": the file and the rule it breaks (a default standard by its name, `safe-to-run-twice`), "text", "fix" }.' : null,
+    reports.standards ? '             "read": the standards files read. "findings": { "file", "line", "kind": violation | judgement, "rule": the file and the rule it breaks (a default standard, by its name), "text", "fix" }.' : null,
     criteria
       ? '  spec       ' + reports.spec
       : axes.includes('spec') ? '  spec       NOT RUN: no --criteria was given. Nobody checks this change against what was asked.' : '  spec       ' + skipped.trim(),
