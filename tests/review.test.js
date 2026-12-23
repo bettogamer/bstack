@@ -293,3 +293,14 @@ test('start says the model of the readers somebody changed, of the axes that run
   assert.strictEqual(lines.length, 1);
   assert.match(lines[0], /^Launch: bug-hunter /);
 });
+
+// docs/research 58, §4: the standards reviewer may cite a default standard, so it is told where they are.
+test('start names the default standards when the standards axis reads, and not for a fix', () => {
+  const standards = require('../scripts/lib/standards.js');
+  const root = makeRepo();
+  const all = go(root, { command: 'start', base: 'main', criteria: criteriaFile() }).lines;
+  assert.ok(all.includes(standards.line()), all.join('\n'));
+  assert.ok(all.some((l) => l.includes('"rule": the file and the rule it breaks (a default standard by its name, `safe-to-run-twice`)')));
+  const fix = go(root, { command: 'start', base: 'main', axes: ['bugs'] }).lines;
+  assert.ok(!fix.some((l) => l.startsWith('Standards: ')));
+});

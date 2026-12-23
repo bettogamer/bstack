@@ -31,6 +31,7 @@ const walks = require('./proof.js');
 const specs = require('./spec.js');
 const builds = require('./build.js');
 const config = require('./lib/config.js');
+const standards = require('./lib/standards.js');
 
 const KINDS = ['violation', 'judgement'];
 const STATES = ['implemented', 'partial', 'wrong', 'missing'];
@@ -176,7 +177,7 @@ function start(root, o) {
     '  commits.txt  the commits since the base',
     'Reports to fill, one per axis:',
     '  standards  ' + (reports.standards || skipped.trim()),
-    reports.standards ? '             "read": the standards files read. "findings": { "file", "line", "kind": violation | judgement, "rule": the file and the rule it breaks, "text", "fix" }.' : null,
+    reports.standards ? '             "read": the standards files read. "findings": { "file", "line", "kind": violation | judgement, "rule": the file and the rule it breaks (a default standard by its name, `safe-to-run-twice`), "text", "fix" }.' : null,
     criteria
       ? '  spec       ' + reports.spec
       : axes.includes('spec') ? '  spec       NOT RUN: no --criteria was given. Nobody checks this change against what was asked.' : '  spec       ' + skipped.trim(),
@@ -200,6 +201,7 @@ function start(root, o) {
   }
   if (specKind && specKind.kind === 'none') lines.push('Note: ' + specKind.why + '.');
   const readers = [axes.includes('standards') && 'standards-reviewer', criteria && 'spec-reviewer', axes.includes('bugs') && 'bug-hunter'].filter(Boolean);
+  if (axes.includes('standards')) lines.push(standards.line());
   lines.push.apply(lines, config.forWork(config.home(root, o.project), readers));
   return { code: 0, lines };
 }

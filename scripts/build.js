@@ -50,6 +50,7 @@ const MAX_FIX_LINES = 60;
 const RECENT_DAYS = 7;
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
+const standards = require('./lib/standards.js');
 // A file that is a test or belongs to one: it does not count towards the size of a fix.
 // What each technology adds to a fix, read by whoever makes one.
 const knowledge = (kind) => path.join(__dirname, '..', 'tech', kind, 'fix.md');
@@ -163,6 +164,10 @@ function start(root, o) {
   lines.push.apply(lines, ledger(read(root)));
   lines.push('For each criterion a test proves: `red --criterion <ID> -- <command that runs only its test>` before the code, `green --criterion <ID>` after it.');
   if (!criteria.some(needsTest)) lines.push('Note: no criterion of this spec names a test level, so nothing here asks for a test. The walk is the only proof.');
+  // What holds in a project that wrote no rule of its own, read before the code is written.
+  lines.push(standards.line());
+  const conventions = standards.conventionsLine(root);
+  if (conventions) lines.push(conventions);
   // Briefly, 2026-12-19: the first builder chose Spanish for the code, the others followed its
   // commits, and nobody had a rule to cite. Moving it to English took two phases.
   lines.push.apply(lines, config.forWork(config.home(root, o.project), ['builder']));

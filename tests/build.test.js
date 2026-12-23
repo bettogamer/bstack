@@ -280,3 +280,31 @@ test('start says the languages of the project and the model of the builder when 
   ]);
   assert.deepStrictEqual(lines.slice(0, plain.length), plain);
 });
+
+// docs/research 58, §4: what holds in a project that wrote no rule of its own reaches the builder
+// before the code is written, and while the product has little code each builder says what it set.
+test('start names the default standards, and says so while the product has little code to imitate', () => {
+  const standards = require('../scripts/lib/standards.js');
+  const { root, spec } = setup();
+  let lines = go(root, 'start', '--spec', spec).lines;
+  const at = lines.findIndex((l) => l.startsWith('Standards: '));
+  assert.ok(lines[at].startsWith('Standards: ' + standards.FILE + ' - the rules on the shape of code that hold in any project'), lines.join('\n'));
+  assert.match(lines[at], /Where the project wrote its own rule, that one wins\.$/);
+  assert.match(lines[at + 1], /^Conventions: .* has \d file\(s\) of code of its own, so a builder has little to imitate\. Each one lists in its report the conventions it set/);
+  // With code of its own to imitate, tests apart, the line is gone.
+  fs.mkdirSync(path.join(root, 'src', 'tests'), { recursive: true });
+  for (let i = 0; i < standards.FEW; i++) fs.writeFileSync(path.join(root, 'src', 'tests', 'case-' + i + '.test.ts'), '');
+  for (let i = 0; i < standards.FEW - 2; i++) fs.writeFileSync(path.join(root, 'src', 'part-' + i + '.ts'), '');
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'feat: parts']);
+  lines = go(root, 'start', '--spec', spec).lines;
+  assert.ok(lines.some((l) => l.startsWith('Conventions: ')), 'tests do not count: ' + standards.ownCode(root).length);
+  fs.writeFileSync(path.join(root, 'src', 'one-more.ts'), '');
+  fs.writeFileSync(path.join(root, 'src', 'and-another.ts'), '');
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'feat: more']);
+  lines = go(root, 'start', '--spec', spec).lines;
+  assert.ok(lines.some((l) => l.startsWith('Standards: ')) && !lines.some((l) => l.startsWith('Conventions: ')), lines.join('\n'));
+  // A fix has no builder and gets neither line.
+  assert.ok(!go(root, 'fix', '--asked', 'x', '--expect', 'y', '--proof', 'unit').lines.some((l) => /^(Standards|Conventions):/.test(l)));
+});

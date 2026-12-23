@@ -446,4 +446,4 @@ if (require.main === module) {
   process.exit(r.code);
 }
 
-module.exports = { run, setup, look, models, parseArgs, codeLanguage, screenLanguages, ownNames, recipes, kind, addonProof };
+module.exports = { run, setup, look, models, parseArgs, codeLanguage, screenLanguages, ownNames, recipes, kind, addonProof, CODE, NOT_OURS };
