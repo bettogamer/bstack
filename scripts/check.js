@@ -196,8 +196,10 @@ function stampCovers(root, tree, quick) {
   if (!stamp) return { ok: false, why: 'no check has been recorded for this repository' };
   if (!(stamp.full === true || stamp.script === FULL) && !(quick && stamp.script === QUICK)) return { ok: false, why: 'the last recorded check ran "' + stamp.script + '", not "' + FULL + '"' };
   if (!sameCode(root, stamp.tree, tree)) return { ok: false, why: 'the code changed after the last green check (' + String(stamp.at).slice(0, 16) + ')' };
-  return { ok: true, why: 'green ' + stamp.script + ' recorded ' + String(stamp.at).slice(0, 16) };
+  return { ok: true, why: 'green ' + stamp.script + ' recorded ' + String(stamp.at).slice(0, 16) + without(stamp.without) };
 }
+// The stages a green chain did not have, because the machine lacks a tool it can work without.
+const without = (stages) => (Array.isArray(stages) && stages.length ? ', without ' + stages.join(', ') : '');
 
 const tail = (text, n) => { const lines = text.replace(/\s+$/, '').split('\n'); return lines.slice(-n).join('\n'); };
 
@@ -276,7 +278,10 @@ function addonCheck(root, opts, run) {
   const seconds = Math.round((Date.now() - started) / 1000);
   const out = [wow.report(results, opts.maxLines || wow.MAX_LINES), ''];
   const s = wow.summary(results);
-  const skipped = s.skipped.length ? ' (skipped: ' + s.skipped.join(', ') + ')' : '';
+  const absent = s.absent.map((a) => a.stage);
+  const skipped = (s.skipped.length ? ' (skipped: ' + s.skipped.join(', ') + ')' : '') + without(absent);
+  // Said before the verdict, on a green run and on a red one: the owner hears it either way.
+  for (const a of s.absent) out.push('Missing: ' + a.stage + ' is not on this machine, so its stage did not run. Tell the owner once, with the command that adds it: `' + a.install + '`. Whether to install it is theirs to say; the work goes on without it.');
   if (s.failed.length) {
     out.push('Verdict: FAIL - ' + s.failed.join(', ') + ' failed. Nothing was recorded. Fix the lines above and run the check again; do not commit.');
     return { code: 1, lines: out };
@@ -293,7 +298,7 @@ function addonCheck(root, opts, run) {
     out.push('Verdict: PASS, NOT RECORDED - the chain is green (' + seconds + ' s) but git could not describe the code, so no stamp was written. Commit the code and run the check again: the stamp names the commit it was green on.');
     return { code: 1, lines: out };
   }
-  writeStamp(root, { script: CHAIN, full: true, tree, at: new Date().toISOString(), seconds });
+  writeStamp(root, Object.assign({ script: CHAIN, full: true, tree, at: new Date().toISOString(), seconds }, absent.length ? { without: absent } : {}));
   out.push('Verdict: PASS - the chain is green (' + seconds + ' s) for the code as it is now' + skipped + '. Any edit after this needs a new run. It says the code parses, lints clean and passes its tests, not that the addon works in the game.');
   return { code: 0, lines: out };
 }

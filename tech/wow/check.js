@@ -8,7 +8,8 @@
 // machine has them, and say which version they ran on: a newer Lua refuses code that is legal in
 // the game (5.5 does not let a `for` variable be assigned) and accepts code the game refuses
 // (more than 60 upvalues in a function).
-// A tool that is not installed is BLOCKED, never a silent pass.
+// A tool that is not installed is BLOCKED, never a silent pass. taintlint is the one a machine
+// can do without: its stage is NOT INSTALLED, the line says how to add it, and the chain goes on.
 
 const fs = require('fs');
 const path = require('path');
@@ -17,6 +18,9 @@ const { spawnSync } = require('child_process');
 const STAGES = ['luac', 'luacheck', 'taintlint', 'tests'];
 const MAX_LINES = 25;
 const GAME_LUA = '5.1';
+// A stage whose tool the machine may lack: the chain is green without it, and says so.
+const NOT_INSTALLED = 'NOT INSTALLED';
+const TAINTLINT_INSTALL = 'npm install -g taintlint';
 // Never ours to verify: vendored libraries, third-party reference code, build output.
 const FOREIGN = new Set(['libs', 'lib', 'related-addons', 'related-addon', 'dist', 'build', 'node_modules', '.git']);
 // Ours, but not part of the addon that ships.
@@ -63,13 +67,16 @@ function report(results, maxLines = MAX_LINES) {
   return lines.join('\n');
 }
 
-// What the stages add up to: { failed, blocked: ['taintlint did not run (...)'], skipped: ['tests'] }.
+// What the stages add up to: { failed, blocked: ['luac -p did not run (...)'], skipped: ['tests'],
+// absent: [{ stage: 'taintlint', install }] }. An absent stage did not run because the machine
+// lacks a tool it can work without; `install` is the command that adds it.
 function summary(results) {
   const of = (status) => results.filter((r) => r.status === status);
   return {
     failed: of('FAIL').map((r) => r.stage),
     blocked: of('BLOCKED').map((r) => r.stage + ' did not run (' + r.note + ')'),
     skipped: of('SKIP').map((r) => r.stage),
+    absent: of(NOT_INSTALLED).map((r) => ({ stage: r.stage, install: r.install })),
   };
 }
 
@@ -146,21 +153,24 @@ function stageLuacheck(root, files, run) {
   return { stage: 'luacheck', status: 'FAIL', note: fatal ? 'luacheck did not run cleanly' : String(found.length), lines: found };
 }
 
-// Where taintlint lives differs per machine: an explicit path, a local install, npx, or a checkout
-// next to this repository.
+// Where taintlint lives differs per machine: an explicit path, a local install, a checkout next
+// to this repository, the PATH (a global install) or npx. The probe asks it to explain a rule,
+// because that exits clean: `--help` exits with 2.
 function findTaintlint(root, run) {
   const candidates = [process.env.BSTACK_TAINTLINT, path.join(root, 'node_modules', 'taintlint', 'dist', 'cli.js'),
     path.join(root, '..', 'taintlint', 'dist', 'cli.js')].filter(Boolean);
   for (const c of candidates) if (fs.existsSync(c)) return { cmd: 'node', pre: [c] };
-  const probe = run('npx', ['--no-install', 'taintlint', '--help'], root);
-  if (!probe.missing && probe.status === 0) return { cmd: 'npx', pre: ['--no-install', 'taintlint'] };
+  for (const [cmd, pre] of [['taintlint', []], ['npx', ['--no-install', 'taintlint']]]) {
+    const probe = run(cmd, [...pre, 'explain', 'SV001'], root);
+    if (!probe.missing && probe.status === 0) return { cmd, pre };
+  }
   return null;
 }
 
 function stageTaintlint(root, addonDirs, run) {
   if (!addonDirs.length) return { stage: 'taintlint', status: 'SKIP', note: 'no .toc found' };
   const tool = findTaintlint(root, run);
-  if (!tool) return { stage: 'taintlint', status: 'BLOCKED', note: 'taintlint not found; set BSTACK_TAINTLINT to its dist/cli.js or install it' };
+  if (!tool) return { stage: 'taintlint', status: NOT_INSTALLED, install: TAINTLINT_INSTALL, note: 'nothing looked for secret values or taint; `' + TAINTLINT_INSTALL + '` adds it, or BSTACK_TAINTLINT names its dist/cli.js' };
   const out = [];
   for (const dir of addonDirs) {
     const r = run(tool.cmd, [...tool.pre, dir === '.' ? '.' : dir, '--min-severity', 'warning'], root);
@@ -205,4 +215,4 @@ function chain(root, o = {}, tools = {}) {
   return { results, partial: files.length > 0 || only.length < STAGES.length };
 }
 
-module.exports = { STAGES, MAX_LINES, classify, chunk, report, summary, chain, spawn, lua };
+module.exports = { STAGES, MAX_LINES, NOT_INSTALLED, TAINTLINT_INSTALL, classify, chunk, report, summary, chain, spawn, lua };

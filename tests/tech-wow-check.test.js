@@ -56,8 +56,9 @@ test('the report lists each stage and only the failing lines, capped', () => {
 
 test('the summary tells failed, blocked and skipped stages apart', () => {
   const s = summary([{ stage: 'luac -p', status: 'PASS' }, { stage: 'luacheck', status: 'FAIL', note: '2' },
-    { stage: 'taintlint', status: 'BLOCKED', note: 'taintlint not found' }, { stage: 'tests', status: 'SKIP', note: 'no tests' }]);
-  assert.deepStrictEqual(s, { failed: ['luacheck'], blocked: ['taintlint did not run (taintlint not found)'], skipped: ['tests'] });
+    { stage: 'luac -p', status: 'BLOCKED', note: 'luac is not installed' }, { stage: 'tests', status: 'SKIP', note: 'no tests' },
+    { stage: 'taintlint', status: 'NOT INSTALLED', note: 'how to add it', install: 'npm install -g taintlint' }]);
+  assert.deepStrictEqual(s, { failed: ['luacheck'], blocked: ['luac -p did not run (luac is not installed)'], skipped: ['tests'], absent: [{ stage: 'taintlint', install: 'npm install -g taintlint' }] });
 });
 
 // ---- the chain, with the tools of a machine faked ----------------------------------------------
@@ -103,6 +104,12 @@ function machine(has) {
 }
 const V51 = (args) => (args[0] === '-v' ? ok(['Lua 5.1.5  Copyright (C) 1994-2012 Lua.org, PUC-Rio']) : ok());
 const V55 = (args) => (args[0] === '-v' ? ok(['Lua 5.5.0  Copyright (C) 1994-2025 Lua.org, PUC-Rio']) : ok());
+// A machine where no variable names taintlint: it is looked for on the PATH and through npx.
+function withoutTaintlint(fn) {
+  const before = process.env.BSTACK_TAINTLINT;
+  delete process.env.BSTACK_TAINTLINT;
+  try { return fn(); } finally { if (before !== undefined) process.env.BSTACK_TAINTLINT = before; }
+}
 // taintlint is found through an environment variable that names a file that exists.
 function withTaintlint(fn) {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-taintlint-')), 'cli.js');
@@ -136,16 +143,28 @@ test('a failure on another Lua than the one of the game says that it may be lega
   assert.strictEqual(results[0].note, '2 of 2 files, with Lua 5.5, not the 5.1 of the game: what fails here may be legal there');
 }));
 
-test('a tool that is not installed blocks its stage, never passes it', () => {
+test('a tool that is not installed blocks its stage, never passes it; taintlint is said as not installed, with how to add it', () => withoutTaintlint(() => {
   const root = makeAddon();
-  const before = process.env.BSTACK_TAINTLINT;
-  delete process.env.BSTACK_TAINTLINT;
-  try {
-    const { results } = chain(root, {}, { run: machine({}).run });
-    assert.deepStrictEqual(results.map((r) => r.status), ['BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED']);
-    assert.match(results[2].note, /taintlint not found; set BSTACK_TAINTLINT/);
-  } finally { if (before !== undefined) process.env.BSTACK_TAINTLINT = before; }
-});
+  const { results } = chain(root, {}, { run: machine({}).run });
+  assert.deepStrictEqual(results.map((r) => r.status), ['BLOCKED', 'BLOCKED', 'NOT INSTALLED', 'BLOCKED']);
+  assert.strictEqual(results[2].install, 'npm install -g taintlint');
+  assert.match(results[2].note, /^nothing looked for secret values or taint; `npm install -g taintlint` adds it, or BSTACK_TAINTLINT names its dist\/cli\.js$/);
+}));
+
+test('taintlint installed for the whole machine is found on the PATH, and through npx when it is only there', () => withoutTaintlint(() => {
+  const root = makeAddon();
+  // What the real one does: `--help` exits with 2, explaining a rule exits clean.
+  const real = (args) => (args.includes('--help') ? { status: 2, lines: ['usage: taintlint <addon-dir>'] } : ok());
+  let m = machine(whole({ taintlint: real }));
+  let { results } = chain(root, { only: ['taintlint'] }, { run: m.run });
+  assert.strictEqual(results[0].status, 'PASS');
+  assert.ok(m.calls.includes('taintlint Addon --min-severity warning'));
+  assert.ok(!m.calls.some((c) => c.startsWith('npx ')), 'npx is not asked when the PATH has it');
+  m = machine(whole({ npx: real }));
+  ({ results } = chain(root, { only: ['taintlint'] }, { run: m.run }));
+  assert.strictEqual(results[0].status, 'PASS');
+  assert.ok(m.calls.includes('npx --no-install taintlint Addon --min-severity warning'));
+}));
 
 // ---- check.js in an addon ----------------------------------------------------------------------
 
@@ -180,16 +199,36 @@ test('a failed stage records nothing and names the stage', () => withTaintlint((
   assert.strictEqual(checks.readStamp(root), null);
 }));
 
-test('a missing tool is blocked, not a pass, and records nothing', () => {
+test('a missing tool is blocked, not a pass, and records nothing', () => withTaintlint(() => {
   const root = makeAddon();
-  const before = process.env.BSTACK_TAINTLINT;
-  delete process.env.BSTACK_TAINTLINT;
-  try {
-    const r = go(root, {}, machine(whole()));
+  const r = go(root, {}, machine(whole({ luacheck: undefined })));
+  assert.strictEqual(r.code, 1);
+  assert.match(verdict(r), /^Verdict: BLOCKED - luacheck did not run \(luacheck is not installed or not on the PATH\)\. Nothing was recorded\. Tell the owner which tool is missing; this is not a pass\.$/);
+  assert.strictEqual(checks.readStamp(root), null);
+}));
+
+test('a machine without taintlint passes the chain without it: the owner is told how to add it, and the stamp says what it lacked', () => withoutTaintlint(() => {
+  const root = makeAddon();
+  const r = go(root, {}, machine(whole()));
+  assert.strictEqual(r.code, 0);
+  assert.match(r.lines[0], /^taintlint : NOT INSTALLED \(nothing looked for secret values or taint; `npm install -g taintlint` adds it, .*\)$/m);
+  assert.strictEqual(r.lines[r.lines.length - 2], 'Missing: taintlint is not on this machine, so its stage did not run. Tell the owner once, with the command that adds it: `npm install -g taintlint`. Whether to install it is theirs to say; the work goes on without it.');
+  assert.match(verdict(r), /^Verdict: PASS - the chain is green \(\d+ s\) for the code as it is now, without taintlint\. Any edit after this needs a new run\./);
+  assert.deepStrictEqual(checks.readStamp(root).without, ['taintlint']);
+  assert.strictEqual(checks.stampCovers(root, checks.headTree(root)).ok, true, 'it opens a proof and a pull request');
+  assert.match(verdict(go(root, { status: true }, machine({}))), /^Verdict: PASS - green chain recorded .*, without taintlint/);
+}));
+
+test('a machine with taintlint leaves no word of it in the stamp, and a red chain without it still says how to add it', () => {
+  const root = makeAddon();
+  withTaintlint(() => go(root, {}, machine(whole())));
+  assert.strictEqual('without' in checks.readStamp(root), false);
+  withoutTaintlint(() => {
+    const r = go(root, {}, machine(whole({ luacheck: { status: 1, lines: ['Addon/core/Engine.lua:1:7: unused variable x'] } })));
     assert.strictEqual(r.code, 1);
-    assert.match(verdict(r), /^Verdict: BLOCKED - taintlint did not run \(taintlint not found; .*\)\. Nothing was recorded\. Tell the owner which tool is missing; this is not a pass\.$/);
-    assert.strictEqual(checks.readStamp(root), null);
-  } finally { if (before !== undefined) process.env.BSTACK_TAINTLINT = before; }
+    assert.match(r.lines[r.lines.length - 2], /^Missing: taintlint is not on this machine/);
+    assert.match(verdict(r), /^Verdict: FAIL - luacheck failed\./);
+  });
 });
 
 test('some files or some stages are a part of the check: green, said as a part, and no stamp', () => withTaintlint(() => {
