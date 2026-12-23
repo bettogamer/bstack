@@ -2,7 +2,6 @@
   "name": "bstack-local",
   "owner": { "name": "bstack" },
   "plugins": [
-    { "name": "bstack", "source": "./", "description": "A development process for Claude Code, the same steps in any project: a short spec the owner approves, each criterion built test first, a review and a proof by agents that did not write the code, and a pull request the owner merges. Rules that enforce themselves." },
-    { "name": "bstack-client", "source": "./plugins/bstack-client", "description": "The bstack layer for a project with a client: what the client said is kept word for word, what they did not say is a question with the answer taken meanwhile, and a question closes only with the file that proves the answer." }
+    { "name": "bstack", "source": "./", "description": "A development process for Claude Code, the same steps in any project: a short spec the owner approves, each criterion built test first, a review and a proof by agents that did not write the code, and a pull request the owner merges. Rules that enforce themselves." }
   ]
 }
