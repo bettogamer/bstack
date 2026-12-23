@@ -37,6 +37,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree.js" add --branch <branch> --base <b
 
 - The base and the remote are the ones of the recipe `pr-<app>`. Only when the change needs the
   code of a pull request that has not landed, `--on <its branch>` goes in their place.
+- A name that is already a branch is not started again: the copy takes it as it is, and the
+  line `Existing:` says what it holds and what it lacks. A new change gets a name no branch has.
 - Make the copy ready as the recipe says (its section on a copy) before the first test.
 - From here to the merge, the folder it printed is `<product repository>` in every command, in
   every skill and in what you give each agent. The session stays where it is.

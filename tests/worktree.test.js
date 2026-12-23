@@ -278,3 +278,64 @@ test('a branch that landed as a squash is deleted for what is true of it: the re
   assert.match(text(from(dirOf('fix-b'), t, 'remove')), /Its branch "fix-b" stays: git does not see it merged/);
   assert.strictEqual(has('fix-b'), true);
 });
+
+// Audit of 2026-12-23: `add` took a branch that was already there as it was, said "from <base>"
+// and wrote that down, wherever the branch really was. One made on the branch of a change that
+// had not landed, added with --base, had its review read the commits of that change as its own.
+test('a branch that was already there is read before its copy is made, and the line says where it stands', () => {
+  const t = setup();
+  const dirOf = (b) => path.join(path.dirname(t.root), 'shop-worktrees', b);
+  const commit = (dir, file) => { fs.writeFileSync(path.join(dir, file), 'x();\n'); sh(dir, ['add', '-A']); sh(dir, ['commit', '-q', '-m', 'fix: ' + file]); };
+  const start = (dir) => reviews.review({ command: 'start', repo: dir, base: null, criteria: null, status: false, now: null });
+
+  // A new branch is started from the base, and nothing is said of one that was there.
+  const fresh = go(t, 'add', '--branch', 'fix-a', '--base', 'main', '--remote', 'fork');
+  assert.match(fresh.lines[0], /ADDED.*on "fix-a" from fork\/main/);
+  assert.doesNotMatch(text(fresh), /Existing:/);
+  commit(dirOf('fix-a'), 'a.js');
+
+  // Made by hand on the branch of a change that has not landed: with --base its review would
+  // read that change too. It is refused, and told what to give.
+  sh(t.root, ['branch', 'fix-b', 'fix-a']);
+  const mixed = go(t, 'add', '--branch', 'fix-b', '--base', 'main', '--remote', 'fork');
+  assert.strictEqual(mixed.code, 1);
+  assert.match(last(mixed), /NOT ADDED - "fix-b" already exists and holds 1 commit\(s\) of "fix-a" \(.*shop-worktrees.fix-a\), a change that has not landed.*Give --on fix-a in place of --base/);
+  assert.strictEqual(fs.existsSync(dirOf('fix-b')), false);
+  const stacked = go(t, 'add', '--branch', 'fix-b', '--on', 'fix-a');
+  assert.strictEqual(stacked.code, 0, text(stacked));
+  assert.match(stacked.lines[0], /ADDED.*on "fix-b", a branch that was already there and is taken as it is \([0-9a-f]{8}\)\. Its change departs from fix-a\./);
+  assert.match(text(stacked), /Existing: "fix-b" is where "fix-a" is: it holds no commit of its own\./);
+  commit(dirOf('fix-b'), 'b.js');
+  assert.match(start(dirOf('fix-b')).lines[0], /^Review opened: 1 file\(s\) changed since "fix-a"/);
+
+  // The branch of the change below is added again after its copy was taken away by hand: the
+  // copy on top holds its commits because it was built on it, and that is no reason to refuse.
+  sh(t.root, ['worktree', 'remove', '--force', dirOf('fix-a')]);
+  const again = go(t, 'add', '--branch', 'fix-a', '--base', 'main', '--remote', 'fork');
+  assert.strictEqual(again.code, 0, text(again));
+  assert.match(text(again), /Existing: "fix-a" holds 1 commit\(s\) "fork\/main" does not, since it departed from it at [0-9a-f]{8}: they are part of this change, and its review and its pull request carry them\./);
+
+  // Built on nothing of the change it is said to build on: said, with what makes it true.
+  sh(t.root, ['branch', 'fix-c', 'main']);
+  const apart = go(t, 'add', '--branch', 'fix-c', '--on', 'fix-a');
+  assert.strictEqual(apart.code, 0, text(apart));
+  assert.match(text(apart), /Existing: "fix-c" holds no commit of its own\. It lacks 1 commit\(s\) of "fix-a": the change it builds on is not all here\. Merge "fix-a" into it in this copy \(`git merge fix-a`\) before anything is built on it\./);
+
+  // Left behind by the base, with a commit of its own.
+  sh(t.root, ['checkout', '-q', '-b', 'fix-d']);
+  commit(t.root, 'd.js');
+  sh(t.root, ['checkout', '-q', 'main']);
+  commit(t.root, 'm.js');
+  sh(t.root, ['push', '-q', 'fork', 'main']);
+  const behind = go(t, 'add', '--branch', 'fix-d', '--base', 'main', '--remote', 'fork');
+  assert.strictEqual(behind.code, 0, text(behind));
+  assert.match(text(behind), /Existing: "fix-d" holds 1 commit\(s\) "fork\/main" does not, since it departed from it at [0-9a-f]{8}: .*It lacks 1 commit\(s\) "fork\/main" has now: `pr\.js open` refuses a branch that no longer merges with them without conflicts\./);
+  assert.strictEqual(copies.of(dirOf('fix-d')).from, 'fork/main');
+
+  // A branch of another history is the change of nothing here.
+  sh(t.root, ['checkout', '-q', '--orphan', 'fix-e']);
+  sh(t.root, ['commit', '-q', '--allow-empty', '-m', 'chore: other']);
+  sh(t.root, ['checkout', '-q', '-f', 'main']);
+  assert.match(last(go(t, 'add', '--branch', 'fix-e', '--base', 'main')), /NOT ADDED - "fix-e" already exists and shares no history with "main"/);
+  assert.strictEqual(fs.existsSync(dirOf('fix-e')), false);
+});

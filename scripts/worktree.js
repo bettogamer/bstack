@@ -17,6 +17,9 @@
 // base. A change that needs the code of a pull request that has not landed starts from the
 // branch of that one (`--on`): pr.js opens its pull request against that branch and moves it to
 // the base once that one lands. A change that needs nothing of another never starts from one.
+// A branch that was already there is taken as it is and never moved: `add` says what it holds
+// and what it lacks of what it is said to depart from, and refuses one that holds the commits of
+// a change that has not landed unless it is added on that one (`--on`).
 // `remove` takes the copy of a change that landed and has nothing uncommitted, keeps its records
 // in the git directory and deletes its branch when no commit of it would be lost and no other
 // copy departs from it (a change built on it with `--on`): that branch goes with the last copy
@@ -93,6 +96,53 @@ function notHere(main, dir) {
   return all.filter((e) => !e.endsWith('/')).concat(all.filter((e) => e.endsWith('/')));
 }
 
+// Where a branch that was already there stands against what its change is said to depart from:
+// { refusal } or { line }. `add` takes such a branch as it is, so what it holds is read before a
+// record says what it departs from (audit of 2026-12-23): one made on the branch of a change that
+// has not landed and added with --base had its review read the commits of that change as its own.
+function standing(main, o, from, all) {
+  const name = '"' + o.branch + '"';
+  if (gitOut(main, ['merge-base', from, o.branch]) === null) return { refusal: name + ' already exists and shares no history with "' + from + '": it is the change of nothing here. A new change gets a new name.' };
+  const count = (range) => Number(gitOut(main, ['rev-list', '--count', range]) || 0);
+  const own = count(from + '..' + o.branch);
+  const behind = count(o.branch + '..' + from);
+  if (!o.on && own > 0) {
+    // The copies built on this branch hold its commits too, and that is not this case: the
+    // records say which they are, and so does a branch that holds all of this one and more.
+    const tip = gitOut(main, ['rev-parse', o.branch]);
+    const above = new Set([o.branch]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const c of all) {
+        const made = c.main || c.gone || above.has(c.branch) ? null : copies.read(c.dir);
+        if (made && made.branch === c.branch && (above.has(made.on) || above.has(made.from))) { above.add(c.branch); grew = true; }
+      }
+    }
+    let below = null;
+    for (const c of all) {
+      if (c.gone || !c.branch || above.has(c.branch) || c.branch === o.base || delivers.NEVER.includes(c.branch)) continue;
+      const shared = gitOut(main, ['merge-base', c.branch, o.branch]);
+      if (shared === null || (shared === tip && gitOut(main, ['rev-parse', c.branch]) !== tip)) continue;
+      // Only a branch a record of bstack knows as a change: a long-lived one is not "a change
+      // that has not landed", and the line below says what the branch holds either way.
+      const d = delivers.read(c.dir);
+      const known = [copies.read(c.dir), builds.read(c.dir), d].some((r) => r && r.branch === c.branch);
+      const n = known && !(d && d.branch === c.branch && d.state === 'landed') ? count(from + '..' + shared) : 0;
+      if (n > 0 && (!below || n > below.n)) below = { c, n };
+    }
+    if (below) {
+      return { refusal: name + ' already exists and holds ' + below.n + ' commit(s) of "' + below.c.branch + '" (' + below.c.dir + '), a change that has not landed: it was made on that branch. With --base, its review and its pull request would carry that change too. Give --on ' + below.c.branch + ' in place of --base.' };
+    }
+  }
+  const lacks = !behind ? '' : o.on
+    ? ' It lacks ' + behind + ' commit(s) of "' + o.on + '": the change it builds on is not all here. Merge "' + o.on + '" into it in this copy (`git merge ' + o.on + '`) before anything is built on it.'
+    : ' It lacks ' + behind + ' commit(s) "' + from + '" has now: `pr.js open` refuses a branch that no longer merges with them without conflicts.';
+  const holds = own
+    ? name + ' holds ' + own + ' commit(s) "' + from + '" does not, since it departed from it at ' + String(gitOut(main, ['merge-base', from, o.branch])).slice(0, 8) + ': they are part of this change, and its review and its pull request carry them.'
+    : behind ? name + ' holds no commit of its own.' : name + ' is where "' + from + '" is: it holds no commit of its own.';
+  return { line: 'Existing: ' + holds + lacks };
+}
+
 function add(root, o) {
   const what = 'NOT ADDED';
   const main = copies.mainOf(root);
@@ -126,18 +176,24 @@ function add(root, o) {
   }
   if (gitOut(main, ['rev-parse', '--verify', '--quiet', from + '^{commit}']) === null) return refused(what, '"' + from + '" is not a commit of ' + main + '.');
 
+  const was = hasBranch(main, o.branch) ? standing(main, o, from, all) : null;
+  if (was && was.refusal) return refused(what, was.refusal);
+
   const dir = copies.folderFor(main, o.branch);
   if (fs.existsSync(dir)) return refused(what, 'the folder ' + dir + ' already exists and git does not know it as a copy. Look at what it holds before anything else.');
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   // `--no-track`: a branch that follows the base would push to it with a bare `git push`.
-  const made = hasBranch(main, o.branch)
+  const made = was
     ? git(main, ['worktree', 'add', '--quiet', dir, o.branch])
     : git(main, ['worktree', 'add', '--quiet', '--no-track', '-b', o.branch, dir, from]);
   if (made.status !== 0) return { code: 1, lines: made.err.split('\n').slice(-6).map((l) => '  | ' + l).concat(['Worktree: ' + what + ' - `git worktree add` was refused.']) };
   const now = o.now || new Date();
   copies.write(dir, { branch: o.branch, from, remote: o.remote || null, base: o.base || null, on: o.on || null, at: now.toISOString() });
 
-  const lines = ['Worktree: ADDED - ' + dir + ', on "' + o.branch + '" from ' + from + ' (' + String(gitOut(dir, ['rev-parse', 'HEAD'])).slice(0, 8) + ').'];
+  const at = String(gitOut(dir, ['rev-parse', 'HEAD'])).slice(0, 8);
+  const lines = was
+    ? ['Worktree: ADDED - ' + dir + ', on "' + o.branch + '", a branch that was already there and is taken as it is (' + at + '). Its change departs from ' + from + '.', was.line]
+    : ['Worktree: ADDED - ' + dir + ', on "' + o.branch + '" from ' + from + ' (' + at + ').'];
   if (o.on) {
     lines.push('Stacked: it builds on "' + o.on + '"' + (parent.url ? ' (' + parent.url + ')' : '') + (parent.dir ? ', whose copy is ' + parent.dir : '') + '. `pr.js open` opens its pull request against that branch, so its page and its checks are of this change alone, and `pr.js merge` moves it to the base once that one has landed. It cannot merge before that one.');
   }
