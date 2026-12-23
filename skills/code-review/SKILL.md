@@ -94,4 +94,5 @@ Read what the repository documents about how code is written (`CLAUDE.md`, `AGEN
 `.claude/skills/review-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`, with real
 paths and real rules, nothing left as a placeholder. Ask the owner only which rules would cost
 most if broken. A project that documents nothing gets a recipe that says so: the standards
-reviewer then has nothing to hold the code to, and reports that.
+reviewer then holds the code to the default standards alone, the file the `Standards:` line of
+`start` names.
