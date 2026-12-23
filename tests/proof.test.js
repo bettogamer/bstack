@@ -9,6 +9,7 @@ const path = require('node:path');
 const GIT = require('../scripts/lib/bin.js').bin('git');
 const checks = require('../scripts/check.js');
 const walks = require('../scripts/proof.js');
+const reader = require('../scripts/readers/screen-review.js');
 const reviews = require('../scripts/review.js');
 const gate = require('./lib/gate.js');
 
@@ -75,7 +76,7 @@ function read(root, change) {
   const r = run(root);
   const report = JSON.parse(fs.readFileSync(r.report, 'utf8'));
   const design = { opened: report.criteria.flatMap((c) => Object.values(c.evidence)).filter(Boolean), read: ['src/export.tsx'],
-    screens: [{ screen: 'export', captures: ['C1-phone.png'], answers: Object.fromEntries(walks.QUESTIONS.map((q) => [q, { at: 'src/export.tsx:10', says: 'nothing here harms the person' }])) }], findings: [] };
+    screens: [{ screen: 'export', captures: ['C1-phone.png'], answers: Object.fromEntries(reader.QUESTIONS.map((q) => [q, { at: 'src/export.tsx:10', says: 'nothing here harms the person' }])) }], findings: [] };
   if (change) change(design, r);
   fs.writeFileSync(r.design, JSON.stringify(design));
 }
@@ -355,7 +356,7 @@ test('a note the next walk does not repeat is not lost: it is said until it is a
 test('the platform file the reader is handed exists, and core and web together ask the eight questions', () => {
   const core = fs.readFileSync(path.join(__dirname, '..', 'agents', 'screen-reviewer.md'), 'utf8');
   const web = fs.readFileSync(path.join(__dirname, '..', 'tech', 'web', 'screen-review.md'), 'utf8');
-  for (const q of walks.QUESTIONS) assert.strictEqual([core, web].filter((t) => new RegExp('^\\s*- `' + q + '`, \\*\\*', 'm').test(t)).length, 1, q + ' is asked in one place');
+  for (const q of reader.QUESTIONS) assert.strictEqual([core, web].filter((t) => new RegExp('^\\s*- `' + q + '`, \\*\\*', 'm').test(t)).length, 1, q + ' is asked in one place');
 });
 
 test('a screen no capture shows is recorded as read only in the code, and does not hold the walk', () => {

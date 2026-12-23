@@ -1,14 +1,17 @@
 'use strict';
 // bstack · which technology a repository is. The one place that asks.
 //
-// A step is the same in every project. A technology gives it two things and nothing else: how
-// the full check runs, and how a change is proven (the driver of `proof.js`).
+// A step is the same in every project. A technology gives it three things and nothing else: how
+// the full check runs, how a change is proven (the driver of `proof.js`), and which readers look
+// at what a proof captured before it counts (scripts/readers/).
 //
 //   web   the package.json at its root declares a check    its `check:full` script                  `browser`: an agent walks the application
 //   wow   it has a .toc of its own (an addon)              luac, luacheck, taintlint and the tests  `pg`: the owner walks a script in the game
 //
-// The project can say either one itself in `.claude/bstack.json` (lib/config.js): `check.command`
-// and `proof.driver`. A repository that is neither web nor an addon has no route: `next.js` says
+// Both have one reader, `screen-review`; on a proof in the game it answers that it does not read.
+//
+// The project can say the check and the driver itself in `.claude/bstack.json` (lib/config.js):
+// `check.command` and `proof.driver`. A repository that is neither web nor an addon has no route: `next.js` says
 // so, and the rules of a pull request say nothing there.
 
 const fs = require('fs');
@@ -20,6 +23,7 @@ const WOW = 'wow';
 const FULL = 'check:full';
 const QUICK = 'check';
 const DRIVERS = { [WEB]: 'browser', [WOW]: 'pg' };
+const READERS = { [WEB]: ['screen-review'], [WOW]: ['screen-review'] };
 const WORDS = { [WEB]: 'a web project', [WOW]: 'a World of Warcraft addon' };
 const NEITHER = 'neither a web project (its package.json declares no check) nor an addon (it has no .toc of its own)';
 const NO_ROUTE = 'bstack knows how to check and prove a change only in those two';
@@ -76,4 +80,8 @@ function driver(root, home) {
   return config.proof(home || root).driver || DRIVERS[of(root)] || null;
 }
 
-module.exports = { WEB, WOW, FULL, QUICK, DRIVERS, WORDS, NEITHER, NO_ROUTE, scripts, isWeb, tocs, of, driver };
+// The names of the readers of a proof of the product in `root`. One that is neither web nor an
+// addon and is walked all the same has those of the web.
+const readers = (root) => READERS[of(root)] || READERS[WEB];
+
+module.exports = { WEB, WOW, FULL, QUICK, DRIVERS, READERS, WORDS, NEITHER, NO_ROUTE, scripts, isWeb, tocs, of, driver, readers };

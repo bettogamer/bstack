@@ -7,12 +7,11 @@
 // and when the walk is over it reads the report, refuses one with holes in it, DERIVES the
 // verdict from what the report says, and stamps the code that was walked. The agent never
 // chooses "pass".
-// A walk that would pass is not recorded until the screens it captured were read for design by a
-// second agent (the design reader), which answers the same eight questions for each
-// screen: its findings count for the verdict like the acceptance-tester's. The reading is not asked for on a
-// fix, on a project that turned it off, or on a change that touches none of the screens the
-// project lists (`design` in .claude/bstack.json of --project:
-// { "off": "<the owner's reason>", "screens": ["apps/web/src/**"] }), and the record says why.
+// A walk that would pass is not recorded until every reader of the proof left a reading with no
+// holes in it. A reader is a second agent that looks at what the walk captured, and what it finds
+// counts for the verdict like what the acceptance-tester found. lib/tech.js says which readers a
+// proof has; what each one asks, and when it does not read, is its own (scripts/readers/, whose
+// contract is in screen-review.js). When one does not read, the record says why.
 //
 //   node proof.js start --criteria <file.md> [--project <dir>] [--repo <dir>] [--viewports phone,desktop]
 //   node proof.js record [--repo <dir>]
@@ -61,8 +60,6 @@ const RESULTS = ['met', 'not-met', 'n/a'];
 const CLASSES = ['defect', 'design', 'decision'];
 const GOOD = ['pass', 'notes', 'waived'];
 const DEFAULT_VIEWPORTS = ['phone', 'desktop'];
-// What the design reader asks of every screen, in the order of its instructions.
-const QUESTIONS = ['accident', 'answer', 'focus', 'back', 'signal', 'early', 'contrast', 'extremes'];
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 const pg = require('../tech/wow/proof.js');
@@ -70,11 +67,6 @@ const BROWSER = tech.DRIVERS[tech.WEB];
 const PG = tech.DRIVERS[tech.WOW];
 // What an addon adds to the procedure of a proof: read by whoever writes the script.
 const IN_GAME = path.join(__dirname, '..', 'tech', 'wow', 'prove-it-works.md');
-// Why the screens of a proof in the game are not read for design.
-const NOT_READ_IN_GAME = 'the proof is in the game, and nothing reads the captures of the bench yet';
-// What the web adds to the questions of the design reader.
-const PLATFORM = path.join(__dirname, '..', 'tech', 'web', 'screen-review.md');
-const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
 
 function dir(root) {
   const d = checks.stampFile(root);
@@ -114,8 +106,6 @@ function parseArgs(argv) {
 const blocked = (why) => ({ code: 1, lines: ['Verdict: BLOCKED - ' + why] });
 const stampName = (d) => d.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 
-const filled = (v) => typeof v === 'string' && v.trim() !== '';
-
 // The files this change touches, as the closed review of this branch pinned its base. Null when
 // no review says where the change starts.
 function changedFiles(root, tree) {
@@ -125,21 +115,32 @@ function changedFiles(root, tree) {
   return r.status === 0 ? r.stdout.split('\0').filter(Boolean) : null;
 }
 
-// Why the screens of this walk are not read for design, or null when they are: { why } or
-// { error } when what the project wrote cannot be followed. In doubt, they are read.
-function notRead(root, tree, dir, fix) {
-  if (fix) return { why: 'this is a fix, which takes the short route' };
-  const d = config.project(dir).values.design;
-  if (d === undefined || d === null) return null;
-  if (typeof d !== 'object' || Array.isArray(d)) return { error: '`design` is not an object with "off" or "screens"' };
-  if (d.off !== undefined) return filled(d.off) ? { why: 'the project turned the reading off: ' + d.off.trim() } : { error: '`design.off` holds the owner\'s reason, in words, and it has none' };
-  if (d.screens === undefined) return null;
-  if (!Array.isArray(d.screens) || d.screens.length === 0 || !d.screens.every(filled)) return { error: '`design.screens` is not a list of paths, like ["apps/web/src/**"]' };
-  const files = changedFiles(root, tree);
-  if (files === null) return null;
-  const screens = d.screens.map((g) => builds.glob(g.trim()));
-  return files.some((f) => screens.some((re) => re.test(f))) ? null : { why: 'the change touches none of the screens the project lists (' + d.screens.join(', ') + ')' };
+// The readers of a proof of the product in `root`, as modules.
+const readersOf = (root) => tech.readers(root).map((name) => require('./readers/' + name + '.js'));
+
+// Which readers will read this proof: the `agents` to launch, what the open run keeps of each
+// reader once its `evidence` folder has a name, and a line for each that will not read; or { error }.
+function askReaders(readers, proof) {
+  const asked = readers.map((r) => ({ r, skip: r.skip(proof) }));
+  const wrong = asked.find((x) => x.skip && x.skip.error);
+  if (wrong) return { error: wrong.skip.error };
+  return {
+    agents: asked.filter((x) => !x.skip).map((x) => x.r.agent),
+    skipped: asked.filter((x) => x.skip).map((x) => x.r.says.willNot + ': ' + x.skip.why + '.'),
+    run: (evidence) => Object.assign({}, ...asked.map(({ r, skip }) => ({ [r.keys.at]: skip ? null : path.join(evidence, r.keys.file), [r.keys.skipped]: skip ? skip.why : null }))),
+  };
 }
+// What the stamp keeps of each reader. `clean` is false when the proof itself stopped the change,
+// and then nobody was asked to read.
+function readStamps(readers, run, clean) {
+  const out = {};
+  for (const r of readers) {
+    out[r.keys.done] = Boolean(run[r.keys.at]) && clean;
+    out[r.keys.skipped] = run[r.keys.at] ? null : run[r.keys.skipped] || null;
+  }
+  return out;
+}
+const notReadLines = (readers, run) => readers.filter((r) => !run[r.keys.at] && run[r.keys.skipped]).map((r) => r.says.didNot + ': ' + run[r.keys.skipped] + '.');
 
 function start(root, o) {
   const home = config.home(root, o.project);
@@ -166,8 +167,8 @@ function start(root, o) {
   const cover = checks.stampCovers(root, tree, fix);
   if (!cover.ok) return blocked('the code to walk has not passed ' + (fix ? 'its check' : 'the full check') + ': ' + cover.why + '. Run check.js first; a walk over code that does not pass its own tests proves nothing.');
 
-  const skip = notRead(root, tree, o.project ? path.resolve(o.project) : root, fix);
-  if (skip && skip.error) return blocked('the project says something about reading its screens that cannot be followed, in ' + config.project(o.project ? path.resolve(o.project) : root).named + ': ' + skip.error + '.');
+  const reads = askReaders(readersOf(root), { driver: BROWSER, fix, home: o.project ? path.resolve(o.project) : root, files: () => changedFiles(root, tree) });
+  if (reads.error) return blocked(reads.error + '.');
 
   const now = o.now || new Date();
   const evidence = path.join(dir(root), 'walk', stampName(now) + '-' + tree.slice(0, 8));
@@ -180,19 +181,19 @@ function start(root, o) {
     findings: [],
     notRun: [],
   });
-  writeJson(runFile(root), { tree, startedAt: now.toISOString(), criteriaFile: file, spec: spec.kind, criteria, viewports, evidence, report, design: skip ? null : path.join(evidence, 'design.json'), noDesign: skip ? skip.why : null });
+  writeJson(runFile(root), Object.assign({ tree, startedAt: now.toISOString(), criteriaFile: file, spec: spec.kind, criteria, viewports, evidence, report }, reads.run(evidence)));
 
   const lines = ['Walk opened for the code as it is now (' + tree.slice(0, 8) + ').', 'Criteria (' + criteria.length + '), each on ' + viewports.join(' and ') + ':'];
   for (const c of criteria) lines.push('  ' + c.id + '  ' + c.text);
   if (tested.length) lines.push('Not walked, because the spec says a test proves them (the spec reviewer checks that the test exists): ' + tested.map((c) => c.id + ' (' + c.proof + ')').join(', '));
   if (spec.kind === 'none') lines.push('Note: ' + spec.why + '. Say so wherever the verdict is reported.');
-  if (skip) lines.push('Its screens will not be read for design: ' + skip.why + '.');
+  lines.push.apply(lines, reads.skipped);
   lines.push('Evidence folder: ' + evidence);
   lines.push('Report to fill:  ' + report);
   lines.push('For each criterion: "result" is met, not-met or n/a (n/a needs a "note" saying why), and "evidence" names one file per viewport, saved in the evidence folder during this walk.');
   lines.push('"ran" lists every command you ran: { "command", "outcome" }. "findings" lists anything else you saw: { "class": defect | design | decision, "text", "evidence" }.');
   lines.push('If the environment kept you from walking, write why in "blocked" and stop. Leave the product code exactly as it is: `record` refuses a tree that changed.');
-  lines.push.apply(lines, config.forWork(config.home(root, o.project), skip ? ['acceptance-tester'] : ['acceptance-tester', 'screen-reviewer'], { language: false }));
+  lines.push.apply(lines, config.forWork(config.home(root, o.project), ['acceptance-tester'].concat(reads.agents), { language: false }));
   return { code: 0, lines };
 }
 
@@ -227,39 +228,6 @@ function holes(report, run) {
   for (const [i, f] of (Array.isArray(report.findings) ? report.findings : []).entries()) {
     if (!f || !CLASSES.includes(f.class)) bad.push('finding ' + (i + 1) + ' has no class (defect, design or decision)');
     else if (!f.text || !String(f.text).trim()) bad.push('finding ' + (i + 1) + ' has no text');
-  }
-  return bad;
-}
-
-// What is wrong with the design reading, as a list of sentences. Empty when it can be counted.
-function designHoles(design, report, run) {
-  const bad = [];
-  if (!design || typeof design !== 'object') return ['the design reading is not valid JSON'];
-  const opened = new Set((Array.isArray(design.opened) ? design.opened : []).map((f) => path.resolve(run.evidence, String(f))));
-  const images = new Set();
-  for (const c of report.criteria) for (const v of run.viewports) {
-    const named = c.evidence && c.evidence[v];
-    if (named && IMAGE.test(String(named))) images.add(path.resolve(run.evidence, String(named)));
-  }
-  for (const file of images) if (!opened.has(file)) bad.push('"opened" does not name ' + path.relative(run.evidence, file) + ': every image of the walk is looked at, an overlap shows nowhere else');
-  if (!Array.isArray(design.read) || design.read.filter((f) => typeof f === 'string' && f.trim()).length === 0) bad.push('"read" is empty: the code that draws the screens was not read');
-  // A question that was skipped looks the same as one with nothing to report, so each is answered.
-  const screens = Array.isArray(design.screens) ? design.screens : [];
-  if (screens.length === 0) bad.push('"screens" is empty: each screen the change touches, and each step of it, answers ' + QUESTIONS.join(', '));
-  for (const [i, s] of screens.entries()) {
-    if (!s || !filled(s.screen)) { bad.push('screen ' + (i + 1) + ' has no name'); continue; }
-    if (!Array.isArray(s.captures)) bad.push(s.screen.trim() + ': "captures" does not say which images show it (an empty list when none does)');
-    else for (const f of s.captures) if (!filled(f) || !fs.existsSync(path.resolve(run.evidence, f))) bad.push(s.screen.trim() + ': the capture ' + f + ' is not in the evidence folder');
-    const answers = s.answers || {};
-    const missing = QUESTIONS.filter((q) => !answers[q] || !filled(answers[q].says));
-    if (missing.length) bad.push(s.screen.trim() + ': no answer to ' + missing.join(', '));
-    const nowhere = QUESTIONS.filter((q) => !missing.includes(q) && !(filled(answers[q].at) && (/:\d+/.test(answers[q].at) || /\.(png|jpe?g|webp)\b/i.test(answers[q].at))));
-    if (nowhere.length) bad.push(s.screen.trim() + ': the answer to ' + nowhere.join(', ') + ' does not say where it was looked at (file:line, or an image of the walk)');
-  }
-  for (const [i, f] of (Array.isArray(design.findings) ? design.findings : []).entries()) {
-    if (!f || !CLASSES.includes(f.class)) bad.push('finding ' + (i + 1) + ' has no class (defect, design or decision)');
-    else if (!f.text || !String(f.text).trim()) bad.push('finding ' + (i + 1) + ' has no text');
-    else if (!f.evidence || !String(f.evidence).trim()) bad.push('finding ' + (i + 1) + ' has no evidence (an image of the walk, or file:line)');
   }
   return bad;
 }
@@ -299,12 +267,15 @@ function startInGame(root, o, home) {
   const cover = checks.stampCovers(root, tree, fix);
   if (!cover.ok) return blocked('the code to prove has not passed its check: ' + cover.why + '. Run check.js first; the owner is not sent into the game for code that does not pass its own tests.');
 
+  const reads = askReaders(readersOf(root), { driver: PG, fix, home, files: () => changedFiles(root, tree) });
+  if (reads.error) return blocked(reads.error + '.');
+
   const now = o.now || new Date();
   const id = 'proof-' + stampName(now);
   const evidence = path.join(dir(root), 'walk', stampName(now) + '-' + tree.slice(0, 8));
   fs.mkdirSync(evidence, { recursive: true });
-  writeJson(runFile(root), { driver: PG, state: 'open', tree, startedAt: now.toISOString(), criteriaFile: file, spec: spec.kind, criteria, clients,
-    script: { file: scriptFile, named: p.script, id }, deploy: p.deploy, reader: p.reader, evidence, design: null, noDesign: NOT_READ_IN_GAME });
+  writeJson(runFile(root), Object.assign({ driver: PG, state: 'open', tree, startedAt: now.toISOString(), criteriaFile: file, spec: spec.kind, criteria, clients,
+    script: { file: scriptFile, named: p.script, id }, deploy: p.deploy, reader: p.reader, evidence }, reads.run(evidence)));
 
   const lines = ['Proof opened for the code as it is now (' + tree.slice(0, 8) + '): the owner proves it in the game, on ' + clients.join(' and ') + '.', 'Criteria (' + criteria.length + '):'];
   for (const c of criteria) lines.push('  ' + c.id + '  ' + c.text);
@@ -428,11 +399,12 @@ function recordInGame(root, o, run) {
     kept = notes.keep(root, findings, run.evidence, now.toISOString());
     earlier = notes.open(notes.read(root), notes.branchOf(root)).filter((n) => !kept.includes(n.id));
   } catch (e) { return blocked(e.message + ' Nothing was recorded.'); }
+  const readers = readersOf(root);
   const answered = read.map((x) => x.v.answered).filter(Boolean).sort().pop() || null;
   writeJson(stampFile(root), {
     verdict, tree, at: now.toISOString(), criteriaFile: run.criteriaFile, spec: run.spec || 'none', evidence: run.evidence,
     met, notMet: [...notMet.keys()], na: [], findings: findings.map((f) => ({ class: f.class, text: f.text })),
-    designRead: false, noDesign: run.noDesign || null, unseen: [],
+    ...readStamps(readers, run, false), unseen: [],
     driver: PG, clients: run.clients, script: { id: run.script.id, title: run.deployed.title }, answered,
   });
   run.state = 'recorded';
@@ -442,7 +414,7 @@ function recordInGame(root, o, run) {
   for (const f of findings) lines.push('  defect   ' + f.text);
   if (earlier.length) lines.push('Notes of earlier proofs of this branch still without an answer (`notes.js answer`: fixed, stays, or the same as a new one):');
   for (const n of earlier) lines.push('  ' + (n.class + '   ').slice(0, 9) + n.id + '  ' + n.text);
-  lines.push('Screens not read for design: ' + run.noDesign + '.');
+  lines.push.apply(lines, notReadLines(readers, run));
   const count = met.length + ' of ' + run.criteria.length + ' criteria met, proven by the owner in the game on ' + run.clients.join(' and ');
   if (verdict === 'fail') {
     lines.push('Verdict: FAIL - ' + count + '; ' + notMet.size + ' not met, ' + findings.length + ' defect(s). Each one goes back to be fixed with a test that fails first; then the check runs again and a NEW proof is opened, with a new script the owner walks again. No pull request on this code.');
@@ -480,20 +452,22 @@ function record(root, o) {
   const notMet = report.criteria.filter((c) => c.result === 'not-met');
   const na = report.criteria.filter((c) => c.result === 'n/a');
   const walked = Array.isArray(report.findings) ? report.findings : [];
-  let read = [];
-  let unseen = [];
-  // The reading is asked for only when the walk itself stops nothing: a change that goes back
+  const read = [];
+  const unseen = [];
+  const readers = readersOf(root);
+  // A reading is asked for only when the walk itself stops nothing: a change that goes back
   // to be fixed is read after the fix, on the code that stays.
-  if (run.design && notMet.length === 0 && !walked.some((f) => f.class === 'defect')) {
-    if (!fs.existsSync(run.design)) {
-      return { code: 1, lines: ['Verdict: NOT RECORDED - the walk is whole and nobody has read its screens for design yet. Launch the design reader with the product repository (' + root + '), ' +
-        'the evidence folder (' + run.evidence + '), the report of the walk (' + run.report + '), what the platform adds (' + PLATFORM + ') and the file to write (' + run.design + '). Then record again.'] };
+  const clean = notMet.length === 0 && !walked.some((f) => f.class === 'defect');
+  for (const r of clean ? readers.filter((x) => run[x.keys.at]) : []) {
+    const file = run[r.keys.at];
+    if (!fs.existsSync(file)) {
+      return { code: 1, lines: ['Verdict: NOT RECORDED - the walk is whole and ' + r.says.missing + '. ' + r.ask({ root, evidence: run.evidence, report: run.report, file }) + ' Then record again.'] };
     }
-    const design = readJson(run.design);
-    const wrong = designHoles(design, report, run);
-    if (wrong.length) return { code: 1, lines: ['The design reading cannot be counted:'].concat(wrong.map((b) => '  - ' + b), ['Verdict: NOT RECORDED - ' + wrong.length + ' hole(s) in the design reading. Send them to the same design reader; the acceptance-tester has nothing to redo.']) };
-    unseen = design.screens.filter((s) => s.captures.length === 0).map((s) => s.screen.trim());
-    read = (Array.isArray(design.findings) ? design.findings : []).map((f) => ({ class: f.class, evidence: f.evidence, text: String(f.text).trim() + (f.inferred ? ' (read in the code, not seen)' : ''), from: 'screen-reviewer' }));
+    const reading = readJson(file);
+    const wrong = r.holes(reading, report, run);
+    if (wrong.length) return { code: 1, lines: ['The ' + r.says.reading + ' cannot be counted:'].concat(wrong.map((b) => '  - ' + b), ['Verdict: NOT RECORDED - ' + wrong.length + ' hole(s) in the ' + r.says.reading + '. Send them to the same ' + r.says.reader + '; the acceptance-tester has nothing to redo.']) };
+    unseen.push(...r.unseen(reading));
+    read.push(...r.findings(reading).map((f) => Object.assign(f, { from: r.agent })));
   }
   const findings = walked.concat(read);
   const defects = findings.filter((f) => f.class === 'defect');
@@ -509,8 +483,7 @@ function record(root, o) {
     verdict, tree, at: now.toISOString(), criteriaFile: run.criteriaFile, spec: run.spec || 'none', evidence: run.evidence,
     met: report.criteria.filter((c) => c.result === 'met').map((c) => c.id), notMet: notMet.map((c) => c.id), na: na.map((c) => c.id),
     findings: findings.map((f, i) => Object.assign({ class: f.class, text: String(f.text).trim() }, f.from ? { from: f.from } : {}, kept[i] ? { note: kept[i] } : {})),
-    designRead: Boolean(run.design) && notMet.length === 0 && !walked.some((f) => f.class === 'defect'),
-    noDesign: run.design ? null : run.noDesign || null, unseen,
+    ...readStamps(readers, run, clean), unseen,
   });
 
   const lines = [];
@@ -520,7 +493,7 @@ function record(root, o) {
   if (earlier.length) lines.push('Notes of earlier walks of this branch still without an answer (`notes.js answer`: fixed, stays, or the same as a new one):');
   for (const n of earlier) lines.push('  ' + (n.class + '   ').slice(0, 9) + n.id + '  ' + n.text);
   if (unseen.length) lines.push('Read only in the code, because no capture of the walk shows them: ' + unseen.join('; ') + '.');
-  if (!run.design && run.noDesign) lines.push('Screens not read for design: ' + run.noDesign + '.');
+  lines.push.apply(lines, notReadLines(readers, run));
   const count = report.criteria.length - notMet.length - na.length + ' of ' + report.criteria.length + ' criteria met on ' + run.viewports.join(' and ');
   if (verdict === 'fail') {
     lines.push('Verdict: FAIL - ' + count + '; ' + notMet.length + ' not met, ' + defects.length + ' defect(s). Each one goes back to be fixed with a test that fails first; then the check runs again and a NEW acceptance-tester walks the new code. No pull request on this code.');
@@ -566,4 +539,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { MARK, QUESTIONS, walk, parseArgs, parseCriteria, holes, designHoles, stampCovers, readStamp, stampFile, runFile, pending };
+module.exports = { MARK, walk, parseArgs, parseCriteria, holes, stampCovers, readStamp, stampFile, runFile, pending };
