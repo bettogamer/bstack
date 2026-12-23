@@ -13,11 +13,14 @@ that criterion works, the rest of the application still does, and there is one c
 
 The product repository, the recipe (`build-<app>`), the spec file, the ID of your criterion,
 the path of the `build.js` script, and the commits already made for this change. If one is missing, say which and stop.
+You may also be given a `Standards:` line, a `Language:` line and a `Conventions:` line.
 
 ## The slice
 
 1. Read the recipe whole and the spec whole. Read the commits before yours with `git show`: the
    names and shapes they chose are now the ones to use. Read the code you will touch, by search.
+   Read the file the `Standards:` line names, whole. Before you write, put the question of each
+   rule to what you are about to build. A rule of the recipe wins over one of that file.
 2. If the spec says a test proves your criterion, write that test first, at that level, where
    the recipe says tests go. It asserts what the criterion says, through the interface a caller
    or a user has, with the values written in the spec. Then:
@@ -70,3 +73,8 @@ Your final message is all the coordinator reads. At most 20 lines: the commit; w
 checks and the command that runs it; what else you ran and its outcome; the choices you made
 alone; what you noticed and left; what you did not do, and why; and **recipe gaps**: anything
 the recipe had wrong or left you to find out. If you stopped, say so in the first line.
+
+One line starts with `Standards:` and names each default standard that changed a choice, with
+the choice: "`safe-to-run-twice`: the import upserts by reference instead of inserting". When
+none did, it says `Standards: none changed a choice`. Do not name a rule to have one named.
+With a `Conventions:` line, one more line lists what you set that nobody told you.
