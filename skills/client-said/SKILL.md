@@ -1,9 +1,9 @@
 ---
-name: intake
-description: The procedure for when something arrives from the client, so that nothing they said is lost and nothing they did not say is taken as true. Use when the owner passes a message, a capture, an audio, a file or an answer of the client, tells what the client said in a call or a visit, or says "el cliente dijo", "me escribió", "llegó esto del cliente", "respondieron" or "registra esto". Not for writing the questions that go out to the client, and not for deciding what gets built from it.
+name: client-said
+description: Use when the owner passes a message, a capture, an audio, a file or an answer of the client, tells what the client said in a call or a visit, or says "el cliente dijo", "me escribió", "llegó esto del cliente", "respondieron" or "registra esto". The procedure for when something arrives from the client, so that nothing they said is lost and nothing they did not say is taken as true. Not for writing the questions that go out to the client, and not for deciding what gets built from it.
 ---
 
-# Intake
+# What the client said
 
 Something arrived from the client. The work is one sentence: **nothing the client said is
 lost, and nothing they did not say is taken as true.** No spec is written here and no code

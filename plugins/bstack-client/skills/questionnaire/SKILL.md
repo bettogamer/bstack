@@ -1,6 +1,6 @@
 ---
 name: questionnaire
-description: The procedure for writing what goes out to ask the client, ten closed questions at most, each with the answer recommended and why, chosen from what the record still does not know, and marked as asked only once the owner has sent it. Use when the owner says "cuestionario", "prepara las preguntas", "qué le pregunto al cliente", "arma el formulario" or "pregúntale", or when a change waits on something only the client can answer. Not for what comes back (that is `intake`), and not for deciding what gets built.
+description: The procedure for writing what goes out to ask the client, ten closed questions at most, each with the answer recommended and why, chosen from what the record still does not know, and marked as asked only once the owner has sent it. Use when the owner says "cuestionario", "prepara las preguntas", "qué le pregunto al cliente", "arma el formulario" or "pregúntale", or when a change waits on something only the client can answer. Not for what comes back (that is `client-said`), and not for deciding what gets built.
 ---
 
 # Questionnaire
@@ -166,4 +166,4 @@ client.js asked <id> <id>... --in <the file> --date <the day it was sent>
 ```
 
 Take the ids from the comments of the file, not from memory, and `check`. What comes back
-goes through `intake`.
+goes through `client-said`.
