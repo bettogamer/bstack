@@ -126,12 +126,15 @@ A prototype is throwaway code that answers one question. Its result is a decisio
    name of the branch. `build-from-spec` writes the chosen design again, test first; nothing is copied
    from the prototype.
 
-## 3c. When the project keeps a record of what its client said
+## 3c. When the project has a client
 
-The recipe says so, or `.claude/bstack.json` of the repository has a `client` key, or it has
-`docs/client/questions.md`. The record is written only by `client.js` of the `bstack-client`
-plugin (its `intake` skill gives the line that runs it); never open its files or write in
-them by hand.
+`.claude/bstack.json` of the repository has a `client` key, or it has
+`docs/client/questions.md`. The record of what the client said is written only by this script
+(`find`, `ask`, `decide`); never open its files or write in them by hand:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/client.js" find <word>...
+```
 
 - Before you mark a point `client`, `find` its question. If there is none, open it with
   `ask`, and what this spec takes meanwhile as `--meanwhile`. The row cites the id.

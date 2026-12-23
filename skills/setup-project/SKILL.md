@@ -30,6 +30,10 @@ Each `NOT SEEN` line names the flag that answers it. Run the script again with t
 - The language of the code (`--code-language`): read the names the line lists and say the
   language they are written in. Do not ask the owner what the names already say.
 - The languages of the screens (`--screen-languages`): ask the owner.
+- Whether there is a client (`--client`), when the `Client:` line says none: ask the owner. A
+  client is someone else who says what the product must do. With one, what they say is kept in
+  `docs/client/` (`--client <folder>` for another place) and a spec cites the questions they
+  have not answered.
 - How an addon is proven in the game (`--proof-script`, `--proof-clients`, `--proof-deploy`,
   `--proof-reader`): its `AGENTS.md` and its `scripts/` folder say most of it. What they do not
   say, ask the owner. An addon the test bench does not know is registered there first, and
