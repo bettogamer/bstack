@@ -158,3 +158,9 @@ test('a project names another command for its check, and how its changes are pro
   assert.strictEqual(config.checkCommand(odd), null);
   assert.strictEqual(config.proof(odd).driver, null);
 });
+
+test('the note of a pause goes in docs/handoff unless the project names another folder', () => {
+  assert.strictEqual(config.handoff(project()), 'docs/handoff');
+  assert.strictEqual(config.handoff(project({ '.claude/bstack.json': { handoff: ' notes/pause/ ' } })), 'notes/pause');
+  assert.strictEqual(config.handoff(project({ '.claude/bstack.json': { handoff: ['x'] } })), 'docs/handoff');
+});

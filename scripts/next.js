@@ -23,6 +23,7 @@
 // When the project has a milestone plan (the `plan-milestone` skill writes it and `phase.js` keeps
 // its states), a phase is a change: its spec carries `Phase: P3`. This script reads the plan to
 // say how far it is and which phase comes next. It never writes in it.
+// When the session before stopped and left a note (pause.js), a `Handoff:` line says where it is.
 // Exit code: 0 when the records could be read, whatever they say; 1 when they could not.
 
 const fs = require('fs');
@@ -39,6 +40,7 @@ const delivers = require('./pr.js');
 const plans = require('./lib/plan.js');
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
+const handoffs = require('./lib/handoff.js');
 
 const ALSO = 2;
 // Briefly, 2026-12-20: the `Model:` line came out in 0 of 13 sessions, because the project had no
@@ -395,6 +397,37 @@ function withNotes(o, r) {
   return Object.assign({}, r, { lines: r.lines.slice(0, at).concat([said], r.lines.slice(at)) });
 }
 
+// The note the session before left for the change of this branch (pause.js): where it is and
+// when it was written, right after the step, so that it is read before the step is opened. And
+// the notes whose branch is gone, which nobody will pick up.
+function withHandoff(o, r) {
+  if (r.code !== 0) return r;
+  let line = null;
+  let gone = null;
+  try {
+    const place = locate(o.repo);
+    const branch = place && place.product ? handoffs.branchOf(place.product) : null;
+    if (!place || !place.product) return r;
+    const note = branch ? handoffs.of(place.here, branch) : null;
+    const at = note ? handoffs.writtenAt(place.here, note) : null;
+    if (at) line = 'Handoff: ' + note.shown + ' (' + at + ') - the session before left it for "' + branch + '". Read it before the step: what the owner said that no file holds, what waits for their answer, what was not verified and what to know before touching.';
+    const left = handoffs.orphans(place.here, place.product);
+    if (left.length) gone = 'Handoff: ' + left.join(', ') + ' - the note' + (left.length === 1 ? '' : 's') + ' of ' + (left.length === 1 ? 'a branch' : 'branches') + ' that no longer exist' + (left.length === 1 ? 's' : '') + '. Read what still waits for the owner, then delete the file in a commit: git keeps it.';
+  } catch (_) { return r; }
+  if (!line && !gone) return r;
+  const lines = r.lines.slice();
+  if (line) {
+    let at = -1;
+    lines.forEach((l, i) => { if (l.startsWith('Next:') || l.startsWith('Model:')) at = i; });
+    lines.splice(at + 1, 0, line);
+  }
+  if (gone) {
+    const i = lines.findIndex((l) => l.startsWith('Also:'));
+    lines.splice(i === -1 ? lines.length : i, 0, gone);
+  }
+  return Object.assign({}, r, { lines });
+}
+
 // Whether the project is set up, and one line when it is not: what bstack leaves out there and
 // what turns it on. The owner, 2026-12-22: bstack was there in a project that never asked.
 function said(o, r) {
@@ -410,7 +443,7 @@ function said(o, r) {
 // the step that comes next: a session opened for something else ends without asking, and the
 // phase stays `built` with nobody waiting for it.
 function next(o) {
-  const r = said(o, withNotes(o, route(o)));
+  const r = said(o, withNotes(o, withHandoff(o, route(o))));
   if (r.code !== 0) return r;
   let plan = null;
   try { const place = locate(o.repo); plan = place && place.product ? planOf(place, place.product) : null; } catch (_) { plan = null; }

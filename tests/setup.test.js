@@ -238,3 +238,15 @@ test('--client says the project has one, in the usual folder or in another, and 
   assert.match(go(root, '--client', 'docs/client').lines[0], /^Setup: NOT WRITTEN - the record of the client is already written in material\/said\.md, and nothing here moves it to docs\/client\./);
   assert.strictEqual(go(root, '--client', 'material').code, 0);
 });
+
+test('the folder of the notes of a pause is shown, and written only when it is not the usual one', () => {
+  const root = repo({ 'package.json': WEB });
+  assert.match(line(go(root), 'Handoff'), /^Handoff: docs\/handoff \(the usual folder; --handoff <folder> names another\)\./);
+  assert.strictEqual(go(root).file.handoff, undefined);
+  assert.strictEqual(go(root, '--handoff', 'docs/handoff/').file.handoff, undefined);
+  assert.strictEqual(go(root, '--handoff', './notes/pause').file.handoff, 'notes/pause');
+  assert.match(go(root, '--handoff', '/tmp/notes').lines[0], /^Setup: NOT WRITTEN - the note of a pause travels with this repository, and "\/tmp\/notes" is not a folder of it\. Give it from the root/);
+  assert.strictEqual(go(root, '--handoff', 'notes/pause', '--code-language', 'en', '--screen-languages', 'es', '--write').code, 0);
+  assert.match(line(go(root), 'Handoff'), /^Handoff: notes\/pause\. /);
+  assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, config.FILE), 'utf8'))).slice(0, 2), ['handoff', 'language']);
+});

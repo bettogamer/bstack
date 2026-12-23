@@ -712,3 +712,33 @@ test('the notes nobody answered are said whatever the step, and stop being said 
   notes.notes(notes.parseArgs(['answer', 'N1', '--stays', 'fine', '--repo', t.product]));
   assert.ok(!at(t.home).lines.some((l) => l.startsWith('Notes:')));
 });
+
+// The note a session left when it stopped (pause.js): the next one is told where it is, right
+// after the step, and of the ones nobody will pick up.
+test('the note of a pause is said after the step with its date, and one whose branch is gone is said apart', () => {
+  const t = setup();
+  sh(t.product, ['checkout', '-q', '-b', 'feat/export']);
+  assert.ok(!at(t.home).lines.some((l) => l.startsWith('Handoff:')));
+  const dir = path.join(t.home, 'docs', 'handoff');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'feat-export.md'), 'Next session: write-spec, on fable\n');
+  let r = at(t.home);
+  const i = r.lines.findIndex((l) => l.startsWith('Handoff:'));
+  assert.match(r.lines[i], /^Handoff: docs\/handoff\/feat-export\.md \(\d{4}-\d\d-\d\d, not committed\) - the session before left it for "feat\/export"\. Read it before the step/);
+  assert.match(r.lines[i - 1], /^Model: /, 'right after the step and its model');
+  sh(t.home, ['add', '-A']);
+  sh(t.home, ['commit', '-q', '-m', 'docs: handoff of feat/export']);
+  assert.match(at(t.home).lines[i], /^Handoff: docs\/handoff\/feat-export\.md \(\d{4}-\d\d-\d\d\) - /);
+  assert.match(hook.notice(t.home), /\nHandoff: docs\/handoff\/feat-export\.md/, 'within the lines a session is shown when it opens');
+  // The branch is gone: its note is nobody's.
+  sh(t.product, ['checkout', '-q', 'main']);
+  sh(t.product, ['branch', '-q', '-D', 'feat/export']);
+  r = at(t.home);
+  assert.deepStrictEqual(r.lines.filter((l) => l.startsWith('Handoff:')), ['Handoff: docs/handoff/feat-export.md - the note of a branch that no longer exists. Read what still waits for the owner, then delete the file in a commit: git keeps it.']);
+  // The project names another folder: the note is looked for there.
+  writeJson(path.join(t.home, '.claude', 'bstack-web.json'), { product: t.product, specs: 'docs/specs', handoff: 'notes' });
+  assert.ok(!at(t.home).lines.some((l) => l.startsWith('Handoff:')));
+  fs.mkdirSync(path.join(t.home, 'notes'));
+  fs.writeFileSync(path.join(t.home, 'notes', 'main.md'), 'Next session: write-spec\n');
+  assert.ok(at(t.home).lines.some((l) => l.startsWith('Handoff: notes/main.md (')));
+});

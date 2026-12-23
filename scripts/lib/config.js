@@ -7,7 +7,7 @@
 // `bstack-client.json`) are read when the new one is missing, in the shape of the new one, so a
 // project that has them is set up and changes nothing the day the plugin is updated.
 //
-//   { "product": "../shop", "specs": "docs/specs",
+//   { "product": "../shop", "specs": "docs/specs", "handoff": "docs/handoff",
 //     "language": { "code": "en", "screens": ["es"] },
 //     "client": { "evidence": "docs/client", "said": "docs/client/said.md", "questions": "docs/client/questions.md" },
 //     "check": { "command": "make check" },
@@ -23,6 +23,9 @@
 // of the game it is proven on (the first is the one a proof runs on unless told otherwise), the
 // command that deploys to one and the command that reads the verdict of a script from one.
 //
+// `handoff` is the folder where the note of a pause is kept (pause.js), from the root of the
+// repository the session is in: `docs/handoff` when the project names none.
+//
 // `client` says the project has a client, and where the record of what they said is kept
 // (client.js). Without it nothing is asked about a client, unless there is a record already.
 //
@@ -37,6 +40,7 @@ const path = require('path');
 // Written with `/` on every system: these names are printed, and `path.join(dir, FILE)` takes them as they are.
 const FILE = '.claude/bstack.json';
 const BEFORE = { web: '.claude/bstack-web.json', client: '.claude/bstack-client.json' };
+const HANDOFF = 'docs/handoff';
 const CLIENT = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
 // From the most capable to the least. The second model of a session is the next one down.
 const LADDER = ['fable', 'opus', 'sonnet', 'haiku'];
@@ -94,6 +98,12 @@ function client(dir) {
   const out = {};
   for (const k of Object.keys(CLIENT)) out[k] = filled(own[k]) ? own[k].trim().replace(/\/+$/, '') : CLIENT[k];
   return out;
+}
+
+// The folder where the note of a pause is kept, from the root of the repository the session is in.
+function handoff(dir) {
+  const h = project(dir).values.handoff;
+  return filled(h) ? h.trim().replace(/\\/g, '/').replace(/\/+$/, '') : HANDOFF;
 }
 
 // { code, screens } as the project wrote them, or null when it says nothing about languages.
@@ -255,4 +265,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, BEFORE, CLIENT, LADDER, INHERIT, SESSIONS, readJson, before, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home };
+module.exports = { FILE, BEFORE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, before, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home };

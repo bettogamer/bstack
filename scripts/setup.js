@@ -8,6 +8,7 @@
 //   node setup.js --write [--repo <dir>]               writes the file and removes the two of before
 //       [--product <dir>] [--specs <dir>] [--code-language en] [--screen-languages es,en]
 //       [--client [<folder>]]                        the project has a client; the record goes in docs/client, or there
+//       [--handoff <folder>]                         where the note of a pause is kept, when it is not docs/handoff
 //       an addon, proven in the game:  [--proof-script <file>] [--proof-clients forever,retail]
 //                                      [--proof-deploy "<command with {client}>"] [--proof-reader "<command with {client} and {script}>"]
 //   node setup.js models [--repo <dir>]                the model of every session and agent, and who names it
@@ -27,8 +28,8 @@ const checks = require('./check.js');
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 
-const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
-const ORDER = ['product', 'specs', 'language', 'client', 'check', 'proof', 'fix', 'design', 'models'];
+const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
+const ORDER = ['product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'models'];
 const STEPS = [['spec', 'define'], ['build'], ['review'], ['proof', 'walk'], ['pr', 'deliver'], ['screen-review']];
 const CODE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|go|rs|java|kt|swift|lua|php|cs|sql)$/;
 const NOT_OURS = /(^|\/)(node_modules|vendor|libs|dist|build|\.claude|test-results)\//;
@@ -57,7 +58,7 @@ const unix = (p) => p.split(path.sep).join('/');
 const refused = (why) => ({ code: 1, lines: ['Setup: NOT WRITTEN - ' + why] });
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, client: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
+  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, client: null, handoff: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
@@ -67,6 +68,7 @@ function parseArgs(argv) {
     else if (a === '--code-language') o.code = argv[++i];
     else if (a === '--screen-languages') o.screens = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
     else if (a === '--client') o.client = argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true;
+    else if (a === '--handoff') o.handoff = argv[++i];
     else if (a === '--proof-script') o.proofScript = argv[++i];
     else if (a === '--proof-clients') o.proofClients = String(argv[++i] || '').split(',').map((x) => x.trim()).filter(Boolean);
     else if (a === '--proof-deploy') o.proofDeploy = argv[++i];
@@ -227,6 +229,15 @@ function look(o) {
   // The specs.
   const specsNamed = filled(o.specs) ? o.specs.trim() : filled(had.specs) ? had.specs.trim() : hasSpec(path.join(here, 'docs', 'specs')) ? 'docs/specs' : null;
   if (specsNamed) { file.specs = specsNamed; lines.push('Specs: ' + specsNamed + (filled(o.specs) || filled(had.specs) ? '' : ' (seen: it holds a spec)')); } else { lines.push('Specs: none seen. `write-spec` says where when it writes the first one.'); }
+
+  // The note of a pause. The folder is written only when it is not the usual one.
+  const handoffNamed = filled(o.handoff) ? o.handoff.trim() : filled(had.handoff) ? had.handoff.trim() : null;
+  if (handoffNamed) {
+    const folder = unix(path.relative(here, path.resolve(here, handoffNamed)));
+    if (!folder || folder.startsWith('..') || path.isAbsolute(folder)) return refused('the note of a pause travels with this repository, and "' + handoffNamed + '" is not a folder of it. Give it from the root: --handoff docs/handoff.');
+    if (folder !== config.HANDOFF) file.handoff = folder;
+  }
+  lines.push('Handoff: ' + (file.handoff || config.HANDOFF + ' (the usual folder; --handoff <folder> names another)') + '. The note a session leaves when it stops before its work is done goes there, one per change (`pause.js`).');
 
   // The languages.
   const language = {};

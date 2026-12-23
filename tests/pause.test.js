@@ -10,6 +10,7 @@ const GIT = require('../scripts/lib/bin.js').bin('git');
 const pauses = require('../scripts/pause.js');
 const notes = require('../scripts/notes.js');
 const reviews = require('../scripts/review.js');
+const handoffs = require('../scripts/lib/handoff.js');
 
 const ROOT = path.join(__dirname, '..');
 const sh = (root, args) => {
@@ -34,7 +35,7 @@ function repo(prefix, pkg = { name: 'app', scripts: { 'check:full': 'x' } }) {
 const go = (root, command) => pauses.pause(pauses.parseArgs([command, '--repo', root]));
 const NOTE = (first, parts = {}) => [first, ''].concat(pauses.PARTS.flatMap(([title]) => ['## ' + title, parts[title] || 'nothing', ''])).join('\n');
 const write = (root, branch, text) => {
-  const file = path.join(root, pauses.FOLDER, pauses.fileName(branch));
+  const file = handoffs.of(root, branch).file;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
   return file;
@@ -155,4 +156,13 @@ test('outside a repository, on no branch and with a command it does not know, it
   assert.match(go(root, 'stop').lines[0], /unknown command "stop"\. Use start or check\./);
   const cli = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'pause.js'), 'start', '--repo', root], { encoding: 'utf8' });
   assert.deepStrictEqual([cli.status, cli.stdout.startsWith('Handoff: NOT STARTED - ')], [1, true]);
+});
+
+test('the project names another folder for its notes, and start and check use it', () => {
+  const root = repo('bstack-pause-');
+  writeJson(path.join(root, '.claude', 'bstack.json'), { handoff: 'notes/pause' });
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'chore: bstack']);
+  assert.match(go(root, 'start').lines[0], /^Handoff: notes\/pause\/main\.md in /);
+  assert.match(go(root, 'check').lines[0], /there is no note in .*notes\/pause\/main\.md/);
 });
