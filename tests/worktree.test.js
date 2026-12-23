@@ -12,6 +12,7 @@ const builds = require('../scripts/build.js');
 const delivers = require('../scripts/pr.js');
 const copies = require('../scripts/lib/copies.js');
 const config = require('../scripts/lib/config.js');
+const reviews = require('../scripts/review.js');
 
 const sh = (root, args) => {
   const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
@@ -163,4 +164,82 @@ test('the project says when a change gets a copy: never, when needed or always',
   assert.strictEqual(fix(never.root, never.project).code, 0);
   sh(never.root, ['checkout', '-q', '-b', 'fix-other', 'main']);
   assert.match(last(fix(never.root, never.project)), /another change is under way.*one change at a time.*is `never`.*lands first/);
+});
+
+// Audit of 2026-12-23: a change built on the branch of another (`add --on`). The one below
+// landed, `remove` took its copy and deleted its branch, and the record of the one on top still
+// said it departs from that branch: `review.js start` answered "is not a commit", and the review
+// it already had no longer covered it, so it could not be delivered again.
+test('the branch a copy departs from stays when the copy of the change below is removed, and goes with the last copy that departs from it', () => {
+  const t = setup();
+  const dirOf = (b) => path.join(path.dirname(t.root), 'shop-worktrees', b);
+  const has = (b) => spawnSync(GIT, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + b], { cwd: t.root }).status === 0;
+  const commit = (dir, file) => { fs.writeFileSync(path.join(dir, file), 'x();\n'); sh(dir, ['add', '-A']); sh(dir, ['commit', '-q', '-m', 'fix: ' + file]); };
+  const lands = (b, pushed) => {
+    if (pushed) { sh(dirOf(b), ['push', '-q', 'fork', b + ':main']); sh(t.root, ['fetch', '-q', 'fork', 'main']); }
+    writeJson(delivers.file(dirOf(b)), { state: 'landed', branch: b, url: 'https://github.com/acme/shop/pull/' + b, remote: 'fork', base: 'main', landedAt: '2026-12-23T10:00:00.000Z' });
+  };
+  const start = (dir) => reviews.review({ command: 'start', repo: dir, base: null, criteria: null, status: false, now: null });
+  const answer = (dir) => {
+    writeJson(reviews.stampFile(dir), { state: 'answered', branch: sh(dir, ['rev-parse', '--abbrev-ref', 'HEAD']), base: copies.of(dir).from, mergeBase: sh(dir, ['merge-base', copies.of(dir).from, 'HEAD']), at: '2026-12-23T09:00:00.000Z', total: 0, open: 0 });
+  };
+
+  go(t, 'add', '--branch', 'fix-a', '--base', 'main', '--remote', 'fork');
+  commit(dirOf('fix-a'), 'a.js');
+  go(t, 'add', '--branch', 'fix-b', '--on', 'fix-a');
+  commit(dirOf('fix-b'), 'b.js');
+  answer(dirOf('fix-b'));
+  assert.strictEqual(reviews.stampCovers(dirOf('fix-b')).ok, true);
+
+  // The one below lands and its copy goes. Its branch stays: the copy on top departs from it.
+  lands('fix-a', true);
+  const below = from(dirOf('fix-a'), t, 'remove');
+  assert.strictEqual(below.code, 0, text(below));
+  assert.match(text(below), /removed .*fix-a - landed.*Its branch "fix-a" stays: .*shop-worktrees.fix-b \("fix-b"\) departs from it.*It goes when that copy is removed/);
+  assert.strictEqual(has('fix-a'), true);
+  // So the change on top is still reviewed from there, as what it adds, and the review it has covers it.
+  assert.strictEqual(reviews.stampCovers(dirOf('fix-b')).ok, true, reviews.stampCovers(dirOf('fix-b')).why);
+  const opened = start(dirOf('fix-b'));
+  assert.strictEqual(opened.code, 0, text(opened));
+  assert.match(opened.lines[0], /^Review opened: 1 file\(s\) changed since "fix-a"/);
+  fs.rmSync(path.join(dirOf('fix-b'), '.bstack'), { recursive: true, force: true });
+
+  // The one on top lands: its copy goes, its branch, and the one it was built on.
+  lands('fix-b', true);
+  const top = go(t, 'remove', '--landed');
+  assert.match(text(top), /removed .*fix-b.*Its branch "fix-b" is deleted.*The branch it was built on, "fix-a", is deleted too: every commit of it is in the base and no copy departs from it any more/);
+  assert.deepStrictEqual([has('fix-a'), has('fix-b')], [false, false]);
+
+  // A branch whose commits are not in the base as they were (a squash) is never deleted here.
+  go(t, 'add', '--branch', 'fix-c', '--base', 'main', '--remote', 'fork');
+  commit(dirOf('fix-c'), 'c.js');
+  go(t, 'add', '--branch', 'fix-d', '--on', 'fix-c');
+  go(t, 'add', '--branch', 'fix-e', '--on', 'fix-c');
+  for (const b of ['fix-c', 'fix-d']) lands(b, false);
+  assert.match(text(go(t, 'remove', '--landed')), /removed .*fix-c.*Its branch "fix-c" stays: .*fix-d \("fix-d"\) and .*fix-e \("fix-e"\) depart from it/);
+  // One copy that departs from it was removed with it; the other is still there.
+  assert.deepStrictEqual([fs.existsSync(dirOf('fix-d')), fs.existsSync(dirOf('fix-e')), has('fix-c')], [false, true, true]);
+  lands('fix-e', false);
+  assert.match(text(from(dirOf('fix-e'), t, 'remove')), /removed .*fix-e.*The branch it was built on, "fix-c", stays: git does not see its commits in "fork\/main"/);
+  assert.strictEqual(has('fix-c'), true);
+});
+
+test('a copy whose record names a branch that is no longer there is told so, and what to give', () => {
+  const t = setup();
+  const dirOf = (b) => path.join(path.dirname(t.root), 'shop-worktrees', b);
+  go(t, 'add', '--branch', 'fix-a', '--base', 'main', '--remote', 'fork');
+  go(t, 'add', '--branch', 'fix-b', '--on', 'fix-a');
+  fs.writeFileSync(path.join(dirOf('fix-b'), 'b.js'), 'b();\n');
+  sh(dirOf('fix-b'), ['add', '-A']);
+  sh(dirOf('fix-b'), ['commit', '-q', '-m', 'fix: b']);
+  writeJson(reviews.stampFile(dirOf('fix-b')), { state: 'answered', branch: 'fix-b', base: 'fix-a', mergeBase: sh(dirOf('fix-b'), ['merge-base', 'fix-a', 'HEAD']), at: '2026-12-23T09:00:00.000Z', total: 0, open: 0 });
+  // Somebody deleted the branch by hand.
+  sh(t.root, ['worktree', 'remove', '--force', dirOf('fix-a')]);
+  sh(t.root, ['branch', '-D', 'fix-a']);
+  const r = reviews.review({ command: 'start', repo: dirOf('fix-b'), base: null, criteria: null, status: false, now: null });
+  assert.strictEqual(r.code, 1);
+  assert.match(text(r), /NOT OPENED - this copy was made on "fix-a" and that is no longer a commit of .*: the branch was deleted\. Give --base <ref>/);
+  assert.match(reviews.stampCovers(dirOf('fix-b')).why, /the last review started from "fix-a", which is no longer a commit of this repository/);
+  // Told the base, the review opens.
+  assert.strictEqual(reviews.review({ command: 'start', repo: dirOf('fix-b'), base: 'fork/main', criteria: null, status: false, now: null }).code, 0);
 });

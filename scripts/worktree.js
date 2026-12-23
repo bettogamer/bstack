@@ -18,8 +18,9 @@
 // branch of that one (`--on`): pr.js opens its pull request against that branch and moves it to
 // the base once that one lands. A change that needs nothing of another never starts from one.
 // `remove` takes the copy of a change that landed and has nothing uncommitted, keeps its records
-// in the git directory and deletes its branch when no commit of it would be lost. It never
-// forces: what it does not remove it names, with the reason.
+// in the git directory and deletes its branch when no commit of it would be lost and no other
+// copy departs from it (a change built on it with `--on`): that branch goes with the last copy
+// that departs from it. It never forces: what it does not remove it names, with the reason.
 // The project says when a change gets a copy (`worktree` in .claude/bstack.json: `never`,
 // `when-needed` or `always`); where it says `never`, `add` makes none.
 // A project that lists its ports (`ports` in .claude/bstack.json) has each copy given its own
@@ -196,6 +197,16 @@ function list(root) {
   return { code: 0, lines };
 }
 
+// The copies whose change departs from the branch `name`: built on it (`add --on`), so their
+// review reads what they add from there, and the review they have is of that departure.
+function departing(main, name) {
+  return copies.list(main).filter((c) => {
+    if (c.main || c.gone) return false;
+    const made = copies.read(c.dir);
+    return Boolean(made) && made.branch === c.branch && (made.on === name || made.from === name);
+  });
+}
+
 // Removes one copy, or says why it stays: { removed, line }.
 function removeOne(main, c, o) {
   const stays = (why) => ({ removed: false, line: '  stays    ' + c.dir + ' - ' + why });
@@ -212,8 +223,10 @@ function removeOne(main, c, o) {
   const own = path.dirname(checks.stampFile(c.dir));
   const kept = path.join(checks.recordDirs(main).common, 'landed', String(s.d.branch).replace(/[^\w.-]+/g, '-') + '-' + String(s.d.landedAt || s.d.at || '').slice(0, 10));
   try { if (fs.existsSync(own) && !fs.existsSync(kept)) { fs.mkdirSync(path.dirname(kept), { recursive: true }); fs.cpSync(own, kept, { recursive: true }); } } catch (_) { return stays('its records could not be copied to ' + kept); }
-  // Its name in the file of the ports is read while the folder is still there.
+  // Its name in the file of the ports is read while the folder is still there, and so is the
+  // branch it was built on.
   const held = Boolean(ports.read(o.env).copies[ports.keyOf(c.dir)]);
+  const made = copies.read(c.dir);
   const gone = git(main, ['worktree', 'remove', c.dir]);
   if (gone.status !== 0) return stays('`git worktree remove` was refused: ' + gone.err.split('\n').pop());
   if (held) ports.prune(o.env);
@@ -221,11 +234,29 @@ function removeOne(main, c, o) {
 
   // The branch goes only when no commit of it would be lost: it is in the base it landed in, or
   // git itself sees it merged. A squash leaves neither, and the branch stays.
+  // It stays too while a copy departs from it: the change built on this one is reviewed from
+  // this branch, and without it `review.js start` has nothing to read from and the review that
+  // change already has covers it no more (audit of 2026-12-23).
+  const baseRef = s.d.remote && s.d.base ? s.d.remote + '/' + s.d.base : null;
+  const inBase = (name) => Boolean(baseRef) && git(main, ['merge-base', '--is-ancestor', name, baseRef]).status === 0;
+  const free = (name) => hasBranch(main, name) && !copies.list(main).some((x) => x.branch === name);
   let branch = '';
-  if (hasBranch(main, s.d.branch) && !copies.list(main).some((x) => x.branch === s.d.branch)) {
-    const inBase = s.d.remote && s.d.base && git(main, ['merge-base', '--is-ancestor', s.d.branch, s.d.remote + '/' + s.d.base]).status === 0;
-    const deleted = git(main, ['branch', inBase ? '-D' : '-d', s.d.branch]).status === 0;
-    branch = deleted ? ' Its branch "' + s.d.branch + '" is deleted: every commit of it is in the base.' : ' Its branch "' + s.d.branch + '" stays: git does not see it merged (a squash rewrites the commits).';
+  if (free(s.d.branch)) {
+    const on = departing(main, s.d.branch);
+    if (on.length) {
+      branch = ' Its branch "' + s.d.branch + '" stays: ' + on.map((x) => x.dir + ' ("' + x.branch + '")').join(' and ') + ' depart' + (on.length === 1 ? 's' : '') + ' from it, and the review of ' + (on.length === 1 ? 'that change' : 'each') + ' reads what it adds from there. It goes when ' + (on.length === 1 ? 'that copy' : 'the last of them') + ' is removed.';
+    } else {
+      const deleted = git(main, ['branch', inBase(s.d.branch) ? '-D' : '-d', s.d.branch]).status === 0;
+      branch = deleted ? ' Its branch "' + s.d.branch + '" is deleted: every commit of it is in the base.' : ' Its branch "' + s.d.branch + '" stays: git does not see it merged (a squash rewrites the commits).';
+    }
+  }
+  // The branch this change was built on stayed for it. With no copy on it and none that departs
+  // from it any more, it goes now, and only when the base holds every commit of it.
+  const below = made && made.branch === s.d.branch ? made.on : null;
+  if (below && below !== s.d.base && !delivers.NEVER.includes(below) && free(below) && !departing(main, below).length) {
+    branch += inBase(below) && git(main, ['branch', '-D', below]).status === 0
+      ? ' The branch it was built on, "' + below + '", is deleted too: every commit of it is in the base and no copy departs from it any more.'
+      : ' The branch it was built on, "' + below + '", stays: git does not see its commits in ' + (baseRef ? '"' + baseRef + '"' : 'the base') + ' (a squash rewrites them).';
   }
   return { removed: true, line: '  removed  ' + c.dir + ' - ' + s.text + '. Records kept in ' + kept + '.' + branch + freed };
 }

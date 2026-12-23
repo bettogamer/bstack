@@ -85,6 +85,9 @@ function stampCovers(root) {
   if (!stamp) return { ok: false, why: 'no review has been recorded for this repository' };
   const branch = branchOf(root);
   if (stamp.branch !== branch) return { ok: false, why: 'the last review was of the branch "' + stamp.branch + '", and this is "' + branch + '"' };
+  // A base that was deleted (the branch of the change this one was built on) is not a point
+  // that moved: said as what it is.
+  if (git(root, ['rev-parse', '--verify', '--quiet', stamp.base + '^{commit}']) === null) return { ok: false, why: 'the last review started from "' + stamp.base + '", which is no longer a commit of this repository, so whether it was of this work cannot be read' };
   const from = git(root, ['merge-base', stamp.base, 'HEAD']);
   if (from !== stamp.mergeBase) return { ok: false, why: 'the last review started from another point of "' + stamp.base + '" (' + String(stamp.mergeBase).slice(0, 8) + '), so it was of other work' };
   if (stamp.state !== 'answered') return { ok: false, why: 'the review of ' + String(stamp.at).slice(0, 16) + ' has ' + stamp.open + ' finding(s) without an answer' };
@@ -112,7 +115,12 @@ const stampName = (d) => d.toISOString().replace(/[-:]/g, '').replace('T', '-').
 function start(root, o) {
   // A copy made by worktree.js wrote down what its change departs from: read, not guessed.
   const copy = o.base ? null : copies.of(root);
-  if (copy && copy.from) o = Object.assign({}, o, { base: copy.from });
+  if (copy && copy.from) {
+    if (git(root, ['rev-parse', '--verify', '--quiet', copy.from + '^{commit}']) === null) {
+      return refused('this copy was made on "' + copy.from + '" and that is no longer a commit of ' + root + (copy.on ? ': the branch was deleted' : '') + '. Give --base <ref>: what this change departs from now' + (copy.on ? ' (once the change it was built on landed, the base its pull request merges into, as the remote has it)' : '') + '. It is not guessed.');
+    }
+    o = Object.assign({}, o, { base: copy.from });
+  }
   if (!o.base) return refused('`start` needs --base <ref>: the commit, branch or tag the change departs from. It is not guessed.');
   if (o.axes && (o.axes.length === 0 || o.axes.some((a) => !AXES.includes(a)))) return refused('--axes names "' + o.axes.join(',') + '". The axes are ' + AXES.join(', ') + ', separated by commas.');
   const axes = o.axes ? AXES.filter((a) => o.axes.includes(a)) : AXES;
