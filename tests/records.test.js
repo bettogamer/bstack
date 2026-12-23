@@ -95,6 +95,7 @@ test('the records a version of before left are moved by the first script that ru
   const review = read(reviews.runFile(root));
   assert.strictEqual(review.folder, path.join(root, '.bstack', 'review', 'r1'));
   assert.strictEqual(fs.existsSync(path.join(review.folder, 'bugs.json')), true, 'an open review still has the reports its readers were filling');
+  assert.strictEqual(sh(root, ['status', '--porcelain', '--', '.bstack']), '', 'and git ignores the work folder under its name of today: the clone only ignored the name of before (Briefly, 2026-12-23)');
   assert.strictEqual(review.criteriaFile, path.join(now, 'fix.md'));
   assert.match(review.reader, /cache\/bstack-local\/bstack-web\/0\.20\.0\//, 'a path that only looks like the folder is left as it is');
   assert.strictEqual(notes.read(root)[0].walk, evidence, 'a note is still of the walk that saw it');

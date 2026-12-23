@@ -146,7 +146,19 @@ function moveBefore(root, dirs) {
     }
   }
   const work = path.join(root, BEFORE.work);
-  if (fs.existsSync(work) && !fs.existsSync(path.join(root, WORK))) fs.renameSync(work, path.join(root, WORK));
+  if (fs.existsSync(work) && !fs.existsSync(path.join(root, WORK))) { fs.renameSync(work, path.join(root, WORK)); ignoreWork(root); }
+}
+
+// Tells this clone, and only this clone, to ignore the work folder. Nothing is committed.
+function ignoreWork(root) {
+  const rel = git(root, ['rev-parse', '--git-path', 'info/exclude']);
+  if (rel === null) return;
+  const file = path.resolve(root, rel);
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8'); } catch (_) { text = ''; }
+  if (text.split(/\r?\n/).includes(WORK + '/')) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text + (text === '' || text.endsWith('\n') ? '' : '\n') + WORK + '/\n');
 }
 
 // Where the records are: { own, common }, the folder of this copy and the one of the repository
@@ -331,4 +343,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { FULL, QUICK, CHAIN, check, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, proofScript, readStamp, writeStamp, stampCovers, stampFile, recordDirs, RECORDS, WORK };
+module.exports = { FULL, QUICK, CHAIN, check, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, proofScript, readStamp, writeStamp, stampCovers, stampFile, recordDirs, ignoreWork, RECORDS, WORK };

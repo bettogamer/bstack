@@ -61,18 +61,7 @@ const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8
 const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n'); };
 const readStamp = (root) => readJson(stampFile(root));
 const WORK = checks.WORK;
-
-// Tells this clone, and only this clone, to ignore the work folder. Nothing is committed.
-function ignoreWork(root) {
-  const rel = git(root, ['rev-parse', '--git-path', 'info/exclude']);
-  if (rel === null) return;
-  const file = path.resolve(root, rel);
-  let text = '';
-  try { text = fs.readFileSync(file, 'utf8'); } catch (_) { text = ''; }
-  if (text.split(/\r?\n/).includes(WORK + '/')) return;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text + (text === '' || text.endsWith('\n') ? '' : '\n') + WORK + '/\n');
-}
+const ignoreWork = checks.ignoreWork;
 
 // A closed review leaves the working tree: its folder moves into the git directory.
 function archive(root, run) {
