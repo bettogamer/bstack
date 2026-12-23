@@ -29,7 +29,7 @@ const tech = require('./lib/tech.js');
 
 const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
 const ORDER = ['product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'models'];
-const STEPS = [['spec', 'define'], ['build'], ['review'], ['proof', 'walk'], ['pr', 'deliver'], ['screen-review']];
+const STEPS = ['spec', 'build', 'review', 'proof', 'pr', 'screen-review'];
 const CODE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|go|rs|java|kt|swift|lua|php|cs|sql)$/;
 const NOT_OURS = /(^|\/)(node_modules|vendor|libs|dist|build|\.claude|test-results)\//;
 const SHELLS = /(^|\/)(index\.html|app\.html|layout\.[jt]sx?|_document\.[jt]sx?|__root\.[jt]sx?|root\.[jt]sx?|app\.vue|\+layout\.svelte)$/i;
@@ -192,10 +192,10 @@ function recipes(here, skip = []) {
   try { names = fs.readdirSync(path.join(here, '.claude', 'skills')); } catch (_) { names = []; }
   const found = [];
   const missing = [];
-  for (const [now, old] of STEPS.filter(([s]) => !skip.includes(s))) {
-    const hit = names.find((n) => n.startsWith(now + '-')) || (old && names.find((n) => n.startsWith(old + '-')));
-    if (hit) found.push(hit + (hit.startsWith(now + '-') ? '' : ' (a name of before; it still works)'));
-    else missing.push(now + '-<app>');
+  for (const step of STEPS.filter((s) => !skip.includes(s))) {
+    const hit = names.find((n) => n.startsWith(step + '-'));
+    if (hit) found.push(hit);
+    else missing.push(step + '-<app>');
   }
   return { found, missing };
 }

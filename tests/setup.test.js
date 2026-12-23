@@ -57,7 +57,7 @@ test('a project that has its file is told what it says and what is seen, with no
   const here = repo({
     '.claude/bstack.json': { product, specs: 'docs/specs', models: { spec: 'fable', build: 'opus', builder: 'sonnet' }, fix: { maxLines: 80, never: ['db/**'] } },
     'docs/client/questions.md': '# What is still not known\n',
-    '.claude/skills/define-shop/SKILL.md': 'x', '.claude/skills/build-shop/SKILL.md': 'x',
+    '.claude/skills/spec-shop/SKILL.md': 'x', '.claude/skills/build-shop/SKILL.md': 'x', '.claude/skills/define-shop/SKILL.md': 'x',
   });
   const r = go(here);
   assert.strictEqual(r.code, 0, r.lines.join('\n'));
@@ -68,7 +68,7 @@ test('a project that has its file is told what it says and what is seen, with no
   });
   assert.ok(!r.lines.some((l) => l.startsWith('Not seen')), r.lines.join('\n'));
   assert.match(line(r, 'Models:'), /^Models: builder: sonnet \(kept\)\. Not written, because it is the default: spec: fable, build: opus\./);
-  assert.match(line(r, 'Recipes:'), /define-shop \(a name of before; it still works\), build-shop\. Not written yet: review-<app>, proof-<app>, pr-<app>, screen-review-<app>/);
+  assert.match(line(r, 'Recipes:'), /^Recipes: spec-shop, build-shop\. Not written yet: review-<app>, proof-<app>, pr-<app>, screen-review-<app>/);
   assert.match(last(r), /^Setup: nothing was written\. Run it again with --write\.$/);
 
   const w = go(here, '--write');
