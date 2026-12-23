@@ -61,7 +61,7 @@ function portLines(dir, home, o) {
   if (Object.keys(p.env).length) {
     lines.push(p.slot === 0
       ? 'Ports: ' + ports.line(p) + ', the ones of the project: the main checkout keeps them, and every copy gets its own.'
-      : 'Ports: ' + ports.line(p) + ', of this copy alone (copy ' + p.slot + ' of ' + p.main + '). check.js, build.js and proof.js set them for what they run; whoever starts the application by hand writes them in front of the command (`env ' + ports.line(p) + ' <command>`).');
+      : 'Ports: ' + ports.line(p) + ', of this copy alone (copy ' + p.slot + ' of ' + p.main + '). check.js, build.js and proof.js set them for what they run; whoever starts the application by hand writes them in front of the command (`env ' + ports.line(p) + ' <command>`).' + (p.lent ? ports.LENT : ''));
   }
   if (fixed.length) lines.push('Ports: ' + fixed.join(' and ') + ' ' + (fixed.length === 1 ? 'is' : 'are') + ' written in the code and no variable changes ' + (fixed.length === 1 ? 'it' : 'them') + ': two copies cannot run what takes ' + (fixed.length === 1 ? 'it' : 'them') + ' at the same time. Making ' + (fixed.length === 1 ? 'it a variable' : 'them variables') + ' is a change of the product, and the owner\'s to ask for.');
   return lines;

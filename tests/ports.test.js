@@ -126,8 +126,11 @@ test('a port a program listens on is not given, a folder that is gone holds noth
   // The file of the copy now lists another number: what it held is given back and it gets its own.
   fs.writeFileSync(path.join(a, '.claude', 'bstack.json'), JSON.stringify({ ports: { E2E_PORT: 4100 } }));
   assert.deepStrictEqual([of(a).slot, of(a).env.E2E_PORT], [2, 4120]);
-  // A project that lists none any more holds none.
+  // A copy whose file lists none takes the list of the main checkout.
   fs.writeFileSync(path.join(a, '.claude', 'bstack.json'), '{}');
+  assert.deepStrictEqual([of(a).slot, of(a).env.E2E_PORT, of(a).lent], [2, 3120, true]);
+  // A project that lists none any more, in the main checkout either, holds none.
+  fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), '{}');
   assert.strictEqual(of(a), null);
   assert.strictEqual(ports.keyOf(a) in ports.read().copies, false);
   // And one that never listed any writes nothing.
@@ -300,4 +303,36 @@ test('setup finds the ports in the tests, leaves the ones of development out, an
   assert.match(text(go(blog)), /Note: 3200 \(CONTRACT_PORT\) is also CONTRACT_API_PORT of .*shop: the two cannot run at the same time/);
   // And one with no port at all is told which flag says them.
   assert.match(text(go(product('plain', null))), /Ports: none seen in a test or in the configuration of a test runner.*--ports/);
+});
+
+// Audit of 2026-12-23: a product that keeps its own file in git (Briefly). `setup.js --write`
+// leaves `ports` in the main checkout, and a copy made from the base does not have them until
+// that line lands: `add` gave the copy its ports, the first check of the copy took them out of
+// the file of the machine and ran on the ports of the main checkout, and said nothing.
+test('a copy whose own file lists no port yet takes the list of the main checkout, and keeps what it was given', () => {
+  const root = product('shop', undefined);
+  fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), JSON.stringify({ worktree: 'always', ports: { E2E_PORT: 3100, fixed: { DB_PORT: 54329 } } }));
+  const go = (dir, ...args) => worktrees.worktree(Object.assign(worktrees.parseArgs(['--repo', dir].concat(args)), { cwd: root, listening: nobody }));
+  const added = go(root, 'add', '--branch', 'fix-a', '--base', 'main');
+  assert.match(text(added), /Ports: E2E_PORT=3110, of this copy alone/);
+  const dir = path.join(path.dirname(root), 'shop-worktrees', 'fix-a');
+  assert.strictEqual(config.ports(config.home(dir, null, root)), null, 'the file of the copy is the one of the base, with no port');
+
+  const seen = [];
+  const runner = (cmd, args, cwd, env) => { seen.push(env.E2E_PORT); return { status: 0, output: '' }; };
+  const r = checks.check({ repo: dir, script: null, maxLines: 40, status: false, listening: nobody, env: { PATH: process.env.PATH, BSTACK_PORTS_FILE: process.env.BSTACK_PORTS_FILE } }, runner);
+  assert.strictEqual(r.code, 0, text(r));
+  assert.deepStrictEqual(seen, ['3110']);
+  assert.match(r.lines[0], /^Ports: E2E_PORT=3110, the ones of this copy\..*lists no port.*main checkout/);
+  assert.strictEqual(held()[ports.keyOf(dir)].env.E2E_PORT, 3110);
+  assert.match(text(go(dir, '--status')), /Ports: E2E_PORT=3110, of this copy alone[\s\S]*lists no port/);
+  // The fixed ones of the main checkout hold for the copy too: a program on one stops its full check.
+  const busy = () => new Map([[54329, { pid: 7, command: 'postgres', cwd: root }]]);
+  const b = checks.check({ repo: dir, script: null, maxLines: 40, status: false, listening: busy, env: { PATH: process.env.PATH, BSTACK_PORTS_FILE: process.env.BSTACK_PORTS_FILE } }, runner);
+  assert.match(last(b), /^Verdict: BLOCKED/);
+
+  // A project that took its ports out of the file of the main checkout too holds none.
+  fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), JSON.stringify({ worktree: 'always' }));
+  assert.strictEqual(ports.of(dir, dir, { listening: nobody }), null);
+  assert.strictEqual(ports.keyOf(dir) in held(), false);
 });

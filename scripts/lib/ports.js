@@ -14,6 +14,12 @@
 // machine, next to the file of the person, so that a copy of one project is never given a port
 // another project holds. A folder that is no longer there holds nothing.
 //
+// A product that keeps its own file in git has one in every copy, as the branch of that copy
+// has it. A copy whose file lists no port yet (the line that lists them has not reached its
+// branch) takes the list of the main checkout: without it the copy ran on the ports of the main
+// checkout and nothing said so (audit of 2026-12-23). A copy whose file lists them is run with
+// its own list: that is what its code reads.
+//
 // A file only knows the programs bstack starts. So before a run the ports are also asked of the
 // system: who listens there now. This script names that program and never stops it.
 
@@ -148,9 +154,14 @@ function allocate(reg, key, mainKey, declared, ask) {
 // `o`: { env, listening, now } for a test.
 function of(root, home, o = {}) {
   const env = o.env || process.env;
-  const declared = config.ports(home);
-  const reg = read(env);
   const key = keyOf(root);
+  const mainKey = keyOf(config.mainOf(root));
+  // `lent`: the copy took the list of the main checkout, because its own file lists none.
+  const own = config.ports(home);
+  const lent = !own && key !== mainKey ? config.ports(config.mainOf(root)) : null;
+  const declared = own || lent;
+  const borrowed = lent ? { lent: true } : {};
+  const reg = read(env);
   const had = reg.copies[key] || null;
   if (!declared) {
     // A project that is set up and lists no port holds none. One whose file cannot be found
@@ -158,7 +169,6 @@ function of(root, home, o = {}) {
     if (had && config.setUp(home)) { delete reg.copies[key]; write(reg, env); return null; }
     return had ? Object.assign({ dir: key }, had) : null;
   }
-  const mainKey = keyOf(config.mainOf(root));
   const at = (o.now || new Date()).toISOString();
   const base = { main: mainKey, slot: 0, env: declared.env, fixed: declared.fixed };
   const known = (e, as) => Boolean(e) && e.main === as.main && e.slot === as.slot && same(e.env, as.env) && same(e.fixed, as.fixed);
@@ -173,7 +183,7 @@ function of(root, home, o = {}) {
   if (!reg.copies[mainKey] && fs.existsSync(mainKey)) { reg.copies[mainKey] = Object.assign({}, base, { at }); changed = true; }
   if (had && had.slot > 0 && known(had, { main: mainKey, slot: had.slot, env: shift(declared.env, had.slot), fixed: declared.fixed })) {
     if (changed) write(reg, env);
-    return Object.assign({ dir: key }, had);
+    return Object.assign({ dir: key }, had, borrowed);
   }
   const got = allocate(reg, key, mainKey, declared, o.listening || listening);
   if (!got) {
@@ -182,8 +192,11 @@ function of(root, home, o = {}) {
   }
   reg.copies[key] = { main: mainKey, slot: got.slot, env: got.env, fixed: declared.fixed, at };
   write(reg, env);
-  return Object.assign({ dir: key, fresh: true }, reg.copies[key]);
+  return Object.assign({ dir: key, fresh: true }, reg.copies[key], borrowed);
 }
+
+// Said with the ports of a copy that took the list of the main checkout.
+const LENT = ' The file of the project in this copy lists no port yet (`ports` in ' + config.FILE + ' has not reached its branch): these come from the list of the main checkout.';
 
 // One sentence for a port somebody listens on.
 const said = (b) => b.port + ' (' + b.name + (b.fixed ? ', written in the code' : '') + ') is in use by ' + who(b.holder);
@@ -210,7 +223,7 @@ function before(root, home, o = {}) {
     return Object.assign({}, p, { holder: h, inside: Boolean(h.cwd) && inside(h.cwd, root) });
   });
   const copy = entry.slot > 0 && Object.keys(entry.env).length > 0;
-  const lines = copy ? ['Ports: ' + line(entry) + ', the ones of this copy. This script sets them for what it runs.'] : [];
+  const lines = copy ? ['Ports: ' + line(entry) + ', the ones of this copy. This script sets them for what it runs.' + (entry.lent ? LENT : '')] : [];
   return { entry, env: copy ? Object.fromEntries(Object.entries(entry.env).map(([k, v]) => [k, String(v)])) : null, lines, busy };
 }
 // The environment of what a script runs: the one of this process, with the ports of the copy.
@@ -231,4 +244,4 @@ function shared(main, declared, env = process.env) {
   return found;
 }
 
-module.exports = { STEP, HANDED_OUT, file, read, prune, listening, who, line, of, before, environment, said, advice, shared, keyOf };
+module.exports = { STEP, HANDED_OUT, LENT, file, read, prune, listening, who, line, of, before, environment, said, advice, shared, keyOf };
