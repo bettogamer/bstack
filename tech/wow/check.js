@@ -2,7 +2,7 @@
 // bstack · how the check of a World of Warcraft addon runs: `luac -p`, luacheck, taintlint and
 // the tests, one stage after the other. scripts/check.js calls it, prints what it reports and
 // stamps the code when every stage ran green. The verbose output of the tools never reaches the
-// caller: a line per stage, and only the lines that fail.
+// caller: a line per stage, and only the lines that fail and the warnings of taintlint.
 //
 // The game runs Lua 5.1. The stages that compile and run Lua use `luac5.1` and `lua5.1` when the
 // machine has them, and say which version they ran on: a newer Lua refuses code that is legal in
@@ -99,7 +99,8 @@ function chunk(args, limit = 6000) {
   return out.filter((c) => c.length);
 }
 
-// A line per stage, then the lines that fail of each, capped.
+// A line per stage, then the lines of each that has some (what fails, and the warnings of a stage
+// that passed), capped.
 function report(results, maxLines = MAX_LINES) {
   const lines = [];
   for (const r of results) lines.push(r.stage.padEnd(10) + ': ' + r.status + (r.note ? ' (' + r.note + ')' : ''));
@@ -113,8 +114,9 @@ function report(results, maxLines = MAX_LINES) {
 }
 
 // What the stages add up to: { failed, blocked: ['luac -p did not run (...)'], skipped: ['tests'],
-// absent: [{ stage: 'taintlint', install }] }. An absent stage did not run because the machine
-// lacks a tool it can work without; `install` is the command that adds it.
+// absent: [{ stage: 'taintlint', install }], warned: [{ stage: 'taintlint', warnings: 2 }] }. An
+// absent stage did not run because the machine lacks a tool it can work without; `install` is the
+// command that adds it. A warned stage passed, and has lines to show.
 function summary(results) {
   const of = (status) => results.filter((r) => r.status === status);
   return {
@@ -122,6 +124,7 @@ function summary(results) {
     blocked: of('BLOCKED').map((r) => r.stage + ' did not run (' + r.note + ')'),
     skipped: of('SKIP').map((r) => r.stage),
     absent: of(NOT_INSTALLED).map((r) => ({ stage: r.stage, install: r.install })),
+    warned: of('PASS').filter((r) => r.warnings > 0).map((r) => ({ stage: r.stage, warnings: r.warnings })),
   };
 }
 
@@ -212,10 +215,16 @@ function findTaintlint(root, run) {
   return null;
 }
 
+// A warning as taintlint prints it: `core/Engine.lua:3:7  WARNING SV002  comparison on ...`.
+const TAINTLINT_WARNING = /^[^:]+:\d+:\d+\s+WARNING\b/;
+const counted = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+
 // taintlint by itself reads a .toc of several clients as its retail one, and never a file the
 // .toc names that is not there yet. So each folder with a .toc runs once per interface it
 // declares, and the loose Lua runs once per interface of any of them: the game it will be
 // loaded in is every one the addon ships for. A finding is said once, with its folder.
+// An error fails the stage. A warning does not, as taintlint itself has it, and is shown all the
+// same: the stage passes, counts them, and gives their lines.
 function stageTaintlint(root, all, run) {
   const addonDirs = all.addonDirs;
   if (!addonDirs.length) return { stage: 'taintlint', status: 'SKIP', note: 'no .toc found' };
@@ -225,6 +234,7 @@ function stageTaintlint(root, all, run) {
     .concat(looseTargets(all).map((what) => ({ what, clients: interfaces(root, all.tocs) })));
   const out = [];
   const dbs = [];
+  let failed = false;
   for (const job of jobs) {
     // The findings of taintlint name a file from the folder it was given.
     const base = /\.lua$/i.test(job.what) ? path.posix.dirname(job.what) : job.what;
@@ -235,7 +245,9 @@ function stageTaintlint(root, all, run) {
         const db = /^taintlint \(db (\S+)/.exec(l);
         if (db && !dbs.includes(db[1])) dbs.push(db[1]);
       }
-      if (r.status === 0) continue;
+      // It exits clean when all it found are warnings: a run that printed one has something to say.
+      if (r.status === 0 && !r.lines.some((l) => TAINTLINT_WARNING.test(l))) continue;
+      if (r.status !== 0) failed = true;
       for (const l of r.lines) {
         const line = /^taintlint[ :(]/.test(l) ? job.what + ': ' + l : /^[^:]+:\d+:\d+\s/.test(l) && base !== '.' ? base + '/' + slashed(l) : l;
         if (!out.includes(line)) out.push(line);
@@ -243,7 +255,9 @@ function stageTaintlint(root, all, run) {
     }
   }
   const note = jobs.map((j) => j.what).join(', ') + (dbs.length ? '; db ' + dbs.join(', ') : '');
-  return out.length ? { stage: 'taintlint', status: 'FAIL', note, lines: out } : { stage: 'taintlint', status: 'PASS', note };
+  if (failed) return { stage: 'taintlint', status: 'FAIL', note, lines: out };
+  const warnings = out.filter((l) => TAINTLINT_WARNING.test(l)).length;
+  return warnings ? { stage: 'taintlint', status: 'PASS', note: note + '; ' + counted(warnings, 'warning'), warnings, lines: out } : { stage: 'taintlint', status: 'PASS', note };
 }
 
 function stageTests(root, run) {

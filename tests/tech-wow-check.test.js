@@ -83,11 +83,12 @@ test('the report lists each stage and only the failing lines, capped', () => {
   assert.match(text, /\.\.\. 35 more lines/);
 });
 
-test('the summary tells failed, blocked and skipped stages apart', () => {
+test('the summary tells failed, blocked and skipped stages apart, and the ones that passed with warnings', () => {
   const s = summary([{ stage: 'luac -p', status: 'PASS' }, { stage: 'luacheck', status: 'FAIL', note: '2' },
     { stage: 'luac -p', status: 'BLOCKED', note: 'luac is not installed' }, { stage: 'tests', status: 'SKIP', note: 'no tests' },
     { stage: 'taintlint', status: 'NOT INSTALLED', note: 'how to add it', install: 'npm install -g taintlint' }]);
-  assert.deepStrictEqual(s, { failed: ['luacheck'], blocked: ['luac -p did not run (luac is not installed)'], skipped: ['tests'], absent: [{ stage: 'taintlint', install: 'npm install -g taintlint' }] });
+  assert.deepStrictEqual(s, { failed: ['luacheck'], blocked: ['luac -p did not run (luac is not installed)'], skipped: ['tests'], absent: [{ stage: 'taintlint', install: 'npm install -g taintlint' }], warned: [] });
+  assert.deepStrictEqual(summary([{ stage: 'taintlint', status: 'PASS', warnings: 3, lines: ['a', 'b', 'c'] }, { stage: 'tests', status: 'PASS' }]).warned, [{ stage: 'taintlint', warnings: 3 }]);
 });
 
 // ---- the chain, with the tools of a machine faked ----------------------------------------------
@@ -223,6 +224,42 @@ test('a finding of taintlint is said once, with its folder and the client it bre
   assert.match(r.lines[0], /^Kit: taintlint \(db 1\.60\.1 /m);
   assert.match(verdict(r), /^Verdict: FAIL - taintlint failed\./);
   assert.strictEqual(checks.readStamp(root), null);
+}));
+
+// What the real taintlint does with a warning: it prints it and exits clean.
+const WARNING = 'Button.lua:3:7  WARNING SV002  comparison on UnitClass() result throws when the value is secret';
+const warns = (args) => ok([WARNING, said(dbOf(args), 2).replace('0 warnings', '1 warnings')]);
+
+test('a warning of taintlint does not fail the check and is shown: once, with its folder and its client, and counted', () => withoutTaintlint(() => {
+  const root = makeAddon(SHIPS_TWO);
+  const taintlint = (args) => (args[0] === 'Kit' && dbOf(args) === '1.60.1' ? warns(args) : ok([said(dbOf(args), 2)]));
+  const m = machine(whole({ taintlint }));
+  const { results } = chain(root, { only: ['taintlint'] }, { run: m.run });
+  assert.deepStrictEqual(results[0], { stage: 'taintlint', status: 'PASS', note: 'Addon, Kit; db 12.1.5, 1.60.1; 1 warning', warnings: 1,
+    lines: ['Kit/' + WARNING, 'Kit: ' + said('1.60.1', 2).replace('0 warnings', '1 warnings')] });
+  assert.deepStrictEqual(summary(results).warned, [{ stage: 'taintlint', warnings: 1 }]);
+
+  const r = go(root, {}, machine(whole({ taintlint: (args) => (args[0] === 'Kit' ? warns(args) : ok([said(dbOf(args), 2)])) })));
+  assert.strictEqual(r.code, 0);
+  assert.match(r.lines[0], /^taintlint : PASS \(Addon, Kit; db 12\.1\.5, 1\.60\.1; 1 warning\)$/m);
+  assert.match(r.lines[0], /--- taintlint\nKit\/Button\.lua:3:7  WARNING SV002 /);
+  assert.strictEqual(r.lines[0].split('Kit/' + WARNING).length, 2, 'once, though three runs gave it');
+  assert.strictEqual(r.lines[r.lines.length - 2], 'Warnings: taintlint gave 1 warning, in the lines above. The check passes with it: a warning is a line that may break in the game when the value it reads is secret. Say it when you report this check.');
+  assert.match(verdict(r), /^Verdict: PASS - the chain is green \(\d+ s\) for the code as it is now, with 1 warning of taintlint\. Any edit after this needs a new run\./);
+  assert.strictEqual(checks.stampCovers(root, checks.headTree(root)).ok, true, 'a warning does not hold the proof or the pull request');
+}));
+
+test('warnings next to an error are shown with it, and the check fails on the error alone', () => withoutTaintlint(() => {
+  const root = makeAddon(SHIPS_TWO);
+  const error = 'Core.lua:2:11  ERROR   SV001  arithmetic on UnitHealth() result throws when the value is secret';
+  const taintlint = (args) => (args[0] !== 'Kit' ? ok([said(dbOf(args), 2)])
+    : dbOf(args) === '1.60.1' ? { status: 1, lines: [error, WARNING, said('1.60.1', 2).replace('0 errors, 0', '1 errors, 1')] } : warns(args));
+  const r = go(root, {}, machine(whole({ taintlint })));
+  assert.strictEqual(r.code, 1);
+  assert.match(r.lines[0], /^taintlint : FAIL \(Addon, Kit; db 12\.1\.5, 1\.60\.1\)$/m);
+  assert.ok(r.lines[0].includes('Kit/' + error) && r.lines[0].includes('Kit/' + WARNING));
+  assert.ok(!r.lines.some((l) => l.startsWith('Warnings:')), 'the verdict already sends to the lines above');
+  assert.match(verdict(r), /^Verdict: FAIL - taintlint failed\./);
 }));
 
 test('a .toc that declares no interface is read once, as taintlint reads it by itself', () => withoutTaintlint(() => {

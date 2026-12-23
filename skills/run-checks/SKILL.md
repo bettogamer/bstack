@@ -33,5 +33,10 @@ values and taint. The check passes without it. Tell the owner once in the sessio
 command the line gives, and go on: you do not install it, and you do not ask again when they
 say no. Every report of that check says "without taintlint".
 
+A `Warnings:` line says taintlint gave warnings: lines that may break in the game when the value
+they read is secret. The check passes with them, and they are listed under `--- taintlint`. When
+you report, say how many there are and name the ones in files this change edited.
+`taintlint explain <rule>` says what a rule means.
+
 A green check says the code passes what a machine can run. It does not say the change works:
 that is `prove-it-works`. Report "check green" and "proven" as two claims.

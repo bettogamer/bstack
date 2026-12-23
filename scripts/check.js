@@ -279,9 +279,13 @@ function addonCheck(root, opts, run) {
   const out = [wow.report(results, opts.maxLines || wow.MAX_LINES), ''];
   const s = wow.summary(results);
   const absent = s.absent.map((a) => a.stage);
-  const skipped = (s.skipped.length ? ' (skipped: ' + s.skipped.join(', ') + ')' : '') + without(absent);
+  const some = (n) => n + ' warning' + (n === 1 ? '' : 's');
+  const skipped = (s.skipped.length ? ' (skipped: ' + s.skipped.join(', ') + ')' : '') + without(absent)
+    + s.warned.map((w) => ', with ' + some(w.warnings) + ' of ' + w.stage).join('');
   // Said before the verdict, on a green run and on a red one: the owner hears it either way.
   for (const a of s.absent) out.push('Missing: ' + a.stage + ' is not on this machine, so its stage did not run. Tell the owner once, with the command that adds it: `' + a.install + '`. Whether to install it is theirs to say; the work goes on without it.');
+  // A stage that passed with warnings: a green verdict must not be read as nothing to look at.
+  for (const w of s.warned) out.push('Warnings: ' + w.stage + ' gave ' + some(w.warnings) + ', in the lines above. The check passes with ' + (w.warnings === 1 ? 'it' : 'them') + ': a warning is a line that may break in the game when the value it reads is secret. Say ' + (w.warnings === 1 ? 'it' : 'them') + ' when you report this check.');
   if (s.failed.length) {
     out.push('Verdict: FAIL - ' + s.failed.join(', ') + ' failed. Nothing was recorded. Fix the lines above and run the check again; do not commit.');
     return { code: 1, lines: out };
