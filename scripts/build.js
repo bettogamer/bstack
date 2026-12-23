@@ -30,6 +30,12 @@
 // What a technology adds to a fix (how its errors read, how a fault is reproduced there) is a
 // file under tech/: `fix` prints its path, so that reading it does not hang on memory.
 //
+// The project says when a change gets a copy of its own (`worktree` in .claude/bstack.json,
+// worktree.js makes the copy): `always`, and `start` and `fix` open a new change only in a
+// copy, the main checkout staying on its base branch; `when-needed`, only while another change
+// is under way in the checkout; `never`, and the second change waits for the first to land.
+// A change already under way in the main checkout goes on there until it lands.
+//
 // A criterion proven only in the running product needs no test here: the acceptance-tester walks it
 // in the application, or the owner proves it in the game. Exit code: 0 when the command did what it was asked, 1 otherwise. `--status`
 // answers 0 only for a build that is closed on the code as it stands, so a build still open is 1.
@@ -51,6 +57,7 @@ const RECENT_DAYS = 7;
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 const standards = require('./lib/standards.js');
+const copies = require('./lib/copies.js');
 // A file that is a test or belongs to one: it does not count towards the size of a fix.
 // What each technology adds to a fix, read by whoever makes one.
 const knowledge = (kind) => path.join(__dirname, '..', 'tech', kind, 'fix.md');
@@ -120,6 +127,21 @@ const tail = (text) => text.replace(/\s+$/, '').split('\n').slice(-TAIL);
 
 const refused = (what, why) => ({ code: 1, lines: ['Build: ' + what + ' - ' + why] });
 
+const ADD = '`worktree.js add --branch <name> --base <branch> --remote <remote>` makes the copy from the base as the remote has it now; when the change needs the code of a pull request that has not landed, `--on <its branch>` in place of the base';
+const NAMED = '`worktree` in ' + config.FILE;
+// Why a new change cannot be opened in `root`, or null: the project builds every change in a
+// copy of its own, and `root` is its main checkout.
+function needsCopy(root, o) {
+  if (config.worktree(config.home(root, o.project)) !== 'always' || !copies.isMain(root)) return null;
+  return 'this is the main checkout of ' + root + ', which stays on its base branch: this project builds every change in a copy of its own (' + NAMED + ' is `always`), so that a pull request waiting for its checks holds nothing else back. ' + ADD + '. Then run this again with `--repo <the copy>`.';
+}
+// What to do with a second change while another holds the checkout.
+function elsewhere(root, o, what) {
+  return config.worktree(config.home(root, o.project)) === 'never'
+    ? 'This project works on one change at a time (' + NAMED + ' is `never`): that one lands first, and `pr.js landed` records it. If it was abandoned, delete its branch.'
+    : what + ' in a copy of its own, which keeps its own records: ' + ADD + '. If that change already landed, `pr.js landed` records it; if it was abandoned, delete its branch.';
+}
+
 function start(root, o) {
   if (!o.spec) return refused('NOT OPENED', '`start` needs --spec <file.md>: the spec the owner approved.');
   const specFile = path.resolve(o.spec);
@@ -134,19 +156,20 @@ function start(root, o) {
     return refused('NOT OPENED', 'nothing is built from ' + specFile + ': ' + kind.why + '. A build starts from a spec the owner approved: that goes through `write-spec`.');
   }
   const branch = branchOf(root);
+  // Coming back to the same work keeps what was already seen, for the criteria that did not change.
+  const before = read(root);
+  const copyFirst = before && before.branch === branch ? null : needsCopy(root, o);
+  if (copyFirst) return refused('NOT OPENED', copyFirst);
   if (branch === null || DEFAULT_BRANCHES.includes(branch)) {
     return refused('NOT OPENED', 'this is "' + String(branch) + '". A change is built on a branch of its own: create it, then run `start` again.');
   }
-
-  // Coming back to the same work keeps what was already seen, for the criteria that did not change.
-  const before = read(root);
   // The records are one per checkout: opening a build next to another change would write over
   // what was seen for it.
   if (!(before && before.branch === branch)) {
     const live = liveElsewhere(root, branch, before);
     if (live.length) {
       return refused('NOT OPENED', 'another change is under way in this checkout (' + live.join(' and ') + '), and its records live here: a build opened here would write over them. ' +
-        'Build this one in a worktree of its own (`git worktree add <dir> -b <branch> <base>`), which keeps its own records. If that change already landed, `pr.js landed` records it; if it was abandoned, delete its branch.');
+        elsewhere(root, o, 'Build this one'));
     }
   }
   const kept = {};
@@ -223,6 +246,9 @@ function grown(root, run) {
 function fix(root, o) {
   const what = 'NOT OPENED';
   const branch = branchOf(root);
+  const under = read(root);
+  const copyFirst = under && under.branch === branch ? null : needsCopy(root, o);
+  if (copyFirst) return refused(what, copyFirst);
   if (branch === null || DEFAULT_BRANCHES.includes(branch)) {
     return refused(what, 'this is "' + String(branch) + '". A fix is made on a branch of its own: create it, then run `fix` again.');
   }
@@ -248,7 +274,7 @@ function fix(root, o) {
     const live = liveElsewhere(root, branch, before);
     if (live.length) {
       return refused(what, 'another change is under way in this checkout (' + live.join(' and ') + '), and its records live here: a fix opened here would write over them. ' +
-        'Make the fix in a worktree of its own (`git worktree add <dir> -b <branch> <base>`), which keeps its own records. If that change already landed, `pr.js landed` records it.');
+        elsewhere(root, o, 'Make the fix'));
     }
     if (checks.workingTree(root) !== checks.headTree(root)) {
       return refused(what, 'there are changes that are not committed. A fix is opened before its code: what must happen is written down first, then the reproduction is seen failing. Put the changes away and run `fix` again.');

@@ -11,10 +11,17 @@
 // top. The agent adds two things in a file: a drawing of the change and the door.
 //
 //   node pr.js open --remote <name> --base <branch> --title <text> --body <file.md> [--dry-run]
-//   node pr.js watch [--rerun]
+//   node pr.js watch [--rerun] [--once]
+//   node pr.js checks
 //   node pr.js merge [--method merge|squash|rebase]
 //   node pr.js landed [--mirror <remote>]
 //   node pr.js --status
+// Nothing waits for a pull request but the pull request: `watch --once` reads its checks one time
+// and comes back, and `checks` does that for the pull request of every copy of the product
+// (worktree.js), so the owner asks how they all stand from wherever they are.
+// A change made on the branch of a pull request that has not landed (`worktree.js add --on`) is
+// opened against that branch: its page and its checks are of that change alone. `merge` refuses
+// it until the one below has landed, then moves it to the base and merges it there.
 // A fix (scripts/build.js fix) is delivered the same way with less behind it: the quick check,
 // one reader, and a walk only when something of it is seen in the application. Its page opens
 // with what the owner asked and how it was understood, since nobody approved a spec.
@@ -36,6 +43,7 @@ const walks = require('./proof.js');
 const notes = require('./notes.js');
 const phases = require('./phase.js');
 const config = require('./lib/config.js');
+const copies = require('./lib/copies.js');
 
 const NEVER = ['main', 'master', 'production', 'prod', 'release', 'HEAD'];
 const MAX_OWN = 25;
@@ -65,7 +73,7 @@ const branchOf = (root) => gitOut(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
 const headOf = (root) => gitOut(root, ['rev-parse', 'HEAD']);
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), remote: null, base: null, title: null, body: null, mirror: null, method: 'merge', dryRun: false, rerun: false, status: false, now: null };
+  const o = { command: null, repo: process.cwd(), remote: null, base: null, title: null, body: null, mirror: null, method: 'merge', dryRun: false, rerun: false, once: false, status: false, now: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
@@ -77,6 +85,7 @@ function parseArgs(argv) {
     else if (a === '--method') o.method = argv[++i];
     else if (a === '--dry-run') o.dryRun = true;
     else if (a === '--rerun') o.rerun = true;
+    else if (a === '--once') o.once = true;
     else if (a === '--status') o.status = true;
     else if (!a.startsWith('--') && o.command === null) o.command = a;
   }
@@ -161,6 +170,7 @@ function gather(root) {
 function page(g, own) {
   const slices = (g.run && g.run.slices) || {};
   const yours = [];
+  if (g.on) yours.push('- It builds on ' + g.on.url + ', which has not landed. This page and its checks show only what this change adds; it merges after that one.');
   for (const d of g.decisions.filter((x) => x.by === 'agent')) yours.push('- Decided by the agent, ' + d.id + ': ' + one(d.decision) + ' → ' + one(d.answer));
   for (const d of g.decisions.filter((x) => x.by === 'client')) yours.push('- Waiting for the client, ' + d.id + ': ' + one(d.decision) + ' → taken meanwhile: ' + one(d.answer));
   for (const f of g.findings.filter((x) => x.answer === 'owner')) yours.push('- Review finding left for you, ' + f.id + ' [' + f.weight + '] ' + (f.where || '') + ': ' + one(f.text) + ' → ' + one(f.note));
@@ -203,7 +213,7 @@ function page(g, own) {
 }
 
 function prOf(root, gh, repo, branch) {
-  const r = gh(['pr', 'view', branch, '-R', repo, '--json', 'number,state,url,headRefOid,mergedAt,mergeCommit'], root);
+  const r = gh(['pr', 'view', branch, '-R', repo, '--json', 'number,state,url,headRefOid,baseRefName,mergedAt,mergeCommit'], root);
   if (r.status !== 0) return null;
   try { return JSON.parse(r.out); } catch (_) { return null; }
 }
@@ -227,6 +237,17 @@ function open(root, o, gh) {
   const g = gather(root);
   const bad = g.bad.concat((own.bad || []).map((b) => 'the body: ' + b));
 
+  // A change made on the branch of another pull request is opened against that branch while
+  // that one has not landed, and against the base once it has.
+  const copy = copies.of(root);
+  if (copy && copy.on) {
+    const below = prOf(root, gh, repo, copy.on);
+    if (!below) bad.push('it builds on "' + copy.on + '", which has no pull request on ' + repo + '. That one is delivered first, from its own copy: this one is opened against its branch');
+    else if (below.state === 'OPEN') g.on = { branch: copy.on, number: below.number, url: below.url };
+    else if (below.state !== 'MERGED') bad.push('it builds on "' + copy.on + '", whose pull request ' + below.url + ' was closed without merging. What this change builds on now is the owner\'s to say');
+  }
+  const against = g.on ? g.on.branch : o.base;
+
   // The base as the remote has it now: a change that no longer merges cleanly is other code.
   let behind = 0;
   if (git(root, ['fetch', '--quiet', o.remote, o.base]).status !== 0) bad.push('`git fetch ' + o.remote + ' ' + o.base + '` failed: the base cannot be read');
@@ -240,7 +261,7 @@ function open(root, o, gh) {
   if (bad.length) return { code: 1, lines: bad.map((b) => '  - ' + b).concat(['PR: ' + what + ' - ' + bad.length + ' thing(s) in the way. Nothing was pushed. Each one goes back to the step that leaves that record; `next.js` says which comes first.']) };
 
   const body = page(g, own);
-  if (o.dryRun) return { code: 0, lines: body.split('\n').concat(['PR: DRY RUN - nothing was pushed. It would push "' + branch + '" to "' + o.remote + '" and open a pull request on ' + repo + ' into "' + o.base + '".']) };
+  if (o.dryRun) return { code: 0, lines: body.split('\n').concat(['PR: DRY RUN - nothing was pushed. It would push "' + branch + '" to "' + o.remote + '" and open a pull request on ' + repo + ' into "' + against + '"' + (g.on ? ', the branch of ' + g.on.url + ', until that one lands' : '') + '.']) };
 
   const push = git(root, ['push', '--set-upstream', o.remote, branch]);
   if (push.status !== 0) return { code: 1, lines: push.err.split('\n').slice(-6).map((l) => '  | ' + l).concat(['PR: ' + what + ' - the push of "' + branch + '" was rejected. Never force it: find out what is on the remote branch.']) };
@@ -250,17 +271,18 @@ function open(root, o, gh) {
   const before = prOf(root, gh, repo, branch);
   const again = before && before.state === 'OPEN';
   const r = again
-    ? gh(['pr', 'edit', String(before.number), '-R', repo, '--title', o.title, '--body-file', bodyFile], root)
-    : gh(['pr', 'create', '-R', repo, '--base', o.base, '--head', branch, '--title', o.title, '--body-file', bodyFile], root);
+    ? gh(['pr', 'edit', String(before.number), '-R', repo, '--title', o.title, '--body-file', bodyFile].concat(before.baseRefName && before.baseRefName !== against ? ['--base', against] : []), root)
+    : gh(['pr', 'create', '-R', repo, '--base', against, '--head', branch, '--title', o.title, '--body-file', bodyFile], root);
   if (r.status !== 0) return { code: 1, lines: (r.err || r.out).split('\n').slice(-6).map((l) => '  | ' + l).concat(['PR: ' + what + ' - the branch was pushed and `gh` could not ' + (again ? 'update' : 'open') + ' the pull request. Fix what it says and run `open` again.']) };
   const pr = prOf(root, gh, repo, branch) || {};
   const now = o.now || new Date();
   const earlier = read(root);
-  write(root, { state: 'open', branch, kind: g.fix ? builds.FIX : 'change', specFile: g.run && !g.fix ? g.run.specFile : null, remote: o.remote, base: o.base, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, at: now.toISOString(),
+  write(root, { state: 'open', branch, kind: g.fix ? builds.FIX : 'change', specFile: g.run && !g.fix ? g.run.specFile : null, remote: o.remote, base: o.base, on: g.on || null, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, at: now.toISOString(),
     reruns: earlier && earlier.branch === branch && earlier.sha === headOf(root) ? earlier.reruns || 0 : 0 });
-  const lines = ['PR: ' + (again ? 'UPDATED' : 'OPENED') + ' - ' + (pr.url || r.out.split('\n').pop()) + '  ("' + branch + '" into "' + o.base + '" of ' + repo + ').'];
+  const lines = ['PR: ' + (again ? 'UPDATED' : 'OPENED') + ' - ' + (pr.url || r.out.split('\n').pop()) + '  ("' + branch + '" into "' + against + '" of ' + repo + ').'];
+  if (g.on) lines.push('Stacked: it is opened against the branch of ' + g.on.url + ', which has not landed, so its page and its checks are of this change alone. It cannot merge before that one: `merge` moves it to "' + o.base + '" once that one has landed.');
   if (behind > 0) lines.push('Note: "' + o.remote + '/' + o.base + '" is ' + behind + ' commit(s) ahead of where this branch started. It merges without conflicts; the checks of the pull request run on the merged code.');
-  lines.push('Next: `watch`, in the background. Do not tell the owner it is ready before its checks are green.');
+  lines.push('Next: `watch`, in the background. Do not tell the owner it is ready before its checks are green. Nothing else waits for them: another change can start now, in a copy of its own (`worktree.js add`).');
   return { code: 0, lines };
 }
 
@@ -289,7 +311,7 @@ function watch(root, o, gh) {
     write(root, d);
     return { code: 0, lines: ['PR: RERUN - ' + ids.length + ' failed run(s) started again, once. Run `watch` again, in the background.'] };
   }
-  gh(['pr', 'checks', String(d.number), '-R', d.repo, '--watch', '--interval', '30'], root);
+  if (!o.once) gh(['pr', 'checks', String(d.number), '-R', d.repo, '--watch', '--interval', '30'], root);
   const r = gh(['pr', 'checks', String(d.number), '-R', d.repo, '--json', 'name,bucket,link'], root);
   let list = null;
   try { list = JSON.parse(r.out); } catch (_) { list = null; }
@@ -309,6 +331,19 @@ function watch(root, o, gh) {
   return { code: 0, lines: lines.concat(['PR: READY - every check is green on ' + d.url + '. Tell the owner, in one message: the link, and the "For you" part of the page. The merge is theirs to ask for.']) };
 }
 
+// The checks of the pull request of every copy of the product, read once: where they all stand,
+// asked from any of them.
+function every(root, gh) {
+  const lines = [];
+  for (const c of copies.list(root)) {
+    const d = c.gone ? null : read(c.dir);
+    if (!d || d.state === 'landed') continue;
+    const r = watch(c.dir, { once: true, rerun: false }, gh);
+    lines.push('"' + d.branch + '" in ' + c.dir + (d.on ? ', on top of ' + d.on.url : '') + ':', '  ' + r.lines[r.lines.length - 1]);
+  }
+  return { code: 0, lines: lines.length ? lines : ['PR: NONE - no pull request of ' + copies.mainOf(root) + ' or of its copies waits to land.'] };
+}
+
 function merge(root, o, gh) {
   const what = 'NOT MERGED';
   const got = current(root, what);
@@ -320,6 +355,28 @@ function merge(root, o, gh) {
   if (pr.state === 'MERGED') return { code: 0, lines: ['PR: MERGED - ' + d.url + ' was already merged. Run `landed`.'] };
   if (pr.state !== 'OPEN') return refused(what, d.url + ' is ' + pr.state + '.');
   if (pr.headRefOid !== d.sha) return refused(what, 'the pull request is at ' + String(pr.headRefOid).slice(0, 8) + ' and what was checked, reviewed and walked is ' + d.sha.slice(0, 8) + '. Nobody verified the code that would be merged: deliver it again.');
+  // A pull request opened against the branch of another merges into that branch, not into the
+  // base. It waits for the one below, then moves to the base, and only there is it merged.
+  let moved = false;
+  if (d.on) {
+    const below = prOf(root, gh, d.repo, String(d.on.number));
+    if (!below || below.state !== 'MERGED') return refused(what, 'it builds on ' + d.on.url + ', which ' + (below ? 'is ' + below.state : 'could not be read') + ' and not merged. This pull request is opened against the branch of that one: merged now, it would land there and not in "' + d.base + '". That one lands first.');
+    if (pr.baseRefName && pr.baseRefName !== d.base) {
+      const e = gh(['pr', 'edit', String(d.number), '-R', d.repo, '--base', d.base], root);
+      if (e.status !== 0) return { code: 1, lines: (e.err || e.out).split('\n').slice(-6).map((l) => '  | ' + l).concat(['PR: ' + what + ' - ' + d.on.url + ' landed, and this pull request could not be moved from its branch to "' + d.base + '". Nothing was merged.']) };
+      moved = true;
+    }
+    const baseRef = d.remote + '/' + d.base;
+    if (git(root, ['fetch', '--quiet', d.remote, d.base]).status !== 0) return refused(what, '`git fetch ' + d.remote + ' ' + d.base + '` failed: whether this change still merges into the base cannot be read.');
+    if (git(root, ['merge-tree', '--write-tree', '--name-only', baseRef, d.sha]).status === 1) {
+      return refused(what, '"' + baseRef + '" now holds ' + d.on.url + ' as it landed, and this change no longer merges into it without conflicts. Bringing it in makes new code: merge "' + baseRef + '" into the branch, then the check and a new walk, and deliver it again.');
+    }
+    d.below = d.on;
+    d.on = null;
+    write(root, d);
+  } else if (pr.baseRefName && pr.baseRefName !== d.base) {
+    return refused(what, 'the pull request is opened against "' + pr.baseRefName + '" and this change was delivered into "' + d.base + '". Merged now, it would land in that branch. Somebody moved it another way: tell the owner.');
+  }
   const r = gh(['pr', 'checks', String(d.number), '-R', d.repo, '--json', 'name,bucket'], root);
   let list = null;
   try { list = JSON.parse(r.out); } catch (_) { list = null; }
@@ -328,7 +385,7 @@ function merge(root, o, gh) {
     return refused(what, (notGreen && notGreen.length ? notGreen.length + ' check(s) of the pull request are not green (' + notGreen.map((c) => c.name + ': ' + c.bucket).join(', ') + ')' : 'the checks of the pull request could not be read or have not run') + '. The owner asked for a merge of green code.');
   }
   const m = gh(['pr', 'merge', String(d.number), '-R', d.repo, '--' + o.method, '--match-head-commit', d.sha], root);
-  if (m.status !== 0) return { code: 1, lines: (m.err || m.out).split('\n').slice(-6).map((l) => '  | ' + l).concat(['PR: ' + what + ' - `gh pr merge` was refused. Do not look for another route.']) };
+  if (m.status !== 0) return { code: 1, lines: (m.err || m.out).split('\n').slice(-6).map((l) => '  | ' + l).concat(['PR: ' + what + ' - `gh pr merge` was refused. Do not look for another route.' + (moved ? ' The pull request was moved to "' + d.base + '" a moment ago and GitHub may still be working out whether it merges: run `merge` once more.' : '')]) };
   const after = prOf(root, gh, d.repo, String(d.number)) || {};
   if (after.state !== 'MERGED') return { code: 1, lines: ['PR: QUEUED - `gh` accepted the merge and ' + d.url + ' reads ' + String(after.state) + ', not merged. Check again with `landed` before saying it landed.'] };
   d.state = 'merged';
@@ -389,6 +446,11 @@ function landed(root, o, gh) {
     const n = ok ? Number(gitOut(root, ['rev-list', '--count', o.mirror + '/' + d.base + '..' + baseRef]) || 0) : null;
     lines.push(n === null ? 'Mirror: "' + o.mirror + '" could not be read.' : n === 0 ? 'Mirror: "' + o.mirror + '/' + d.base + '" is up to date.' : 'Mirror: "' + o.mirror + '/' + d.base + '" is ' + n + ' commit(s) behind. Bringing it up to date is the owner\'s: tell them the number.');
   }
+  for (const c of copies.list(root)) {
+    const k = c.gone || copies.same(c.dir, root) ? null : read(c.dir);
+    if (k && k.state === 'open' && k.on && k.on.branch === d.branch) lines.push('Stacked: ' + k.url + ' ("' + k.branch + '", in ' + c.dir + ') was opened against this branch and waited for it. Its `merge` moves it to "' + d.base + '" now, when the owner asks.');
+  }
+  if (!copies.isMain(root)) lines.push('Copy: once the lines above are committed where they live, `worktree.js remove --repo ' + root + '` removes this copy and its branch and keeps its records. Stop first what you started in it (a server, a watcher).');
   lines.push('Next: what the recipe says comes after a merge (the deploy to look at, the branch to clean). The merged code is deployed code only when you have seen it answer.');
   return { code: 0, lines };
 }
@@ -404,9 +466,10 @@ function deliver(o, gh) {
   }
   if (o.command === 'open') return open(root, o, gh);
   if (o.command === 'watch') return watch(root, o, gh);
+  if (o.command === 'checks') return every(root, gh);
   if (o.command === 'merge') return merge(root, o, gh);
   if (o.command === 'landed') return landed(root, o, gh);
-  return { code: 1, lines: ['PR: unknown command "' + o.command + '". Use open, watch, merge, landed or --status.'] };
+  return { code: 1, lines: ['PR: unknown command "' + o.command + '". Use open, watch, checks, merge, landed or --status.'] };
 }
 
 if (require.main === module) {

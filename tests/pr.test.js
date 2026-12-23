@@ -372,3 +372,56 @@ test('the page carries the open notes of every walk of the branch, and not the a
   assert.doesNotMatch(g.s.body, /already fixed|from another change/);
   assert.strictEqual(g.s.body.match(/N3/g).length, 1);
 });
+
+// The `gh` above, with one more pull request: #5, of the branch `below` this change builds on.
+function stackedGh(t, below) {
+  const fake = fakeGh(t);
+  const inner = fake.gh;
+  fake.gh = (args) => {
+    if (args[0] === 'pr' && args[1] === 'view' && (args[2] === 'below' || args[2] === '5')) return below.pr ? { status: 0, out: JSON.stringify(below.pr), err: '' } : { status: 1, out: '', err: 'no pull requests found' };
+    if (args[0] === 'pr' && args[1] === 'edit' && args.includes('--base') && !args.includes('--body-file')) { fake.calls.push(args.join(' ')); fake.s.pr.baseRefName = args[args.indexOf('--base') + 1]; return { status: 0, out: '', err: '' }; }
+    const r = inner(args);
+    if (args[0] === 'pr' && args[1] === 'create') fake.s.pr.baseRefName = args[args.indexOf('--base') + 1];
+    return r;
+  };
+  return fake;
+}
+
+test('a change on top of a pull request that has not landed is opened against its branch, and merges into the base only after it', () => {
+  const t = setup();
+  require('../scripts/lib/copies.js').write(t.root, { branch: 'feat', from: 'below', on: 'below' });
+  const below = { pr: null };
+  const fake = stackedGh(t, below);
+  const run = (...args) => delivers.deliver(delivers.parseArgs(['--repo', t.root].concat(args)), fake.gh);
+  assert.match(run(...openArgs(t)).lines.join('\n'), /it builds on "below", which has no pull request on acme\/shop/);
+  below.pr = { number: 5, state: 'OPEN', url: 'https://github.com/acme/shop/pull/5' };
+  const opened = run(...openArgs(t));
+  assert.strictEqual(opened.code, 0, opened.lines.join('\n'));
+  assert.match(opened.lines.join('\n'), /"feat" into "below" of acme\/shop[\s\S]*Stacked: it is opened against the branch of https:\/\/github\.com\/acme\/shop\/pull\/5/);
+  assert.strictEqual(fake.s.pr.baseRefName, 'below');
+  assert.match(fake.s.body, /- It builds on https:\/\/github\.com\/acme\/shop\/pull\/5, which has not landed/);
+  assert.deepStrictEqual(delivers.read(t.root).on, { branch: 'below', number: 5, url: 'https://github.com/acme/shop/pull/5' });
+
+  // Its checks are read once, with no waiting, alone or with those of every copy.
+  assert.match(last(run('watch', '--once')), /PR: READY/);
+  assert.match(run('checks').lines.join('\n'), /"feat" in .*, on top of https:\/\/github\.com\/acme\/shop\/pull\/5:\n {2}PR: READY/);
+  assert.strictEqual(fake.calls.some((c) => c.includes('--watch')), false);
+
+  assert.match(last(run('merge')), /NOT MERGED.*builds on https:\/\/github\.com\/acme\/shop\/pull\/5, which is OPEN and not merged.*That one lands first/);
+  assert.strictEqual(fake.calls.some((c) => c.startsWith('pr merge')), false);
+  below.pr.state = 'MERGED';
+  const merged = run('merge');
+  assert.strictEqual(merged.code, 0, merged.lines.join('\n'));
+  assert.ok(fake.calls.includes('pr edit 7 -R acme/shop --base main'), 'it moves to the base before it merges');
+  assert.ok(fake.calls.indexOf('pr edit 7 -R acme/shop --base main') < fake.calls.findIndex((c) => c.startsWith('pr merge')));
+  assert.strictEqual(delivers.read(t.root).on, null);
+});
+
+test('a pull request somebody moved to another branch is not merged there', () => {
+  const t = setup();
+  const fake = stackedGh(t, { pr: null });
+  const run = (...args) => delivers.deliver(delivers.parseArgs(['--repo', t.root].concat(args)), fake.gh);
+  assert.strictEqual(run(...openArgs(t)).code, 0);
+  fake.s.pr.baseRefName = 'other';
+  assert.match(last(run('merge')), /NOT MERGED.*opened against "other" and this change was delivered into "main"/);
+});

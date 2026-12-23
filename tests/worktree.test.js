@@ -1,0 +1,146 @@
+'use strict';
+require('./lib/no-user-file.js');
+const test = require('node:test');
+const assert = require('node:assert');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const GIT = require('../scripts/lib/bin.js').bin('git');
+const worktrees = require('../scripts/worktree.js');
+const builds = require('../scripts/build.js');
+const delivers = require('../scripts/pr.js');
+const copies = require('../scripts/lib/copies.js');
+const config = require('../scripts/lib/config.js');
+
+const sh = (root, args) => {
+  const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stderr);
+  return r.stdout.trim();
+};
+const tmp = (prefix) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value)); };
+
+// A web product with a remote `fork` whose `main` it pushed, and a project that names it.
+function setup(mode) {
+  const bare = tmp('bstack-worktree-remote-');
+  sh(bare, ['init', '-q', '--bare', '-b', 'main']);
+  const root = path.join(tmp('bstack-worktree-'), 'shop');
+  fs.mkdirSync(root);
+  sh(root, ['init', '-q', '-b', 'main']);
+  sh(root, ['config', 'user.email', 'test@example.invalid']);
+  sh(root, ['config', 'user.name', 'Test']);
+  sh(root, ['config', 'commit.gpgsign', 'false']);
+  sh(root, ['remote', 'add', 'fork', bare]);
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'app', scripts: { check: 'x', 'check:full': 'y' } }));
+  fs.writeFileSync(path.join(root, '.gitignore'), 'node_modules/\n.env\n');
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'feat: first']);
+  sh(root, ['push', '-q', 'fork', 'main']);
+  fs.writeFileSync(path.join(root, '.env'), 'SECRET=1\n');
+  fs.mkdirSync(path.join(root, 'node_modules'));
+  const project = tmp('bstack-worktree-project-');
+  writeJson(path.join(project, '.claude', 'bstack.json'), Object.assign({ product: root }, mode ? { worktree: mode } : {}));
+  return { root, bare, project };
+}
+const go = (t, ...args) => worktrees.worktree(Object.assign(worktrees.parseArgs(['--repo', t.root, '--project', t.project].concat(args)), { cwd: t.project }));
+const from = (dir, t, ...args) => worktrees.worktree(Object.assign(worktrees.parseArgs(['--repo', dir, '--project', t.project].concat(args)), { cwd: t.project }));
+const last = (r) => r.lines[r.lines.length - 1];
+const text = (r) => r.lines.join('\n');
+
+test('a copy starts from the base as the remote has it, in one folder next to the product, and says what it lacks', () => {
+  const t = setup();
+  assert.match(last(go(t, 'add')), /NOT ADDED.*needs --branch/);
+  assert.match(last(go(t, 'add', '--branch', 'fix-total')), /NOT ADDED.*needs --base/);
+  assert.match(last(go(t, 'add', '--branch', 'main', '--base', 'main')), /NOT ADDED.*deployed or merged into/);
+  const r = go(t, 'add', '--branch', 'fix-total', '--base', 'main', '--remote', 'fork');
+  assert.strictEqual(r.code, 0, text(r));
+  const dir = path.join(path.dirname(t.root), 'shop-worktrees', 'fix-total');
+  assert.match(r.lines[0], /ADDED.*shop-worktrees.fix-total, on "fix-total" from fork\/main/);
+  assert.match(text(r), /Prepare:.*In the main checkout and not here: \.env, node_modules\//);
+  assert.strictEqual(sh(dir, ['rev-parse', '--abbrev-ref', 'HEAD']), 'fix-total');
+  assert.strictEqual(spawnSync(GIT, ['rev-parse', '--abbrev-ref', 'fix-total@{upstream}'], { cwd: dir }).status !== 0, true, 'the branch does not follow the base');
+  assert.deepStrictEqual([copies.of(dir).from, copies.of(dir).on], ['fork/main', null]);
+  assert.strictEqual(copies.isMain(t.root) && !copies.isMain(dir), true);
+  assert.strictEqual(config.covers(dir, [t.project]), true, 'a copy of the product is the product');
+  assert.match(last(go(t, 'add', '--branch', 'fix-total', '--base', 'main')), /NOT ADDED.*already checked out.*its copy/);
+  assert.match(last(from(dir, t, '--status')), /on "fix-total" from fork\/main/);
+});
+
+test('a change that needs a pull request that has not landed starts from its branch, and never from one that landed', () => {
+  const t = setup();
+  const first = path.join(path.dirname(t.root), 'shop-worktrees', 'fix-a');
+  go(t, 'add', '--branch', 'fix-a', '--base', 'main', '--remote', 'fork');
+  fs.writeFileSync(path.join(first, 'a.js'), 'a();\n');
+  sh(first, ['add', '-A']);
+  sh(first, ['commit', '-q', '-m', 'fix: a']);
+  writeJson(delivers.file(first), { state: 'open', branch: 'fix-a', url: 'https://github.com/acme/shop/pull/7', remote: 'fork', base: 'main' });
+  assert.match(last(go(t, 'add', '--branch', 'fix-b', '--on', 'nope')), /NOT ADDED.*not a branch/);
+  const r = go(t, 'add', '--branch', 'fix-b', '--on', 'fix-a');
+  assert.strictEqual(r.code, 0, text(r));
+  assert.match(text(r), /Stacked: it builds on "fix-a" \(https:\/\/github\.com\/acme\/shop\/pull\/7\)/);
+  const second = path.join(path.dirname(t.root), 'shop-worktrees', 'fix-b');
+  assert.strictEqual(fs.existsSync(path.join(second, 'a.js')), true);
+  assert.strictEqual(copies.of(second).on, 'fix-a');
+  writeJson(delivers.file(first), { state: 'landed', branch: 'fix-a', url: 'https://github.com/acme/shop/pull/7', remote: 'fork', base: 'main' });
+  assert.match(last(go(t, 'add', '--branch', 'fix-c', '--on', 'fix-a')), /NOT ADDED.*already landed.*Leave --on out/);
+});
+
+test('only the copy of a change that landed, with nothing uncommitted, is removed, and its records are kept', () => {
+  const t = setup();
+  go(t, 'add', '--branch', 'fix-a', '--base', 'main', '--remote', 'fork');
+  go(t, 'add', '--branch', 'fix-b', '--base', 'main', '--remote', 'fork');
+  const a = path.join(path.dirname(t.root), 'shop-worktrees', 'fix-a');
+  const b = path.join(path.dirname(t.root), 'shop-worktrees', 'fix-b');
+  assert.match(last(from(a, t, 'remove')), /NOT REMOVED/);
+  assert.match(text(from(a, t, 'remove')), /stays.*no record of bstack.*Only the copy of a change that landed/);
+  fs.writeFileSync(path.join(a, 'a.js'), 'a();\n');
+  sh(a, ['add', '-A']);
+  sh(a, ['commit', '-q', '-m', 'fix: a']);
+  sh(a, ['push', '-q', 'fork', 'fix-a:main']);
+  sh(t.root, ['fetch', '-q', 'fork', 'main']);
+  writeJson(delivers.file(a), { state: 'landed', branch: 'fix-a', url: 'https://github.com/acme/shop/pull/7', remote: 'fork', base: 'main', landedAt: '2026-12-23T10:00:00.000Z' });
+  fs.mkdirSync(path.join(a, 'node_modules'));
+  fs.writeFileSync(path.join(a, 'notes.txt'), 'not committed\n');
+  assert.match(text(from(a, t, 'remove')), /stays.*1 file\(s\) not committed \(notes\.txt\)/);
+  fs.rmSync(path.join(a, 'notes.txt'));
+  const shown = text(go(t, 'list'));
+  assert.match(shown, /fix-a.*landed \(https:\/\/github\.com\/acme\/shop\/pull\/7\)/);
+  assert.match(shown, /2 copies of .*1 of changes that landed \(`remove --landed` removes the 1 with nothing uncommitted\), 0 under way, 1 that no record explains/);
+  const r = go(t, 'remove', '--landed');
+  assert.match(text(r), /removed .*fix-a.*Records kept in .*landed.fix-a-2026-12-23.*Its branch "fix-a" is deleted/);
+  assert.match(text(r), /stays .*fix-b/);
+  assert.match(last(r), /REMOVED - 1 of 2 copies/);
+  assert.strictEqual(fs.existsSync(a), false);
+  assert.strictEqual(fs.existsSync(b), true);
+  assert.strictEqual(spawnSync(GIT, ['rev-parse', '--verify', '--quiet', 'refs/heads/fix-a'], { cwd: t.root }).status !== 0, true);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(t.root, '.git', 'bstack', 'landed', 'fix-a-2026-12-23', 'pr.json'), 'utf8')).state, 'landed');
+  assert.match(last(go(t, 'remove')), /NOT REMOVED.*main checkout/);
+});
+
+test('the project says when a change gets a copy: never, when needed or always', () => {
+  const fix = (root, project) => builds.build(builds.parseArgs(['--repo', root, '--project', project, 'fix', '--asked', 'the total is wrong', '--expect', 'the total is 10', '--proof', 'unit']), () => ({ status: 1, output: '' }));
+  assert.strictEqual(config.worktree(setup().project), 'when-needed');
+  assert.strictEqual(config.worktree(setup('sometimes').project), 'when-needed');
+
+  const always = setup('always');
+  sh(always.root, ['checkout', '-q', '-b', 'fix-total']);
+  assert.match(last(fix(always.root, always.project)), /NOT OPENED.*main checkout.*`worktree` in \.claude\/bstack\.json is `always`.*worktree\.js add/);
+  sh(always.root, ['checkout', '-q', 'main']);
+  sh(always.root, ['branch', '-q', '-D', 'fix-total']);
+  go(always, 'add', '--branch', 'fix-total', '--base', 'main', '--remote', 'fork');
+  assert.strictEqual(fix(path.join(path.dirname(always.root), 'shop-worktrees', 'fix-total'), always.project).code, 0);
+
+  const needed = setup();
+  sh(needed.root, ['checkout', '-q', '-b', 'fix-total']);
+  assert.strictEqual(fix(needed.root, needed.project).code, 0, 'a project that names nothing still opens a change in its main checkout');
+  sh(needed.root, ['checkout', '-q', '-b', 'fix-other', 'main']);
+  assert.match(last(fix(needed.root, needed.project)), /another change is under way.*copy of its own.*worktree\.js add/);
+
+  const never = setup('never');
+  assert.match(last(go(never, 'add', '--branch', 'fix-total', '--base', 'main')), /NOT ADDED.*one change at a time.*is `never`/);
+  sh(never.root, ['checkout', '-q', '-b', 'fix-total']);
+  assert.strictEqual(fix(never.root, never.project).code, 0);
+  sh(never.root, ['checkout', '-q', '-b', 'fix-other', 'main']);
+  assert.match(last(fix(never.root, never.project)), /another change is under way.*one change at a time.*is `never`.*lands first/);
+});

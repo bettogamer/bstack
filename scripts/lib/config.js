@@ -13,6 +13,7 @@
 //                "deploy": "<command with {client}>", "reader": "<command with {client} and {script}>" },
 //     "fix": { "maxLines": 60, "never": ["**/migrations/**"] },
 //     "design": { "screens": ["apps/web/src/**"] },
+//     "worktree": "always",
 //     "models": { "spec": "opus", "builder": "sonnet" } }
 //
 // `check` and `proof` are the two things a technology gives a step (lib/tech.js), said by the
@@ -23,6 +24,11 @@
 //
 // `handoff` is the folder where the note of a pause is kept (pause.js), from the root of the
 // repository the session is in: `docs/handoff` when the project names none.
+//
+// `worktree` says when a change is built in a copy of the product made with `git worktree`
+// (worktree.js): `never`, one change at a time in the main checkout; `when-needed`, only while
+// another change is under way there (what a project that names nothing gets); `always`, every
+// change in a copy of its own, and the main checkout stays on its base branch.
 //
 // `client` says the project has a client, and where the record of what they said is kept
 // (client.js). Without it nothing is asked about a client, unless there is a record already.
@@ -101,6 +107,13 @@ function languageLine(dir) {
   if (l.code) parts.push('the code is written in ' + l.code + ' (files, folders, functions, types, commands, routes, tables and columns)');
   if (l.screens.length) parts.push('what a person reads on a screen is in ' + l.screens.join(', '));
   return 'Language: ' + parts.join('; ') + '. The project says so in ' + project(dir).named + '.';
+}
+
+// When a change of the project is built in a copy of its own: one of WORKTREE.
+const WORKTREE = ['never', 'when-needed', 'always'];
+function worktree(dir) {
+  const w = project(dir).values.worktree;
+  return WORKTREE.includes(w) ? w : 'when-needed';
 }
 
 // The command the project names as its full check, or null: its technology says it then.
@@ -201,17 +214,32 @@ function forWork(dir, agents, o = {}) {
   return said ? lines.concat([said]) : lines;
 }
 
+// The main checkout of the repository `root` is a copy of: `root` itself unless git made it with
+// `git worktree`, where `.git` is a file that names the folder git keeps for that copy. Read
+// from disk, with no `git` started: the hooks ask this on every command.
+function mainOf(root) {
+  try {
+    const named = fs.readFileSync(path.join(root, '.git'), 'utf8').match(/^gitdir:\s*(.+)$/m);
+    if (!named) return root;
+    const own = path.resolve(root, named[1].trim());
+    const common = path.resolve(own, fs.readFileSync(path.join(own, 'commondir'), 'utf8').trim());
+    return path.basename(common) === '.git' ? path.dirname(common) : root;
+  } catch (_) { return root; }
+}
+
 // Whether a pull request opened from `root` belongs to a project that is set up: the file is
 // in that repository, or in one of `sessions` (the repositories the session is in) and names
-// `root` as its product.
+// `root` as its product. A copy of the product made with `git worktree` is the product: DNexus,
+// 2026-12-23, 12 copies whose pull requests no rule of a pull request looked at.
 function covers(root, sessions) {
   if (setUp(root)) return true;
+  const main = mainOf(root);
   for (const dir of sessions) {
     if (!dir) continue;
     const p = project(dir);
     if (!p.setUp) continue;
     if (path.resolve(dir) === path.resolve(root)) return true;
-    if (filled(p.values.product) && sameDir(expand(p.values.product, dir), root)) return true;
+    if (filled(p.values.product) && [root, main].some((r) => sameDir(expand(p.values.product, dir), r))) return true;
   }
   return false;
 }
@@ -243,4 +271,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home };
+module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home, mainOf, sameDir, worktree, WORKTREE };

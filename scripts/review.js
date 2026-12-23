@@ -32,6 +32,7 @@ const specs = require('./spec.js');
 const builds = require('./build.js');
 const config = require('./lib/config.js');
 const standards = require('./lib/standards.js');
+const copies = require('./lib/copies.js');
 
 const KINDS = ['violation', 'judgement'];
 const STATES = ['implemented', 'partial', 'wrong', 'missing'];
@@ -109,6 +110,9 @@ const refused = (why) => ({ code: 1, lines: ['Review: NOT OPENED - ' + why] });
 const stampName = (d) => d.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 
 function start(root, o) {
+  // A copy made by worktree.js wrote down what its change departs from: read, not guessed.
+  const copy = o.base ? null : copies.of(root);
+  if (copy && copy.from) o = Object.assign({}, o, { base: copy.from });
   if (!o.base) return refused('`start` needs --base <ref>: the commit, branch or tag the change departs from. It is not guessed.');
   if (o.axes && (o.axes.length === 0 || o.axes.some((a) => !AXES.includes(a)))) return refused('--axes names "' + o.axes.join(',') + '". The axes are ' + AXES.join(', ') + ', separated by commas.');
   const axes = o.axes ? AXES.filter((a) => o.axes.includes(a)) : AXES;

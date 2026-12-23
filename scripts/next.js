@@ -41,6 +41,7 @@ const plans = require('./lib/plan.js');
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 const handoffs = require('./lib/handoff.js');
+const copies = require('./lib/copies.js');
 
 const ALSO = 2;
 // Briefly, 2026-12-20: the `Model:` line came out in 0 of 13 sessions, because the project had no
@@ -428,6 +429,27 @@ function withHandoff(o, r) {
   return Object.assign({}, r, { lines });
 }
 
+// The copies of changes that landed and are still on disk. DNexus, 2026-12-23: 11 of 12, at
+// 730 MB each, because nothing said they were there.
+function withCopies(o, r) {
+  if (r.code !== 0) return r;
+  let line = null;
+  try {
+    const place = locate(o.repo);
+    if (!place || !place.product) return r;
+    const left = copies.list(place.product).filter((c) => {
+      if (c.main || c.gone) return false;
+      const d = delivers.read(c.dir);
+      return Boolean(d && d.state === 'landed' && !underWay(c.dir));
+    });
+    if (left.length) line = 'Copies: ' + left.length + ' of changes that landed ' + (left.length === 1 ? 'is' : 'are') + ' still on disk. `worktree.js remove --landed` removes the ones with nothing uncommitted and keeps their records; `worktree.js list` shows them all.';
+  } catch (_) { return r; }
+  if (!line) return r;
+  const i = r.lines.findIndex((l) => l.startsWith('Also:'));
+  const at = i === -1 ? r.lines.length : i;
+  return Object.assign({}, r, { lines: r.lines.slice(0, at).concat([line], r.lines.slice(at)) });
+}
+
 // Whether the project is set up, and one line when it is not: what bstack leaves out there and
 // what turns it on. The owner, 2026-12-22: bstack was there in a project that never asked.
 function said(o, r) {
@@ -443,7 +465,7 @@ function said(o, r) {
 // the step that comes next: a session opened for something else ends without asking, and the
 // phase stays `built` with nobody waiting for it.
 function next(o) {
-  const r = said(o, withNotes(o, withHandoff(o, route(o))));
+  const r = said(o, withCopies(o, withNotes(o, withHandoff(o, route(o)))));
   if (r.code !== 0) return r;
   let plan = null;
   try { const place = locate(o.repo); plan = place && place.product ? planOf(place, place.product) : null; } catch (_) { plan = null; }

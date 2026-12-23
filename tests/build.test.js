@@ -176,7 +176,7 @@ test('a second change does not write over the records of one still open in the s
   sh(root, ['checkout', '-q', '-b', 'feat-2', 'main']);
   const r = go(root, 'start', '--spec', other);
   assert.strictEqual(r.code, 1);
-  assert.match(last(r), /NOT OPENED.*another change is under way in this checkout \(the build of "feat"\).*worktree of its own/);
+  assert.match(last(r), /NOT OPENED.*another change is under way in this checkout \(the build of "feat"\).*copy of its own.*worktree\.js add/);
   assert.strictEqual(JSON.stringify(builds.read(root)), seen);
   // Back on its branch the first build opens again; once its branch is gone the second one may open.
   sh(root, ['checkout', '-q', 'feat']);
