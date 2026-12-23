@@ -75,6 +75,7 @@ alone; what you noticed and left; what you did not do, and why; and **recipe gap
 the recipe had wrong or left you to find out. If you stopped, say so in the first line.
 
 One line starts with `Standards:` and names each default standard that changed a choice, with
-the choice: "`safe-to-run-twice`: the import upserts by reference instead of inserting". When
-none did, it says `Standards: none changed a choice`. Do not name a rule to have one named.
+the choice: the name of the rule, then what you did because of it and what you would have done
+without it. When none did, it says `Standards: none changed a choice`. Do not name a rule to
+have one named.
 With a `Conventions:` line, one more line lists what you set that nobody told you.

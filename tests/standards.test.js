@@ -34,7 +34,7 @@ test('the builder reads the standards before it writes and names in its report t
   assert.match(text, /One line starts with `Standards:` and names each default standard that changed a choice/);
   assert.match(text, /`Standards: none changed a choice`/);
   assert.match(text, /With a `Conventions:` line, one more line lists what you set that nobody told you\./);
-  assert.ok(standards.names().includes((text.match(/"`([a-z-]+)`: /) || [])[1]), 'its example names a rule that exists');
+  for (const n of standards.names()) assert.ok(!text.includes(n), 'it names no rule as its example: ' + n);
 });
 
 // Briefly, 14 reviews: 19 of its 20 findings of standards were a `judgement`. Eight wide rules
