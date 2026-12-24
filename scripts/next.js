@@ -437,6 +437,10 @@ function withHandoff(o, r) {
 
 // The copies of changes that landed, or that the owner said to drop, and are still on disk.
 // DNexus, 2026-12-23: 11 of 12, at 730 MB each, because nothing said they were there.
+// 2026-12-24: the line came out in every session for two days and the owner never heard it,
+// because it was to be told "when nothing is under way" and something always was. The line
+// itself now says when it is told: once, at the end of the first answer, whatever is under way.
+const TELL_COPIES = 'Tell the owner in one line at the end of your first answer of this session, whatever it is for: nothing removes them until they say so.';
 function withCopies(o, r) {
   if (r.code !== 0) return r;
   let line = null;
@@ -447,9 +451,10 @@ function withCopies(o, r) {
     const left = idle.filter((c) => { const d = delivers.read(c.dir); return Boolean(d && d.state === 'landed'); });
     const gone = idle.filter((c) => { const g = builds.dropped(c.dir); return !left.includes(c) && Boolean(g && g.branch === c.branch); });
     const said = [];
-    if (left.length) said.push(left.length + ' of changes that landed ' + (left.length === 1 ? 'is' : 'are') + ' still on disk. `worktree.js remove --landed` removes the ones with nothing uncommitted and keeps their records; `worktree.js list` shows them all.');
+    const since = left.map((c) => String(delivers.read(c.dir).landedAt || '').slice(0, 10)).filter(Boolean).sort()[0];
+    if (left.length) said.push(left.length + ' of changes that landed ' + (left.length === 1 ? 'is' : 'are') + ' still on disk' + (since ? ', ' + (left.length === 1 ? '' : 'the oldest ') + 'since ' + since : '') + '. `worktree.js remove --landed` removes the ones with nothing uncommitted and keeps their records; `worktree.js list` shows them all.');
     if (gone.length) said.push(gone.length + ' of ' + (gone.length === 1 ? 'a change' : 'changes') + ' the owner said to drop ' + (gone.length === 1 ? 'is' : 'are') + ' still on disk: ' + gone.map((c) => c.dir).join(', ') + '. `worktree.js remove --repo <that folder>` removes ' + (gone.length === 1 ? 'it' : 'each') + ', and keeps what is not committed there as a patch.');
-    if (said.length) line = 'Copies: ' + said.join(' And ');
+    if (said.length) line = 'Copies: ' + said.join(' And ') + ' ' + TELL_COPIES;
   } catch (_) { return r; }
   if (!line) return r;
   const i = r.lines.findIndex((l) => l.startsWith('Also:'));

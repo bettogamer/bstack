@@ -671,6 +671,19 @@ test('the copies of changes that landed are counted until they are removed', () 
   assert.ok(!at(t.home).lines.some((l) => l.startsWith('Copies:')));
   writeJson(delivers.file(dir), { state: 'landed', branch: 'feat', sha: sh(dir, ['rev-parse', 'HEAD']), url: 'U', remote: 'fork', base: 'main' });
   assert.ok(at(t.home).lines.some((l) => l.startsWith('Copies: 1 of changes that landed is still on disk. `worktree.js remove --landed`')), at(t.home).lines.join('\n'));
+  // The owner, 2026-12-24: the line came out for two days and nobody told them, because it waited
+  // for a session with nothing under way. It says when it is told, and since when they are there.
+  const second = worktree(t, 'fix-b');
+  writeJson(delivers.file(dir), { state: 'landed', branch: 'feat', sha: sh(dir, ['rev-parse', 'HEAD']), url: 'U', remote: 'fork', base: 'main', landedAt: '2026-12-22T10:00:00.000Z' });
+  writeJson(delivers.file(second), { state: 'landed', branch: 'fix-b', sha: sh(second, ['rev-parse', 'HEAD']), url: 'V', remote: 'fork', base: 'main', landedAt: '2026-12-20T10:00:00.000Z' });
+  sh(t.product, ['checkout', '-q', '-b', 'fix-now']);
+  assert.strictEqual(build(t.product, 'fix', '--asked', 'the total is wrong', '--expect', 'the total is 10', '--proof', 'unit').code, 0);
+  const busy = at(t.home);
+  assert.match(busy.lines[0], /^Change: "fix-now"/);
+  const copiesLine = busy.lines.find((l) => l.startsWith('Copies:'));
+  assert.match(copiesLine, /^Copies: 2 of changes that landed are still on disk, the oldest since 2026-12-20\. `worktree\.js remove --landed` removes .* Tell the owner in one line at the end of your first answer of this session, whatever it is for: nothing removes them until they say so\.$/);
+  assert.ok(hook.notice(t.home).includes(copiesLine), 'a session that opens on a change under way is told too');
+  sh(t.product, ['worktree', 'remove', '--force', second]);
   sh(t.product, ['worktree', 'remove', '--force', dir]);
   assert.ok(!at(t.home).lines.some((l) => l.startsWith('Copies:')));
 });
@@ -688,6 +701,7 @@ test('a change the owner said to drop is under way no more: its copy is counted,
   const r = at(t.home);
   assert.ok(!r.lines.some((l) => /^Change: "fix-a"|^Also: "fix-a"/.test(l)), r.lines.join('\n'));
   assert.ok(r.lines.some((l) => l.startsWith('Copies: 1 of a change the owner said to drop is still on disk: ' + dir + '. `worktree.js remove --repo <that folder>` removes it')), r.lines.join('\n'));
+  assert.ok(r.lines.some((l) => /^Copies: .*Tell the owner in one line at the end of your first answer of this session/.test(l)));
   assert.doesNotMatch(hook.notice(t.home), /"fix-a"/, 'a session opens with no change of that name');
 
   // In the main checkout: the branch is still checked out after the drop.

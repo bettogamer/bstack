@@ -53,8 +53,10 @@ One session can carry two changes. Then:
 - A change on top of a pull request that has not landed is only for one that needs its code.
 
 A line starting with `Copies:` counts the copies of changes that landed, or that the owner said
-to drop, and are still on disk. Tell the owner in one line when nothing is under way, and remove
-them when they say so: what git ignores in a copy goes with it.
+to drop, and are still on disk. Tell the owner in one line at the end of your first answer of
+the session, whatever is under way: how many, since when, and that one command removes them. It
+does not wait for a quiet moment, because there is never one. Remove them only when they say so:
+what git ignores in a copy goes with it.
 
 A build left on another branch is not always what comes next. When the signed plan puts a phase
 that is still planned before the one it builds, the script says the phase of the plan and names
