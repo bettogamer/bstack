@@ -543,6 +543,7 @@ function run(o, env = process.env) {
 }
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const r = run(parseArgs(process.argv.slice(2)));
   process.stdout.write(r.lines.join('\n') + '\n');
   process.exit(r.code);

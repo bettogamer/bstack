@@ -189,10 +189,11 @@ function check(o) {
 function pause(o) {
   if (o.command === 'start') return start(o);
   if (o.command === 'check') return check(o);
-  return { code: 1, lines: ['Handoff: unknown command "' + String(o.command) + '". Use start or check.'] };
+  return { code: 1, lines: ['Handoff: ' + require('./lib/help.js').unknown(o.command, 'start or check')] };
 }
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const r = pause(parseArgs(process.argv.slice(2)));
   process.stdout.write(r.lines.join('\n') + '\n');
   process.exit(r.code);

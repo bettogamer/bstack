@@ -263,6 +263,13 @@ function covers(root, sessions) {
   return false;
 }
 
+// The folder the file of the repository `dir` names as its product, as a full path, or null when
+// it names none: the product is then that repository itself.
+function product(dir) {
+  const p = project(dir).values.product;
+  return filled(p) ? expand(p.trim(), dir) : null;
+}
+
 // The repository a directory is in, or null.
 function repoOf(dir) {
   let d = path.resolve(dir);
@@ -290,4 +297,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, repoOf, home, mainOf, sameDir, worktree, WORKTREE, ports, PORT_NAME, isPort };
+module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, mainOf, sameDir, worktree, WORKTREE, ports, PORT_NAME, isPort };

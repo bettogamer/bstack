@@ -22,8 +22,15 @@ The recipes are the ones of the project: `build-<app>` (how branches are named a
 start from, the command that runs one test at each level), `proof-<app>` and `pr-<app>`.
 On a branch of its own, from the base the recipe names. When the project says
 `"worktree": "always"` in `.claude/bstack.json`, or another change is under way in the checkout,
-the fix gets a copy of its own first, as step 2 of the `build-from-spec` skill makes it, and that
-folder is `<product repository>` from here on:
+the fix gets a copy of its own first, and the copy makes the branch:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree.js" add --branch <branch> --base <base> --remote <remote> --project <the repository the session is in> --repo <product repository>
+```
+
+The base and the remote are the ones of the recipe `pr-<app>`. Make the copy ready as the recipe
+`build-<app>` says (its section on a copy) before the first test. The folder it printed is
+`<product repository>` from here to the merge, in every command and in what you give each agent.
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" fix --asked "<the owner's words>" \

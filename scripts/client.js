@@ -21,6 +21,7 @@
 //   client.js show <id> [<id> ...]           with the specs whose decisions cite it
 //   client.js find <word> [<word> ...]
 //   client.js check                          exit 1 when something does not agree
+//   every command: [--repo <dir>] [--also <dir>]...
 //
 // --repo <dir> chooses the repository; --also <dir> (repeatable) adds another repository whose
 // files cite these ids, as a product kept apart from its documents does.
@@ -519,6 +520,7 @@ function run(argv) {
 }
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const { code, out } = run(process.argv.slice(2));
   (code === 0 ? console.log : console.error)(out);
   process.exit(code);

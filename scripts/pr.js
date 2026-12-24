@@ -10,12 +10,12 @@
 // This script writes it from what the other scripts recorded, with what waits for the owner on
 // top. The agent adds two things in a file: a drawing of the change and the door.
 //
-//   node pr.js open --remote <name> --base <branch> --title <text> --body <file.md> [--dry-run]
-//   node pr.js watch [--rerun] [--once]
-//   node pr.js checks
-//   node pr.js merge [--method merge|squash|rebase]
-//   node pr.js landed [--mirror <remote>]
-//   node pr.js --status
+//   node pr.js open --remote <name> --base <branch> --title <text> --body <file.md> [--dry-run] [--repo <dir>]
+//   node pr.js watch [--rerun] [--once] [--repo <dir>]
+//   node pr.js checks [--repo <dir>]
+//   node pr.js merge [--method merge|squash|rebase] [--repo <dir>]
+//   node pr.js landed [--mirror <remote>] [--repo <dir>]
+//   node pr.js --status [--repo <dir>]
 // Nothing waits for a pull request but the pull request: `watch --once` reads its checks one time
 // and comes back, and `checks` does that for the pull request of every copy of the product
 // (worktree.js), so the owner asks how they all stand from wherever they are.
@@ -529,10 +529,11 @@ function deliver(o, gh) {
   if (o.command === 'checks') return every(root, gh);
   if (o.command === 'merge') return merge(root, o, gh);
   if (o.command === 'landed') return landed(root, o, gh);
-  return { code: 1, lines: ['PR: unknown command "' + o.command + '". Use open, watch, checks, merge, landed or --status.'] };
+  return { code: 1, lines: ['PR: ' + require('./lib/help.js').unknown(o.command, 'open, watch, checks, merge, landed or --status')] };
 }
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const result = deliver(parseArgs(process.argv.slice(2)), spawnGh);
   process.stdout.write(result.lines.filter((l) => l !== null && l !== undefined).join('\n') + '\n');
   process.exit(result.code);

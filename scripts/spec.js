@@ -286,7 +286,7 @@ function spec(o) {
   try { text = fs.readFileSync(file, 'utf8'); } catch (_) { return stop('the spec ' + file + ' cannot be read.'); }
   const s = state(text);
   if (o.status) return { code: s.kind === 'approved' ? 0 : 1, lines: ['Spec: ' + s.kind.toUpperCase() + ' - ' + s.why + '.'] };
-  if (o.command !== 'check' && o.command !== 'approve') return stop('unknown command "' + o.command + '". Use check, approve or --status.');
+  if (o.command !== 'check' && o.command !== 'approve') return stop(require('./lib/help.js').unknown(o.command, 'check, approve or --status'));
 
   const driver = driverOf(file);
   const bad = problems(text, o.maxLines, driver).concat(owed(text, file));
@@ -311,6 +311,7 @@ function spec(o) {
 module.exports = { MARK, WALK, OWNER, SEEN, WORD_OF, driverOf, wrongWord, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, phaseOf, landedOf, markLanded, landedIn, refusal, problems };
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const result = spec(parseArgs(process.argv.slice(2)));
   process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
   process.exit(result.code);

@@ -116,13 +116,14 @@ function notes(o) {
   if (!root) return { code: 1, lines: ['Notes: UNKNOWN - ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
   try {
     if (o.command === 'answer') return answer(root, o);
-    if (o.command !== null) return { code: 1, lines: ['Notes: unknown command "' + o.command + '". Use answer, or nothing to list them.'] };
+    if (o.command !== null) return { code: 1, lines: ['Notes: ' + require('./lib/help.js').unknown(o.command, 'answer, or nothing to list them')] };
     const list = read(root);
     return { code: 0, lines: (o.all ? list : open(list)).map(line).concat(['Notes: ' + open(list).length + ' without an answer, of ' + list.length + '.']) };
   } catch (e) { return { code: 1, lines: ['Notes: UNKNOWN - ' + e.message] }; }
 }
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const r = notes(parseArgs(process.argv.slice(2)));
   process.stdout.write(r.lines.join('\n') + '\n');
   process.exit(r.code);

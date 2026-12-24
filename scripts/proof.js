@@ -17,6 +17,7 @@
 //   node proof.js record [--repo <dir>]
 //   node proof.js waive --note "<the owner's reason>" [--repo <dir>]
 //   node proof.js --status [--repo <dir>]
+//   (a web project, walked by an agent; what an addon has apart is below)
 //
 // Who proves is the driver (lib/tech.js): what is above is `browser`, the one of a web project.
 // With `pg`, the one of an addon, the owner proves the change in the game: they walk a script
@@ -32,6 +33,7 @@
 //   node proof.js record [--repo <dir>]
 //       asks the reader for the line of that script: still waiting, a fail with its step, its
 //       criterion and the owner's note, or a pass
+//   (an addon, proven in the game by the owner; `waive` and `--status` as above)
 //
 // The script file, the clients and the two commands are `proof` in .claude/bstack.json
 // (lib/config.js). A proof runs on the first client the project names unless --clients says
@@ -544,10 +546,11 @@ function walk(o) {
   if (o.command === 'deploy') return deploy(root, o);
   if (o.command === 'record') return record(root, o);
   if (o.command === 'waive') return waive(root, o);
-  return blocked('unknown command "' + o.command + '". Use start, deploy (a proof in the game), record, waive or --status.');
+  return blocked(require('./lib/help.js').unknown(o.command, 'start, deploy (a proof in the game), record, waive or --status'));
 }
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const result = walk(parseArgs(process.argv.slice(2)));
   process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
   process.exit(result.code);

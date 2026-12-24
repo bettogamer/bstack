@@ -7,6 +7,8 @@
 // used. Read-only. The learn-from-mistakes skill reads this instead of the transcripts.
 //
 //   node scripts/retro-evidence.js [--repo <path>] [--since YYYY-MM-DD] [--max-prompts 150]
+//   node scripts/retro-evidence.js --entry [--repo <path>]        the entry a retro appends to its log, with what a script can know filled in
+//   node scripts/retro-evidence.js --check-log [--repo <path>]    the figures of the last entry: can the next retro measure each?
 //
 // Without --since, the window starts at the last entry of the retro log of the
 // repository, or 30 days ago when there is none.
@@ -289,6 +291,7 @@ function parseArgs(argv) {
 }
 
 function main() {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   let args;
   try { args = parseArgs(process.argv.slice(2)); } catch (err) {
     process.stderr.write(err.message + '\n');

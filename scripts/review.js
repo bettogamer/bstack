@@ -372,10 +372,11 @@ function review(o) {
   if (o.command === 'start') return start(root, o);
   if (o.command === 'record') return record(root, o);
   if (o.command === 'close') return close(root, o);
-  return { code: 1, lines: ['Review: unknown command "' + o.command + '". Use start, record, close or --status.'] };
+  return { code: 1, lines: ['Review: ' + require('./lib/help.js').unknown(o.command, 'start, record, close or --status')] };
 }
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const result = review(parseArgs(process.argv.slice(2)));
   process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
   process.exit(result.code);

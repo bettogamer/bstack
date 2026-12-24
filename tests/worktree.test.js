@@ -486,3 +486,35 @@ test('a change built on one that is dropped is named, and the branch of the drop
   assert.strictEqual(sh(t.root, ['rev-parse', '--verify', 'refs/heads/feat-a']).length > 0, true);
   assert.strictEqual(fs.existsSync(b), true);
 });
+
+test('with no --repo, the copies asked about are the ones of the product the repository of the session names', () => {
+  const t = setup();
+  sh(t.project, ['init', '-q', '-b', 'main']);
+  go(t, 'add', '--branch', 'fix-a', '--base', 'main', '--remote', 'fork');
+  const here = (cwd, ...args) => worktrees.worktree(Object.assign(worktrees.parseArgs(args), { cwd }));
+  // DNexus, 2026-12-23: `list` from the repository that names the product said NONE, with 12 copies on disk.
+  const listed = here(t.project, 'list');
+  assert.strictEqual(listed.code, 0, text(listed));
+  assert.match(text(listed), /shop-worktrees.fix-a/);
+  assert.ok(last(listed).startsWith('Worktree: 1 copy of ' + t.root + ': '), last(listed));
+  fs.mkdirSync(path.join(t.project, 'docs'));
+  assert.ok(last(here(path.join(t.project, 'docs'), 'list')).startsWith('Worktree: 1 copy of ' + t.root + ': '), 'from a folder inside the repository too');
+  assert.ok(last(here(t.project, '--status')).startsWith('Worktree: MAIN - ' + t.root + ' is the main checkout.'));
+  // A copy made from there is a copy of the product, never of the repository that names it.
+  const added = here(t.project, 'add', '--branch', 'fix-b', '--base', 'main');
+  assert.strictEqual(added.code, 0, text(added));
+  assert.match(added.lines[0], /ADDED.*shop-worktrees.fix-b, on "fix-b" from main/);
+  assert.strictEqual(copies.list(t.project).length, 1);
+  assert.match(last(here(t.project, 'remove')), /NOT REMOVED.*shop is the main checkout\. Name the copy with --repo/);
+  // The repository it is told wins, and a repository that names no product is its own.
+  assert.ok(last(here(t.project, '--repo', t.project, 'list')).startsWith('Worktree: NONE - ' + t.project + ' has no copy'));
+  assert.ok(last(here(t.root, 'list')).startsWith('Worktree: 2 copies of ' + t.root + ': '));
+  assert.ok(last(here(path.join(path.dirname(t.root), 'shop-worktrees', 'fix-a'), 'list')).startsWith('Worktree: 2 copies of ' + t.root + ': '));
+  // A product that is not there is said, with the file that names it.
+  writeJson(path.join(t.project, '.claude', 'bstack.json'), { product: '../gone' });
+  const lost = here(t.project, 'list');
+  assert.strictEqual(lost.code, 1);
+  assert.ok(last(lost).startsWith('Worktree: the product named in ' + path.join(t.project, '.claude/bstack.json') + ' (' + path.join(path.dirname(t.project), 'gone') + ') is not a git repository.'), last(lost));
+  const nowhere = tmp('bstack-worktree-nowhere-');
+  assert.strictEqual(last(here(nowhere, 'list')), 'Worktree: ' + nowhere + ' is not inside a git repository.');
+});

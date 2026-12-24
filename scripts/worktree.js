@@ -8,10 +8,11 @@
 // that had landed were still on disk at 730 MB each.
 //
 //   node worktree.js add --branch <name> --base <branch> [--remote <name>] [--project <dir>] [--repo <dir>]
-//   node worktree.js add --branch <name> --on <branch of a pull request that has not landed>
-//   node worktree.js list
-//   node worktree.js remove [--landed]
-//   node worktree.js --status
+//   node worktree.js add --branch <name> --on <branch of a pull request that has not landed> [--project <dir>] [--repo <dir>]
+//   node worktree.js list [--repo <dir>]
+//   node worktree.js remove --repo <the copy>
+//   node worktree.js remove --landed [--repo <dir>]
+//   node worktree.js --status [--repo <dir>]
 //
 // `add` starts the branch from the base as the remote has it now (`--remote`), or from the local
 // base. A change that needs the code of a pull request that has not landed starts from the
@@ -32,8 +33,12 @@
 // A project that lists its ports (`ports` in .claude/bstack.json) has each copy given its own
 // (lib/ports.js): `add` says which, `--status` says them again to whoever starts the application
 // by hand, and `remove` gives them back.
-// Every command takes --repo <dir>: the copy, or any copy of the product. Exit code: 0 when the
-// command did what it was asked.
+// Every command takes --repo <dir>: the copy, or any copy of the product. Without it, the product
+// is the repository the command runs in, or the one the file of that repository names as its
+// product (`product` in .claude/bstack.json): the copies asked about from the repository of a
+// project are the ones of what it builds. DNexus, 2026-12-23: `list` run from the repository
+// that names it answered that there was no copy, with 12 on disk.
+// Exit code: 0 when the command did what it was asked.
 
 const fs = require('fs');
 const os = require('os');
@@ -75,7 +80,7 @@ function portLines(dir, home, o) {
 }
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), branch: null, base: null, remote: null, on: null, landed: false, status: false, now: null, cwd: null, project: null };
+  const o = { command: null, repo: null, branch: null, base: null, remote: null, on: null, landed: false, status: false, now: null, cwd: null, project: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
@@ -389,17 +394,33 @@ function status(root, o) {
   return { code: 0, lines: given.concat(['Worktree: ' + root + ', on "' + c.branch + '" from ' + c.from + (c.on ? ', and it builds on "' + c.on + '"' : '') + '.']) };
 }
 
+// The repository the command is about: { root }, or { problem }. The one it was told (`--repo`),
+// or the product of the repository it runs in.
+function place(o) {
+  const outside = (dir) => ({ problem: dir + ' is not inside a git repository.' });
+  if (o.repo) { const root = checks.repoRoot(path.resolve(o.repo)); return root ? { root } : outside(path.resolve(o.repo)); }
+  const cwd = path.resolve(o.cwd || process.cwd());
+  const here = checks.repoRoot(cwd);
+  if (!here) return outside(cwd);
+  const named = config.product(here);
+  if (!named) return { root: here };
+  const root = checks.repoRoot(named);
+  return root ? { root } : { problem: 'the product named in ' + path.join(here, config.FILE) + ' (' + named + ') is not a git repository. Fix the file, or name the repository with --repo <dir>.' };
+}
+
 function worktree(o) {
-  const root = checks.repoRoot(path.resolve(o.repo));
-  if (!root) return { code: 1, lines: ['Worktree: ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
+  const at = place(o);
+  if (at.problem) return { code: 1, lines: ['Worktree: ' + at.problem] };
+  const root = at.root;
   if (o.status) return status(root, o);
   if (o.command === 'add') return add(root, o);
   if (o.command === 'list') return list(root);
   if (o.command === 'remove') return remove(root, o);
-  return { code: 1, lines: ['Worktree: unknown command "' + o.command + '". Use add, list, remove or --status.'] };
+  return { code: 1, lines: ['Worktree: ' + require('./lib/help.js').unknown(o.command, 'add, list, remove or --status')] };
 }
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const result = worktree(parseArgs(process.argv.slice(2)));
   process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
   process.exit(result.code);

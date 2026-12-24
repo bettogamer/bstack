@@ -28,7 +28,7 @@
 //   node scripts/phase.js verdict P3 pass --client "Forever 1.60.1" [--note "..."]
 //                                                     pass | fail | waived (waived needs --note)
 //   Options: --repo <path> (default: here), --plan <file> (default: the one open plan under docs/,
-//   docs/plan/ or the root)
+//   docs/plan/ or the root), --date <YYYY-MM-DD> (default: today) for sign and verdict
 //
 // Exit code: 0 done, 1 a check failed or the plan is malformed, 2 bad usage.
 
@@ -369,6 +369,7 @@ function run(argv) {
 }
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const { code, out } = run(process.argv.slice(2));
   (code === 0 ? console.log : console.error)(out);
   process.exit(code);

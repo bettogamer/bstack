@@ -673,10 +673,11 @@ function build(o, run_) {
   if (o.command === 'covered') return covered(root, o, run_);
   if (o.command === 'close') return close(root, o);
   if (o.command === 'drop') return drop(root, o);
-  return { code: 1, lines: ['Build: unknown command "' + o.command + '". Use start, fix, red, green, covered, close, drop or --status.'] };
+  return { code: 1, lines: ['Build: ' + require('./lib/help.js').unknown(o.command, 'start, fix, red, green, covered, close, drop or --status')] };
 }
 
 if (require.main === module) {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   const result = build(parseArgs(process.argv.slice(2)), spawnRun);
   process.stdout.write(result.lines.filter(Boolean).join('\n') + '\n');
   process.exit(result.code);

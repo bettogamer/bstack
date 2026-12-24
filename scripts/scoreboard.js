@@ -397,6 +397,7 @@ function parseArgs(argv) {
 }
 
 function main() {
+  require('./lib/help.js').answer(__filename, process.argv.slice(2));
   let args;
   try { args = parseArgs(process.argv.slice(2)); } catch (e) {
     process.stderr.write(e.message + '\n');
