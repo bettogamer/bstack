@@ -225,7 +225,7 @@ function chain(product, run, delivery) {
   const closed = run.state === 'closed' && checks.sameCode(product, run.tree, head);
   const check = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(product, head);
   const dirty = checks.workingTree(product) !== head;
-  if (closed) lines.push(row('build', 'CLOSED on this code, full check green' + (dirty ? '; there are changes that are not committed' : '')));
+  if (closed) lines.push(row('build', 'CLOSED on this code, ' + (check.change ? 'check of the change green (the full check did not run)' : 'full check green') + (dirty ? '; there are changes that are not committed' : '')));
   else if (run.state === 'closed') lines.push(row('build', 'CLOSED EARLIER - the code changed since. Full check: ' + check.why));
   else lines.push(row('build', 'OPEN - ' + (need.length - missing.length) + ' of ' + need.length + ' criteria with a test seen red and then green' + (missing.length ? '; missing ' + missing.join(', ') : '')));
   if (!closed) {

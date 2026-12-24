@@ -540,3 +540,28 @@ test('the one below says so when it moves or lands with commits the one on top w
   top(Object.assign({}, on, { sha }));
   assert.ok(go(t, fake, 'landed').lines.some((l) => /pull\/8 .*was opened against this branch and waited for it/.test(l)));
 });
+
+test('a change delivered on the check of the change says so on its page and when it lands, and its check must have read from the base it merges into', () => {
+  const t = setup();
+  const fake = fakeGh(t);
+  const tree = checks.headTree(t.root);
+  const from = sh(t.root, ['merge-base', 'main', 'HEAD']);
+  const stamp = { script: checks.CHANGE, change: true, tree, base: 'fork/main', mergeBase: from, ran: ['pnpm check', 'pnpm e2e export'], notRun: ['pnpm integration'], at: '2026-12-24T10:00:00.000Z' };
+
+  // Read from a later point than the one the change departs from: files of the change were left out.
+  checks.writeStamp(t.root, Object.assign({}, stamp, { base: 'HEAD', mergeBase: sh(t.root, ['rev-parse', 'HEAD']) }));
+  const off = go(t, fake, ...openArgs(t));
+  assert.strictEqual(off.code, 1);
+  assert.match(off.lines.join('\n'), /the check of this change read what it touches from "HEAD" .*run `check\.js --base fork\/main`/);
+
+  checks.writeStamp(t.root, stamp);
+  const opened = go(t, fake, ...openArgs(t));
+  assert.strictEqual(opened.code, 0, opened.lines.join('\n'));
+  assert.match(fake.s.body, /- Check: green check of the change recorded 2026-12-24T10:00 \(2 commands; the full check did not run\)\./);
+
+  fake.s.checks = [{ name: 'check', bucket: 'pass' }];
+  assert.strictEqual(go(t, fake, 'merge', '--method', 'squash').code, 0);
+  const done = go(t, fake, 'landed');
+  assert.strictEqual(done.code, 0, done.lines.join('\n'));
+  assert.match(done.lines.join('\n'), /\nFull check: this change was delivered on the check of the change alone, so the full check has not run with it in "fork\/main"\. .*`gh run list --commit [0-9a-f]{40} -R acme\/shop`.*`check\.js --full` on "main" runs it\./);
+});

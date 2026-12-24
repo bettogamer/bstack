@@ -259,3 +259,139 @@ test('a project that names its own check command has that one check, full and qu
   fs.writeFileSync(path.join(bare, '.claude', 'bstack.json'), JSON.stringify({ check: { command: 'make check' } }));
   assert.match(verdict(run(bare)), /^Verdict: PASS - `make check`/);
 });
+
+// A web repository on a branch of its own, in a project that says what the check of one change is.
+const RULES = {
+  always: ['pnpm check'],
+  when: [
+    { touches: ['api/**'], run: ['pnpm integration', 'pnpm contract'] },
+    { touches: ['web/labels*', 'e2e/labels.spec.ts'], run: ['pnpm e2e labels'] },
+    { touches: ['e2e/*.spec.ts'], run: ['pnpm e2e {files}'] },
+    { touches: ['web/**'] },
+  ],
+  whole: ['pnpm-lock.yaml', 'api/shared/**'],
+};
+function makeChange(files, rules) {
+  const root = makeRepo({ check: 'x', 'check:full': 'y' });
+  fs.writeFileSync(path.join(root, '.claude', 'bstack.json'), JSON.stringify({ check: { change: rules || RULES } }));
+  for (const f of ['api/sales.ts', 'api/shared/db.ts', 'web/labels.tsx', 'web/sales.tsx', 'e2e/labels.spec.ts', 'e2e/sales.spec.ts', 'pnpm-lock.yaml', 'README.txt']) {
+    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+    fs.writeFileSync(path.join(root, f), 'one\n');
+  }
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'feat: the product']);
+  sh(root, ['branch', '-M', 'main']);
+  sh(root, ['checkout', '-q', '-b', 'feat']);
+  for (const f of files) {
+    if (f.startsWith('-')) fs.rmSync(path.join(root, f.slice(1)));
+    else { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), 'two\n'); }
+  }
+  return root;
+}
+const recorder = (fail) => { const calls = []; return { calls, run: (cmd, args) => { const c = [cmd].concat(args).join(' '); calls.push(c); return c === fail ? red() : green(); } }; };
+const line = (r, start) => r.lines.find((l) => l.startsWith(start));
+
+test('the check of a change runs what its files ask for, says what it left out, and its stamp counts as the check', () => {
+  const root = makeChange(['web/labels.tsx']);
+  const rec = recorder();
+  const r = run(root, { base: 'main' }, rec.run);
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.deepStrictEqual(rec.calls, ['pnpm check', 'pnpm e2e labels']);
+  assert.match(line(r, 'Change:'), /^Change: 1 file of the product differs from "main" \([0-9a-f]{8}\): web\/labels\.tsx\.$/);
+  assert.match(r.lines.filter((l) => l.startsWith('Ran:'))[1], /^Ran: `pnpm e2e labels` \(\d+ s\) - the change touches web\/labels\.tsx\.$/);
+  assert.match(line(r, 'Not run:'), /^Not run: `pnpm integration`, `pnpm contract`, `pnpm e2e \{files\}` - nothing this change touches asks for them\.$/);
+  assert.match(verdict(r), /^Verdict: PASS - the check of this change is green .*: 2 of the 5 commands \.claude\/bstack\.json declares under `check\.change`\. The full check \("check:full"\) did not run on this code: it is owed on the base branch/);
+  const cover = checks.stampCovers(root, checks.workingTree(root));
+  assert.strictEqual(cover.ok, true);
+  assert.strictEqual(cover.change, true);
+  assert.match(cover.why, /green check of the change recorded .* \(2 commands; the full check did not run\)/);
+  assert.match(verdict(run(root, { status: true })), /^Verdict: PASS - green check of the change/);
+  // One more byte of code, and the stamp no longer covers it.
+  fs.writeFileSync(path.join(root, 'web/labels.tsx'), 'three\n');
+  assert.strictEqual(checks.stampCovers(root, checks.workingTree(root)).ok, false);
+});
+
+test('a command takes the files that matched and still exist, and what the application never runs asks for nothing', () => {
+  const root = makeChange(['e2e/sales.spec.ts', 'e2e/new one.spec.ts', '-e2e/labels.spec.ts', 'api/sales.ts', 'docs/notes.md', '.claude/skills/x.md']);
+  const rec = recorder();
+  const r = run(root, { base: 'main' }, rec.run);
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  const quoted = process.platform === 'win32' ? '"e2e/new one.spec.ts"' : "'e2e/new one.spec.ts'";
+  assert.deepStrictEqual(rec.calls, ['pnpm check', 'pnpm integration', 'pnpm contract', 'pnpm e2e labels', 'pnpm e2e ' + quoted + ' e2e/sales.spec.ts']);
+  assert.match(line(r, 'Change:'), /^Change: 4 files of the product differ/);
+  assert.strictEqual(line(r, 'Not run:'), undefined);
+  // Only a file that is gone matched: there is nothing to hand that command.
+  const gone = makeChange(['-e2e/sales.spec.ts']);
+  const second = recorder();
+  assert.match(line(run(gone, { base: 'main' }, second.run), 'Not run:'), /`pnpm e2e \{files\}`/);
+  assert.deepStrictEqual(second.calls, ['pnpm check']);
+});
+
+test('in doubt the full check runs: no base, nothing changed, a shared file, a file no rule names', () => {
+  const whole = (files, extra, why) => {
+    const root = makeChange(files);
+    const rec = recorder();
+    const r = run(root, extra, rec.run);
+    assert.deepStrictEqual(rec.calls, ['pnpm run check:full'], why.source);
+    assert.match(line(r, 'Change:'), why);
+    assert.match(verdict(r), /^Verdict: PASS - "check:full" is green/);
+    assert.strictEqual(checks.readStamp(root).script, checks.FULL);
+  };
+  whole(['web/labels.tsx'], {}, /^Change: the full check runs - nothing says what this change departs from\. Give `--base <ref>`/);
+  whole(['web/labels.tsx'], { base: 'nowhere' }, /"nowhere" is not a commit of this repository/);
+  whole([], { base: 'main' }, /no file of the product differs from "main"/);
+  whole(['docs/notes.md'], { base: 'main' }, /no file of the product differs from "main"/);
+  whole(['web/labels.tsx', 'api/shared/db.ts'], { base: 'main' }, /lists as shared under `check\.change\.whole`: api\/shared\/db\.ts \("api\/shared\/\*\*"\)\.$/);
+  whole(['web/labels.tsx', 'README.txt', 'tools/x.sh'], { base: 'main' }, /2 files of the change are named by no rule of `check\.change` in \.claude\/bstack\.json, so nothing says what checks them: README\.txt, tools\/x\.sh\. Tell the owner/);
+});
+
+test('--full runs the full check where the project names the check of a change, and --quick is still the quick one', () => {
+  const root = makeChange(['web/labels.tsx']);
+  const rec = recorder();
+  run(root, { base: 'main', full: true }, rec.run);
+  run(root, { base: 'main', quick: true }, rec.run);
+  run(root, { base: 'main', script: 'check:full' }, rec.run);
+  assert.deepStrictEqual(rec.calls, ['pnpm run check:full', 'pnpm run check', 'pnpm run check:full']);
+  assert.deepStrictEqual(checks.parseArgs(['--base', 'demo/main', '--full']).base, 'demo/main');
+  assert.strictEqual(checks.parseArgs(['--full']).full, true);
+});
+
+test('the check of a change stops at the command that fails and records nothing', () => {
+  const root = makeChange(['api/sales.ts']);
+  const rec = recorder('pnpm integration');
+  const r = run(root, { base: 'main', maxLines: 3 }, rec.run);
+  assert.strictEqual(r.code, 1);
+  assert.deepStrictEqual(rec.calls, ['pnpm check', 'pnpm integration']);
+  assert.match(verdict(r), /^Verdict: FAIL - `pnpm integration` exited with 1 after \d+ s\. Nothing was recorded/);
+  assert.strictEqual(r.lines[r.lines.length - 2], 'line 98\nline 99\nline 100');
+  assert.strictEqual(checks.readStamp(root), null);
+});
+
+test('a copy made by worktree.js knows its base, and a project that names nothing to run has only the full check', () => {
+  const root = makeChange(['web/sales.tsx']);
+  fs.mkdirSync(path.dirname(checks.stampFile(root)), { recursive: true });
+  fs.writeFileSync(path.join(path.dirname(checks.stampFile(root)), 'worktree.json'), JSON.stringify({ branch: 'feat', from: 'main' }));
+  const rec = recorder();
+  const r = run(root, {}, rec.run);
+  assert.deepStrictEqual(rec.calls, ['pnpm check']);
+  assert.match(verdict(r), /1 of the 5 commands/);
+  const none = makeChange(['web/sales.tsx'], { when: [{ touches: ['web/**'] }] });
+  const second = recorder();
+  run(none, { base: 'main' }, second.run);
+  assert.deepStrictEqual(second.calls, ['pnpm run check:full']);
+});
+
+test('the check of a change holds for the base it read from, or one further back, and for no later one', () => {
+  const root = makeChange(['web/labels.tsx']);
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'feat: labels']);
+  assert.strictEqual(checks.offBase(root, 'main'), null, 'no stamp of a change says nothing');
+  run(root, { base: 'main' }, recorder().run);
+  assert.strictEqual(checks.offBase(root, 'main'), null);
+  // The base moved on and the branch brought it in: the stamp read from further back, and holds.
+  const stamp = checks.readStamp(root);
+  checks.writeStamp(root, Object.assign({}, stamp, { mergeBase: sh(root, ['rev-parse', 'main~1']) }));
+  assert.strictEqual(checks.offBase(root, 'main'), null);
+  checks.writeStamp(root, Object.assign({}, stamp, { base: 'HEAD', mergeBase: sh(root, ['rev-parse', 'HEAD']) }));
+  assert.match(checks.offBase(root, 'main'), /read what it touches from "HEAD" \([0-9a-f]{8}\), and the change departs from "main" at [0-9a-f]{8}: run `check\.js --base main`/);
+});

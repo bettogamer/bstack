@@ -8,7 +8,11 @@
 //   { "product": "../shop", "specs": "docs/specs", "handoff": "docs/handoff",
 //     "language": { "code": "en", "screens": ["es"] },
 //     "client": { "evidence": "docs/client", "said": "docs/client/said.md", "questions": "docs/client/questions.md" },
-//     "check": { "command": "make check" },
+//     "check": { "command": "make check",
+//                "change": { "always": ["pnpm check"],
+//                            "when": [{ "touches": ["apps/api/**"], "run": ["pnpm test:integration"] },
+//                                     { "touches": ["apps/web/e2e/*.spec.ts"], "run": ["pnpm e2e {files}"] }],
+//                            "whole": ["pnpm-lock.yaml", "apps/api/src/shared/**"] } },
 //     "proof": { "driver": "pg", "script": "Addon/dev/PGPull.lua", "clients": ["forever", "retail"],
 //                "deploy": "<command with {client}>", "reader": "<command with {client} and {script}>" },
 //     "fix": { "maxLines": 60, "never": ["**/migrations/**"] },
@@ -22,6 +26,13 @@
 // needs neither. An addon names under `proof` the script file ProvingGrounds loads, the clients
 // of the game it is proven on (the first is the one a proof runs on unless told otherwise), the
 // command that deploys to one and the command that reads the verdict of a script from one.
+//
+// `check.change` says what the check of one change is, so that a change does not pay for the
+// whole check each time its code moves (check.js): the commands that `always` run, the ones that
+// run `when` the change `touches` a path (`{files}` in a command is replaced by the files that
+// matched and still exist), and the paths that are shared, where a change runs the `whole` check.
+// A file of the change that no rule names runs the whole check too: what nobody wrote a rule for
+// is never left unchecked. A rule with no `run` says its paths need nothing but `always`.
 //
 // `handoff` is the folder where the note of a pause is kept (pause.js), from the root of the
 // repository the session is in: `docs/handoff` when the project names none.
@@ -139,6 +150,18 @@ function ports(dir) {
 function checkCommand(dir) {
   const c = project(dir).values.check;
   return isObject(c) && filled(c.command) ? c.command.trim() : null;
+}
+
+// What the project says the check of one change is: { always, when: [{ touches, run }], whole },
+// or null when it names none, or names nothing to run: every check is then the full one.
+function checkOfChange(dir) {
+  const c = project(dir).values.check;
+  const s = isObject(c) && isObject(c.change) ? c.change : null;
+  if (!s) return null;
+  const words = (v) => (Array.isArray(v) ? v.filter(filled).map((w) => w.trim()) : []);
+  const always = words(s.always);
+  const when = (Array.isArray(s.when) ? s.when : []).filter(isObject).map((r) => ({ touches: words(r.touches), run: words(r.run) })).filter((r) => r.touches.length);
+  return always.length || when.some((r) => r.run.length) ? { always, when, whole: words(s.whole) } : null;
 }
 
 // How the project says its changes are proven: { driver, script, clients, deploy, reader }.
@@ -297,4 +320,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, mainOf, sameDir, worktree, WORKTREE, ports, PORT_NAME, isPort };
+module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, mainOf, sameDir, worktree, WORKTREE, ports, PORT_NAME, isPort };

@@ -70,6 +70,7 @@ const MAX_FIX_CRITERIA = 3;
 const MAX_FIX_LINES = 60;
 const RECENT_DAYS = 7;
 const config = require('./lib/config.js');
+const { glob } = require('./lib/glob.js');
 const tech = require('./lib/tech.js');
 const standards = require('./lib/standards.js');
 const copies = require('./lib/copies.js');
@@ -235,18 +236,6 @@ function start(root, o) {
   // commits, and nobody had a rule to cite. Moving it to English took two phases.
   lines.push.apply(lines, config.forWork(config.home(root, o.project), ['builder']));
   return { code: 0, lines };
-}
-
-// `**` crosses folders, `*` stays inside one.
-function glob(g) {
-  let re = '';
-  for (let i = 0; i < g.length; i++) {
-    if (g[i] !== '*') { re += g[i].replace(/[.+?^${}()|[\]\\]/g, '\\$&'); continue; }
-    if (g[i + 1] !== '*') { re += '[^/]*'; continue; }
-    i++;
-    if (g[i + 1] === '/') { re += '(?:.*/)?'; i++; } else re += '.*';
-  }
-  return new RegExp('^' + re + '$');
 }
 
 // The other changes whose records live in this checkout: a build on another branch that still
@@ -514,7 +503,7 @@ function close(root, o) {
       (walked.length ? 'then the ' + (inGame ? 'proof in the game' : 'walk') + ' of ' + walked.join(', ') + ' with those same criteria, ' : 'no ' + (inGame ? 'proof in the game, because no criterion is seen there, ' : 'walk, because no criterion is seen in the application, ')) + 'then the delivery.');
     return { code: 0, lines };
   }
-  lines.push('Build: CLOSED - ' + run.criteria.filter((c) => needsTest(c) && proven(run.slices[c.id])).length + ' criteria with a test seen red and then green; the full check is green.' +
+  lines.push('Build: CLOSED - ' + run.criteria.filter((c) => needsTest(c) && proven(run.slices[c.id])).length + ' criteria with a test seen red and then green; ' + (cover.change ? 'the check of this change is green, and the full check did not run.' : 'the full check is green.') +
     (leaning.length ? ' Covered by another slice, test never seen failing: ' + leaning.join(', ') + '.' : '') +
     (walked.length ? (inGame ? ' For the owner, in the game: ' : ' For the walk: ') + walked.join(', ') + '.' : ''));
   lines.push(inGame ? 'Next: the review, then the proof in the game. Nobody has read this code or seen the addon run yet.' : 'Next: the review, then the walk. Nobody has read this code or used the application yet.');

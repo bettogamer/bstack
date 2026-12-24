@@ -110,8 +110,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/check.js" --quick --repo <product repository
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" close --repo <product repository>
 ```
 
-The quick check is enough here: the full one runs in the pull request, and nothing is merged
-before it is green. When `close` says the fix outgrew the route, do not trim the change to fit.
+The quick check is enough here: the pull request runs the checks the project set for it, and
+nothing is merged before they are green. When `close` says the fix outgrew the route, do not trim the change to fit.
 
 ## 5. One reader
 

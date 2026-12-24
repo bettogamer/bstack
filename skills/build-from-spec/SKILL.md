@@ -115,6 +115,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/check.js" --repo <product repository>
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" close --repo <product repository>
 ```
 
+Where the project says what the check of one change is, add `--base <remote>/<base branch>`
+unless the change is in a copy made by `worktree.js`, as the `run-checks` skill says.
 The check is long: run it in the background. What `close` names as missing goes back to a
 builder; you do not record a red or a green for work you did not see.
 

@@ -54,6 +54,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/proof.js" start --criteria <file.md> --proje
 ```
 
 Skip the check when `check.js --status` is already green; a long one runs in the background.
+When it does run, it takes the `--base` the `run-checks` skill names.
 Add `--viewports` only when the recipe names other viewports than phone and desktop, and
 `--clients` only when the change touches what differs in another client of the game.
 

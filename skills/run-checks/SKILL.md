@@ -21,6 +21,19 @@ Run it yourself, never through a subagent. A long one runs in the background.
   luac and luacheck look at those alone. `--only luac,luacheck` runs only those stages. A part
   of the chain leaves no record, so it runs whole before a commit, a proof and a pull request.
 
+In a project that says what the check of one change is (`check.change` in `.claude/bstack.json`),
+the script runs that and not the full check: what always runs, and what the files of the change
+ask for.
+
+- Outside a copy made by `worktree.js`, add `--base <remote>/<base branch>`: what the change
+  departs from. Without it nothing says what the change touches, and the full check runs.
+- `Change:` says which files it read, or why the full check ran all the same: a file the project
+  calls shared, or one no rule names. Tell the owner about a file no rule names: the rule is
+  theirs to write, and you do not write it to make a check shorter.
+- `Ran:` and `Not run:` say what ran and what was left out. When you report, say what was not run.
+- `--full` runs the full check whatever the project says. It is not what closes a change: it is
+  what runs on the base branch once a change lands and before anything is published.
+
 In a project that lists its ports (`ports` in `.claude/bstack.json`) the script gives what it
 runs the ports of the copy it runs in: write no port in front of the command. When a `Ports:`
 line says a program holds one, the full check did not run. Stop that program only when this

@@ -195,7 +195,7 @@ function page(g, own) {
   if (g.fix) {
     lines.push('You asked: "' + one(g.run.asked) + '"', '', 'It was understood as:');
     for (const c of g.criteria) lines.push('- ' + c.id + ': ' + one(c.text));
-    lines.push('', 'This is a fix and took the short route: nobody approved a spec, one reader read it for what it breaks instead of three, and the full check runs only in this pull request' +
+    lines.push('', 'This is a fix and took the short route: nobody approved a spec, one reader read it for what it breaks instead of three, and it passed the quick check alone, not the full one' +
       (g.noWalk ? '. Nobody walked the application: the fix was written down as something no user sees.' : '.'), '');
   }
   lines.push.apply(lines, yours.length ? yours : ['Nothing waits for you: no decision taken alone, no finding left open, no note from the walk.']);
@@ -262,6 +262,9 @@ function open(root, o, gh) {
   if (git(root, ['fetch', '--quiet', o.remote, o.base]).status !== 0) bad.push('`git fetch ' + o.remote + ' ' + o.base + '` failed: the base cannot be read');
   else {
     const baseRef = o.remote + '/' + o.base;
+    // The check of a change read what it touches from a base: it has to be the one this merges into.
+    const off = g.on ? null : checks.offBase(root, baseRef);
+    if (off) bad.push(off);
     behind = Number(gitOut(root, ['rev-list', '--count', 'HEAD..' + baseRef]) || 0);
     if (behind > 0 && git(root, ['merge-tree', '--write-tree', '--name-only', baseRef, 'HEAD']).status === 1) {
       bad.push('"' + baseRef + '" moved ' + behind + ' commit(s) ahead and no longer merges without conflicts. Bringing it in makes new code: merge it into the branch, then the check and a new walk');
@@ -286,7 +289,7 @@ function open(root, o, gh) {
   const pr = prOf(root, gh, repo, branch) || {};
   const now = o.now || new Date();
   const earlier = read(root);
-  write(root, { state: 'open', branch, kind: g.fix ? builds.FIX : 'change', specFile: g.run && !g.fix ? g.run.specFile : null, remote: o.remote, base: o.base, on: g.on || null, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, at: now.toISOString(),
+  write(root, { state: 'open', branch, kind: g.fix ? builds.FIX : 'change', specFile: g.run && !g.fix ? g.run.specFile : null, remote: o.remote, base: o.base, on: g.on || null, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, checked: g.check.change ? checks.CHANGE : 'full', at: now.toISOString(),
     reruns: earlier && earlier.branch === branch && earlier.sha === headOf(root) ? earlier.reruns || 0 : 0 });
   const lines = ['PR: ' + (again ? 'UPDATED' : 'OPENED') + ' - ' + (pr.url || r.out.split('\n').pop()) + '  ("' + branch + '" into "' + against + '" of ' + repo + ').'];
   if (g.on) lines.push('Stacked: it is opened against the branch of ' + g.on.url + ', which has not landed, so its page and its checks are of this change alone. It cannot merge before that one: `merge` moves it to "' + o.base + '" once that one has landed.');
@@ -497,6 +500,8 @@ function landed(root, o, gh) {
   const marked = d.specFile ? specs.markLanded(d.specFile, d.landedAt.slice(0, 10), d.url) : false;
   const lines = ['PR: LANDED - ' + d.url + ' is in "' + baseRef + '" as ' + commit.slice(0, 8) + '.'];
   if (marked) lines.push('Spec: ' + d.specFile + ' now carries a `Landed:` line. Commit it where the spec lives: that line is how every other copy of the project knows this change is in.');
+  // The whole product was never checked with this change in it: somebody has to look, now.
+  if (d.checked === checks.CHANGE) lines.push('Full check: this change was delivered on the check of the change alone, so the full check has not run with it in "' + baseRef + '". Where the project runs it on every merge, read the run of ' + commit.slice(0, 8) + ' (`gh run list --commit ' + commit + ' -R ' + d.repo + '`) and tell the owner the moment one is red. Where it does not, tell the owner it is owed before anything is published: `check.js --full` on "' + d.base + '" runs it.');
   if (marked === null) lines.push('Spec: ' + d.specFile + ' could not be marked as landed (it cannot be read, or has no `Spec:` line). Until it carries a `Landed:` line, `next.js` offers it again.');
   const verdict = phaseVerdict(root, d, now);
   if (verdict) lines.push(verdict);

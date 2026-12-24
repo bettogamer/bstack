@@ -145,3 +145,16 @@ test('the note of a pause goes in docs/handoff unless the project names another 
   assert.strictEqual(config.handoff(project({ '.claude/bstack.json': { handoff: ' notes/pause/ ' } })), 'notes/pause');
   assert.strictEqual(config.handoff(project({ '.claude/bstack.json': { handoff: ['x'] } })), 'docs/handoff');
 });
+
+test('the check of one change is read as the project wrote it, and is nothing when it names nothing to run', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-config-change-'));
+  const write = (value) => { fs.mkdirSync(path.join(dir, '.claude'), { recursive: true }); fs.writeFileSync(path.join(dir, '.claude', 'bstack.json'), JSON.stringify(value)); };
+  write({});
+  assert.strictEqual(config.checkOfChange(dir), null);
+  write({ check: { command: 'make check' } });
+  assert.strictEqual(config.checkOfChange(dir), null);
+  write({ check: { change: { always: [' pnpm check ', '', 3], when: [{ touches: ['api/**'], run: ['pnpm it'] }, { touches: [], run: ['never'] }, 'odd', { touches: ['web/**'] }], whole: ['pnpm-lock.yaml'] } } });
+  assert.deepStrictEqual(config.checkOfChange(dir), { always: ['pnpm check'], when: [{ touches: ['api/**'], run: ['pnpm it'] }, { touches: ['web/**'], run: [] }], whole: ['pnpm-lock.yaml'] });
+  write({ check: { change: { when: [{ touches: ['web/**'] }], whole: ['x'] } } });
+  assert.strictEqual(config.checkOfChange(dir), null);
+});
