@@ -158,6 +158,22 @@ test('outside a repository, on no branch and with a command it does not know, it
   assert.deepStrictEqual([cli.status, cli.stdout.startsWith('Handoff: NOT STARTED - ')], [1, true]);
 });
 
+// The owner, 2026-12-24: the note of other work was named after a fix nobody was making any more.
+test('no note is started on the branch of a change the owner said to drop', () => {
+  const builds = require('../scripts/build.js');
+  const root = repo('bstack-pause-dropped-');
+  sh(root, ['checkout', '-q', '-b', 'fix-old']);
+  const build = (...args) => builds.build(builds.parseArgs(['--repo', root].concat(args)), () => ({ status: 1, output: '' }));
+  assert.strictEqual(build('fix', '--asked', 'the total is wrong', '--expect', 'the total is 10', '--proof', 'unit').code, 0);
+  assert.strictEqual(go(root, 'start').code, 0);
+  assert.strictEqual(build('drop', '--asked', 'suéltalo').code, 0);
+  const r = go(root, 'start');
+  assert.strictEqual(r.code, 1);
+  assert.match(r.lines[0], /^Handoff: NOT STARTED - .* is on "fix-old", the branch of a change that was dropped on \d{4}-\d\d-\d\d at the owner's request: a note named after it would be handed on as that change\. Switch it to the branch new work starts from/);
+  sh(root, ['checkout', '-q', 'main']);
+  assert.strictEqual(go(root, 'start').code, 0);
+});
+
 test('the project names another folder for its notes, and start and check use it', () => {
   const root = repo('bstack-pause-');
   writeJson(path.join(root, '.claude', 'bstack.json'), { handoff: 'notes/pause' });

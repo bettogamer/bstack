@@ -44,7 +44,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" fix --asked "<the owner's words>" 
   only what was broken, it is a change: say so, and it goes through `write-spec`.
 - When the script says another change is under way in this checkout, never move or remove that
   change's work to make room: the fix goes in a copy of its own, or waits where the project says
-  `never`.
+  `never`. If that change looks dead, say why and ask the owner: dropping it is theirs to say.
+- A fix the owner says to drop (the fault was not there, they changed their mind) is closed with
+  `build.js drop`, as the `whats-next` skill says in its section on a change the owner drops.
 - When the script lists changes that landed in the last days and users are hitting the fault
   now, ask the owner one question before the reproduction: revert first, or fix forward? Say
   which change you think brought it and why, what the page of that pull request said about its
@@ -70,7 +72,7 @@ When it will not fail here, find what is different where it failed before you st
 Each of those ends in a reproduction or is ruled out by what you ran, and you say which. If
 none reproduces it, stop. Tell the owner what you ruled out and the one thing that would show
 it next time (a line of log to add, the file, the account): adding that line is a change of
-its own, and they decide. Do not read code to build a theory in place of a reproduction, and
+its own, and they decide. The fix stays open until they say to go on or to drop it. Do not read code to build a theory in place of a reproduction, and
 do not fix something nearby because it looks wrong.
 
 ## 3. The cause, then the least code

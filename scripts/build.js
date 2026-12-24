@@ -14,6 +14,7 @@
 //   node build.js green --criterion <ID> [--repo <dir>] [-- <command>]
 //   node build.js covered --criterion <ID> --by <ID> [--repo <dir>] -- <command>
 //   node build.js close [--repo <dir>]
+//   node build.js drop --asked "<the owner's words>" [--repo <dir>]
 //   node build.js --status [--repo <dir>]
 //
 // A fix has no spec: what the owner reported is the request, and the reproduction is the
@@ -35,6 +36,16 @@
 // copy, the main checkout staying on its base branch; `when-needed`, only while another change
 // is under way in the checkout; `never`, and the second change waits for the first to land.
 // A change already under way in the main checkout goes on there until it lands.
+//
+// A change ends when it lands or when the owner says to drop it. `drop` is the way out of the
+// second: only at their request, with their words. It keeps what was never committed as one
+// patch, moves the records of the change next to the ones of what landed (`dropped/` in the git
+// directory) and from then on no script counts it as under way. It deletes nothing that would be
+// lost: the files stay where they are, and the branch stays while it holds a commit that no
+// other branch and no remote holds, which it names. `worktree.js remove` then takes its copy.
+// DNexus, 2026-12-23: a fix whose fault was not there left its copy through a patch made by
+// hand, `git worktree remove --force` and `git branch -D`; another, delivered by other pull
+// requests, held the main checkout for a day, and every script named it as the change under way.
 //
 // A project that lists its ports (`ports` in .claude/bstack.json, lib/ports.js): the command of
 // `red`, `green` and `covered` gets the ports of the copy it runs in, as variables, so nobody
@@ -66,6 +77,13 @@ const ports = require('./lib/ports.js');
 // A file that is a test or belongs to one: it does not count towards the size of a fix.
 // What each technology adds to a fix, read by whoever makes one.
 const knowledge = (kind) => path.join(__dirname, '..', 'tech', kind, 'fix.md');
+// The records of one change in the folder of a checkout, each under the name of its step. The
+// notes of the walks and what was kept of other changes are of the repository, and stay.
+const OF_A_CHANGE = ['build.json', 'fix.md', 'check.json', 'review.json', 'review-run.json', 'review', 'proof.json', 'proof-run.json', 'proof', 'pr.json', 'pr-body.md'];
+const OF_A_DELIVERY = ['pr.json', 'pr-body.md'];
+const DROPPED = 'dropped';
+const PATCH = 'uncommitted.patch';
+const SHOWN = 5;
 const TEST_FILE = /(?:^|\/)(?:e2e|tests?|__tests__|__mocks__|__snapshots__|fixtures)\/|\.(?:test|spec)\.[a-z]+$|\.snap$/i;
 
 function git(root, args) {
@@ -85,6 +103,13 @@ const branchOf = (root) => git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
 const hasBranch = (root, name) => git(root, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + name]) !== null;
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return null; } };
 const one = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const writeJson = (f, value) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(value, null, 2) + '\n'); };
+// What `drop` left written in a checkout about the change the owner said to drop from it:
+// { branch, at, asked, kept, sha, tree, files, patch }, or null. It says nothing of another branch.
+const droppedFile = (root) => { const f = file(root); return f === null ? null : path.join(path.dirname(f), DROPPED + '.json'); };
+const dropped = (root) => { const f = droppedFile(root); return f === null ? null : readJson(f); };
+// A build opened on the branch of a change that was dropped takes it up again.
+const takenUp = (root, branch) => { const gone = dropped(root); if (gone && gone.branch === branch) fs.rmSync(droppedFile(root), { force: true }); };
 // The fix being made on this branch, or null.
 const fixOn = (root) => { const run = read(root); return run && run.kind === FIX && run.branch === branchOf(root) ? run : null; };
 
@@ -148,11 +173,12 @@ function needsCopy(root, o) {
   if (config.worktree(config.home(root, o.project)) !== 'always' || !copies.isMain(root)) return null;
   return 'this is the main checkout of ' + root + ', which stays on its base branch: this project builds every change in a copy of its own (' + NAMED + ' is `always`), so that a pull request waiting for its checks holds nothing else back. ' + ADD + '. Then run this again with `--repo <the copy>`.';
 }
+const DROP = 'If the owner says to drop it, `build.js drop --asked "<their words>"` closes it and keeps its records and what was never committed; never delete its branch or its records by hand to make room.';
 // What to do with a second change while another holds the checkout.
 function elsewhere(root, o, what) {
   return config.worktree(config.home(root, o.project)) === 'never'
-    ? 'This project works on one change at a time (' + NAMED + ' is `never`): that one lands first, and `pr.js landed` records it. If it was abandoned, delete its branch.'
-    : what + ' in a copy of its own, which keeps its own records: ' + ADD + '. If that change already landed, `pr.js landed` records it; if it was abandoned, delete its branch.';
+    ? 'This project works on one change at a time (' + NAMED + ' is `never`): that one lands first, and `pr.js landed` records it. ' + DROP
+    : what + ' in a copy of its own, which keeps its own records: ' + ADD + '. If that change already landed, `pr.js landed` records it. ' + DROP;
 }
 
 function start(root, o) {
@@ -195,6 +221,7 @@ function start(root, o) {
   const now = o.now || new Date();
   write(root, { state: 'open', branch, specFile, spec: kind.kind, startedAt: before && Object.keys(kept).length ? before.startedAt : now.toISOString(),
     criteria: criteria.map((c) => ({ id: c.id, text: c.text, proof: c.proof || '', mark: mark(c) })), slices: kept });
+  takenUp(root, branch);
 
   const lines = ['Build opened on "' + branch + '" from ' + specFile + ' (' + criteria.length + ' criteria).'];
   lines.push.apply(lines, ledger(read(root)));
@@ -309,6 +336,7 @@ function fix(root, o) {
   const limits = fixLimits(o.project ? path.resolve(o.project) : root);
   write(root, { kind: FIX, state: 'open', branch, specFile: note, asked, base: same ? before.base : git(root, ['rev-parse', 'HEAD']), limits,
     startedAt: same ? before.startedAt : now.toISOString(), criteria: criteria.map((c) => ({ id: c.id, text: c.text, proof: c.proof || '', mark: mark(c) })), slices: kept });
+  takenUp(root, branch);
 
   const lines = ['Fix opened on "' + branch + '" (' + criteria.length + ' criteria). The owner asked: "' + asked + '"'];
   lines.push.apply(lines, ledger(read(root)));
@@ -493,6 +521,132 @@ function close(root, o) {
   return { code: 0, lines };
 }
 
+// The commits of a branch that no other branch and no remote holds, newest first:
+// ['a1b2c3d fix: the total']. Deleting the branch loses them. null when git could not say: a
+// branch is never deleted on an answer nobody got. The other refs are named one by one, so that
+// no pattern decides which of them counts.
+function onlyOn(root, branch) {
+  const mine = 'refs/heads/' + branch;
+  const refs = git(root, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']);
+  if (refs === null || git(root, ['rev-parse', '--verify', '--quiet', mine]) === null) return null;
+  const others = refs.split(/\r?\n/).filter((r) => r && r !== mine);
+  const r = spawnSync(bin('git'), ['log', '--format=%h %s', '--stdin'], { cwd: root, encoding: 'utf8', input: [mine].concat(others.map((x) => '^' + x)).join('\n') + '\n', maxBuffer: 64 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout.split(/\r?\n/).filter(Boolean) : null;
+}
+
+// Keeps what was never committed in `root` as one patch in the folder `dir`, the files git
+// does not track yet included: { tree, files, patch }, or { error }. Nothing in `root` changes.
+function keep(root, dir) {
+  const tree = checks.workingTree(root);
+  const head = checks.headTree(root);
+  if (tree === null || head === null) return { error: 'git could not describe the code as it is on disk' };
+  if (tree === head) return { tree, files: [], patch: null };
+  const files = (git(root, ['-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', 'HEAD', tree]) || '').split('\n').filter(Boolean);
+  const patch = path.join(dir, PATCH);
+  fs.mkdirSync(dir, { recursive: true });
+  const r = spawnSync(bin('git'), ['diff', '--binary', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', '--output=' + patch, 'HEAD', tree], { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0 || !fs.existsSync(patch) || fs.statSync(patch).size === 0) return { error: '`git diff` wrote no patch' };
+  return { tree, files, patch };
+}
+
+function move(from, to) {
+  try { fs.renameSync(from, to); } catch (_) { fs.cpSync(from, to, { recursive: true }); fs.rmSync(from, { recursive: true, force: true }); }
+}
+
+// What a branch would lose if it were deleted, as words, or null when it would lose nothing.
+function wouldLose(only) {
+  if (only === null) return 'git could not say whether another branch or a remote holds its commits';
+  if (!only.length) return null;
+  return 'it holds ' + only.length + ' commit(s) that no other branch and no remote holds (' + only.slice(0, SHOWN).join('; ') + (only.length > SHOWN ? '; and ' + (only.length - SHOWN) + ' more' : '') + ')';
+}
+const THEIRS = (branch) => 'Deleting it loses them, and that is another thing for the owner to say, by its name (`git branch -D ' + branch + '`)';
+
+function drop(root, o) {
+  const what = 'NOT DROPPED';
+  const from = path.dirname(file(root));
+  const here = branchOf(root);
+  const run = read(root);
+  const d = readJson(path.join(from, 'pr.json'));
+  const made = copies.isMain(root) ? null : copies.of(root);
+  const landed = (name) => Boolean(d && d.state === 'landed' && d.branch === name);
+  // The change of this checkout: the one its build is of, the one it delivered, or the one its
+  // copy was made for and nothing was opened in yet.
+  const branch = run && !landed(run.branch) ? run.branch : d && d.state !== 'landed' ? d.branch : made && !landed(made.branch) ? made.branch : null;
+  if (branch === null) {
+    return refused(what, d && d.state === 'landed'
+      ? 'the change of ' + root + ', "' + d.branch + '", landed (' + d.url + '): it is over, and there is nothing to drop. The copy of a change that landed goes with `worktree.js remove`.'
+      : 'no record of ' + root + ' says a change is under way here, so there is nothing to drop. `next.js` says what each copy of the product holds.');
+  }
+  // A copy keeps the record of what it was made for after its change is dropped.
+  const gone = dropped(root);
+  if (gone && gone.branch === branch && !run && !(d && d.branch === branch)) {
+    return refused(what, 'the change of "' + branch + '" was already dropped on ' + String(gone.at).slice(0, 10) + ', and its records are in ' + gone.kept + '. `worktree.js remove --repo ' + root + '` removes its copy.');
+  }
+  const asked = one(o.asked);
+  if (!asked) return refused(what, '`drop` needs --asked "<what the owner said, in their words>": a change is dropped only when they ask for it, and their words are kept with its records. When you think a change is dead, say why and ask.');
+  const delivery = d && d.branch === branch ? d : null;
+  if (delivery && delivery.state === 'merged') return refused(what, 'its pull request ' + delivery.url + ' is merged: the change landed, it was not dropped. `pr.js landed` records it.');
+
+  const now = o.now || new Date();
+  const at = now.toISOString();
+  const name = String(branch).replace(/[^\w.-]+/g, '-') + '-' + at.slice(0, 10);
+  const shelf = path.join(checks.recordDirs(root).common, DROPPED);
+  let kept = path.join(shelf, name);
+  for (let n = 2; fs.existsSync(kept); n++) kept = path.join(shelf, name + '-' + n);
+  fs.mkdirSync(kept, { recursive: true });
+
+  // What was never committed is kept before a record moves. Only where the checkout is on the
+  // branch of the change: on another branch, what is on disk is not of it.
+  let saved = { tree: null, files: [], patch: null };
+  if (here === branch) {
+    saved = keep(root, kept);
+    if (saved.error) {
+      fs.rmSync(kept, { recursive: true, force: true });
+      return refused(what, 'what is not committed in ' + root + ' could not be kept as a patch (' + saved.error + '), so nothing was moved. Commit it on the branch or put it away, then run `drop` again.');
+    }
+  }
+  for (const n of OF_A_CHANGE) {
+    // A delivery left here from another branch is of another change.
+    if (OF_A_DELIVERY.includes(n) && d && !delivery) continue;
+    if (fs.existsSync(path.join(from, n))) move(path.join(from, n), path.join(kept, n));
+  }
+  if (made && fs.existsSync(copies.file(root))) fs.copyFileSync(copies.file(root), path.join(kept, 'worktree.json'));
+
+  const exists = hasBranch(root, branch);
+  const sha = exists ? git(root, ['rev-parse', 'refs/heads/' + branch]) : null;
+  const record = { branch, at, asked, kept, sha, tree: saved.tree, files: saved.files, patch: saved.patch };
+  writeJson(path.join(kept, DROPPED + '.json'), record);
+  writeJson(droppedFile(root), record);
+
+  const lines = ['Build: DROPPED - the change of "' + branch + '" in ' + root + ', at the owner\'s request: "' + asked + '". Its records are kept in ' + kept + ', and no script counts it as under way any more.'];
+  if (saved.files.length) {
+    lines.push('Kept: ' + saved.files.length + ' file(s) that were never committed, as ' + saved.patch + ' (`git apply` on ' + String(sha).slice(0, 8) + ' brings them back): ' +
+      saved.files.slice(0, 8).join(', ') + (saved.files.length > 8 ? ' and ' + (saved.files.length - 8) + ' more' : '') + '. They are still in ' + root + ', as they were.');
+  }
+  if (delivery) lines.push('PR: ' + delivery.url + ' is still open as far as its record says, and a pull request that is open can be merged. Tell the owner: closing it is theirs to ask for (`gh pr close ' + delivery.number + ' -R ' + delivery.repo + '`).');
+  const all = copies.list(root);
+  const on = exists ? copies.departing(copies.mainOf(root), branch) : [];
+  const built = on.map((c) => c.dir + ' ("' + c.branch + '")').join(' and ');
+  if (on.length) lines.push('Stacked: ' + built + ' build' + (on.length === 1 ? 's' : '') + ' on this change, and cannot land while it does not. Tell the owner: whether ' + (on.length === 1 ? 'it' : 'each') + ' is dropped too or made again from the base is theirs to say.');
+  if (run && run.kind !== FIX) lines.push('Spec: ' + run.specFile + ' is still approved, so `next.js` offers it again as a change to build. If the owner dropped what it asks for and not only this attempt, ask what becomes of the spec.');
+
+  const holder = exists ? all.find((c) => c.branch === branch && !c.gone) : null;
+  const lost = exists ? wouldLose(onlyOn(root, branch)) : null;
+  if (!exists) lines.push('Branch: "' + branch + '" is no longer there.');
+  else if (holder && lost) lines.push('Branch: "' + branch + '" stays' + (holder.main ? '' : ', also once its copy is removed') + ': ' + lost + '. ' + THEIRS(branch) + '.');
+  else if (holder && holder.main) lines.push('Branch: "' + branch + '" holds no commit that another branch or a remote does not hold: once this checkout is off it, `git branch -D ' + branch + '` loses nothing.');
+  else if (holder) lines.push('Branch: "' + branch + '" holds no commit that another branch or a remote does not hold: it goes with its copy.');
+  else if (on.length) lines.push('Branch: "' + branch + '" stays: ' + built + ' depart' + (on.length === 1 ? 's' : '') + ' from it.');
+  else if (lost) lines.push('Branch: "' + branch + '" stays: ' + lost + '. ' + THEIRS(branch) + '.');
+  else lines.push(spawnSync(bin('git'), ['branch', '-D', branch], { cwd: root, encoding: 'utf8' }).status === 0
+    ? 'Branch: "' + branch + '" is deleted: every commit of it is in another branch or in a remote.'
+    : 'Branch: "' + branch + '" stays: git refused to delete it.');
+
+  if (holder && !holder.main) lines.push('Next: stop what you started in ' + holder.dir + ' (a server, a watcher), then `worktree.js remove --repo ' + holder.dir + '` from another folder. It removes the copy, keeps again what is not committed by then, and gives its ports back.');
+  else if (holder) lines.push('Next: switch ' + holder.dir + ' to the branch new work starts from, as the recipe `build-<app>` says. While it stays on "' + branch + '", `next.js` says so and `pause.js` starts no note there.');
+  return { code: 0, lines };
+}
+
 // For the review: what the build recorded for this branch, or null.
 function recordFor(root) {
   const run = read(root);
@@ -505,6 +659,8 @@ function build(o, run_) {
   if (!root) return { code: 1, lines: ['Build: ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
   if (o.status) {
     const run = read(root);
+    const gone = run ? null : dropped(root);
+    if (gone && gone.branch === branchOf(root)) return { code: 1, lines: ['Build: DROPPED - the change of "' + gone.branch + '" was dropped on ' + String(gone.at).slice(0, 10) + ' at the owner\'s request ("' + gone.asked + '"). Its records are in ' + gone.kept + '.'] };
     if (!run) return { code: 1, lines: ['Build: NONE - no build has been opened in ' + root + '.'] };
     const closed = run.state === 'closed' && run.branch === branchOf(root) && checks.sameCode(root, run.tree, checks.headTree(root));
     return { code: closed ? 0 : 1, lines: ledger(run).concat(['Build: ' + (closed ? 'CLOSED' : run.state === 'closed' ? 'CLOSED EARLIER - the code or the branch changed since' : 'OPEN') +
@@ -516,7 +672,8 @@ function build(o, run_) {
   if (o.command === 'green') return green(root, o, run_);
   if (o.command === 'covered') return covered(root, o, run_);
   if (o.command === 'close') return close(root, o);
-  return { code: 1, lines: ['Build: unknown command "' + o.command + '". Use start, fix, red, green, covered, close or --status.'] };
+  if (o.command === 'drop') return drop(root, o);
+  return { code: 1, lines: ['Build: unknown command "' + o.command + '". Use start, fix, red, green, covered, close, drop or --status.'] };
 }
 
 if (require.main === module) {
@@ -525,4 +682,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { build, parseArgs, needsTest, recordFor, read, file, commandLine, fixOn, fixLimits, glob, FIX, TEST_FILE };
+module.exports = { build, parseArgs, needsTest, recordFor, read, file, commandLine, fixOn, fixLimits, glob, dropped, keep, onlyOn, wouldLose, THEIRS, FIX, TEST_FILE, OF_A_CHANGE };

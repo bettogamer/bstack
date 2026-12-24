@@ -339,3 +339,150 @@ test('a branch that was already there is read before its copy is made, and the l
   assert.match(last(go(t, 'add', '--branch', 'fix-e', '--base', 'main')), /NOT ADDED - "fix-e" already exists and shares no history with "main"/);
   assert.strictEqual(fs.existsSync(dirOf('fix-e')), false);
 });
+
+// DNexus, 2026-12-23 and 24: two changes the owner gave up had no way out. A fix whose fault was
+// not there left its copy through a patch made by hand, `git worktree remove --force` and
+// `git branch -D`; one that other pull requests had already delivered held the main checkout for
+// a day, and every script named it as the change under way.
+const fixIn = (root, project, ...more) => builds.build(builds.parseArgs(['--repo', root, '--project', project, 'fix', '--asked', 'the total is wrong', '--expect', 'the total is 10', '--proof', 'unit'].concat(more)), () => ({ status: 1, output: '' }));
+const drop = (root, ...args) => builds.build(Object.assign(builds.parseArgs(['--repo', root, 'drop'].concat(args)), { now: new Date('2026-12-24T12:00:00.000Z') }), () => ({ status: 1, output: '' }));
+
+test('a fix the owner says to drop leaves its copy with what was never committed kept as a patch, and its branch goes when nothing of it would be lost', () => {
+  const t = setup();
+  go(t, 'add', '--branch', 'fix-a', '--base', 'main', '--remote', 'fork');
+  const a = path.join(path.dirname(t.root), 'shop-worktrees', 'fix-a');
+  assert.strictEqual(fixIn(a, t.project).code, 0);
+  fs.writeFileSync(path.join(a, 'total.test.js'), 'assert(total() === 10);\n');
+  fs.writeFileSync(path.join(a, 'package.json'), fs.readFileSync(path.join(a, 'package.json'), 'utf8') + '\n');
+  assert.match(text(from(a, t, 'remove')), /stays.*an open fix.*or that the owner said to drop.*`build\.js drop --asked "<their words>" --repo .*fix-a`/);
+  assert.match(last(drop(a)), /NOT DROPPED.*needs --asked.*only when they ask/);
+  assert.strictEqual(fs.existsSync(builds.file(a)), true, 'a refusal moves nothing');
+
+  const r = drop(a, '--asked', 'olvídalo, ese fallo no existe');
+  assert.strictEqual(r.code, 0, text(r));
+  const kept = path.join(t.root, '.git', 'bstack', 'dropped', 'fix-a-2026-12-24');
+  assert.match(r.lines[0], /^Build: DROPPED - the change of "fix-a" in .*at the owner's request: "olvídalo, ese fallo no existe"\. Its records are kept in .*dropped.fix-a-2026-12-24, and no script counts it as under way/);
+  assert.match(text(r), /Kept: 2 file\(s\) that were never committed, as .*uncommitted\.patch.*: package\.json, total\.test\.js\. They are still in /);
+  assert.match(text(r), /Branch: "fix-a" holds no commit that another branch or a remote does not hold: it goes with its copy\./);
+  assert.match(last(r), /^Next: stop what you started in .*fix-a .*`worktree\.js remove --repo .*fix-a` from another folder/);
+  assert.strictEqual(builds.read(a), null, 'the copy holds no open record any more');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(kept, 'build.json'), 'utf8')).asked, 'the total is wrong');
+  assert.deepStrictEqual(['fix.md', 'worktree.json', 'dropped.json'].map((n) => fs.existsSync(path.join(kept, n))), [true, true, true]);
+  assert.strictEqual(fs.existsSync(path.join(a, 'total.test.js')), true, 'nothing on disk was touched');
+  assert.match(last(drop(a, '--asked', 'otra vez')), /NOT DROPPED.*"fix-a" was already dropped on 2026-12-24.*`worktree\.js remove --repo .*fix-a` removes its copy/);
+  assert.match(last(builds.build(builds.parseArgs(['--repo', a, '--status']))), /^Build: DROPPED - the change of "fix-a" was dropped on 2026-12-24 at the owner's request/);
+
+  assert.match(text(go(t, 'list')), /fix-a"  dropped on 2026-12-24 at the owner's request \("olvídalo, ese fallo no existe"\), 2 file\(s\) not committed[\s\S]*1 cop.*0 of changes that landed, 1 of changes that were dropped \(`remove --repo <the copy>` removes each\), 0 under way/);
+  assert.match(text(go(t, 'remove', '--landed')), /stays .*fix-a - dropped on.*`remove --landed` takes only what landed: `worktree\.js remove --repo .*fix-a` removes this one/);
+  assert.strictEqual(fs.existsSync(a), true);
+
+  // What was written after the drop is kept too, before the folder goes.
+  fs.writeFileSync(path.join(a, 'later.txt'), 'written after the drop\n');
+  const gone = from(a, t, 'remove');
+  assert.strictEqual(gone.code, 0, text(gone));
+  assert.match(text(gone), /removed .*fix-a - dropped on 2026-12-24.*Records kept in .*dropped.fix-a-2026-12-24\. What was not committed \(.*later\.txt.*\) is kept as .*uncommitted\.patch.*Its branch "fix-a" is deleted: every commit of it is in another branch or in a remote\./);
+  assert.strictEqual(fs.existsSync(a), false);
+  assert.strictEqual(spawnSync(GIT, ['rev-parse', '--verify', '--quiet', 'refs/heads/fix-a'], { cwd: t.root }).status !== 0, true);
+  // The patch brings back the three files on the commit the copy was on.
+  sh(t.root, ['apply', path.join(kept, 'uncommitted.patch')]);
+  assert.strictEqual(fs.readFileSync(path.join(t.root, 'total.test.js'), 'utf8'), 'assert(total() === 10);\n');
+  assert.strictEqual(fs.readFileSync(path.join(t.root, 'later.txt'), 'utf8'), 'written after the drop\n');
+  assert.match(sh(t.root, ['status', '--porcelain']), /^M package\.json/);
+});
+
+test('a change dropped in the main checkout stops holding it, and a branch with commits that are nowhere else stays and names them', () => {
+  const t = setup();
+  assert.match(last(drop(t.root, '--asked', 'suéltalo')), /NOT DROPPED.*no record of .* says a change is under way here/);
+  sh(t.root, ['checkout', '-q', '-b', 'fix-old']);
+  assert.strictEqual(fixIn(t.root, t.project).code, 0);
+  for (const n of ['one', 'two']) {
+    fs.writeFileSync(path.join(t.root, n + '.js'), n + '();\n');
+    sh(t.root, ['add', '-A']);
+    sh(t.root, ['commit', '-q', '-m', 'fix: ' + n]);
+  }
+  // Until it is dropped it holds the checkout, and the refusal names the way out.
+  sh(t.root, ['checkout', '-q', '-b', 'fix-new', 'main']);
+  const held = last(fixIn(t.root, t.project));
+  assert.match(held, /another change is under way.*If the owner says to drop it, `build\.js drop --asked "<their words>"` closes it.*never delete its branch or its records by hand/);
+  assert.doesNotMatch(held, /abandoned/);
+  sh(t.root, ['checkout', '-q', 'fix-old']);
+
+  const r = drop(t.root, '--asked', 'ya salió en otros PR, suéltalo');
+  assert.strictEqual(r.code, 0, text(r));
+  assert.doesNotMatch(text(r), /^Kept:/m, 'nothing was uncommitted');
+  assert.match(text(r), /Branch: "fix-old" stays: it holds 2 commit\(s\) that no other branch and no remote holds \(\w+ fix: two; \w+ fix: one\)\. Deleting it loses them, and that is another thing for the owner to say, by its name \(`git branch -D fix-old`\)\./);
+  assert.match(last(r), /^Next: switch .* to the branch new work starts from/);
+  assert.strictEqual(sh(t.root, ['rev-parse', '--abbrev-ref', 'HEAD']), 'fix-old', 'the checkout is not moved');
+  assert.strictEqual(sh(t.root, ['rev-list', '--count', 'main..fix-old']), '2', 'no commit is lost');
+  assert.strictEqual(fs.existsSync(path.join(t.root, '.git', 'bstack', 'dropped', 'fix-old-2026-12-24', 'build.json')), true);
+  // The next change opens in the same checkout, with nothing in its way.
+  sh(t.root, ['checkout', '-q', 'fix-new']);
+  assert.strictEqual(fixIn(t.root, t.project).code, 0);
+  assert.match(last(builds.build(builds.parseArgs(['--repo', t.root, '--status']))), /OPEN - branch "fix-new"/);
+});
+
+test('a dropped change whose branch is checked out nowhere loses it only when a remote holds its commits, and its open pull request is named', () => {
+  const t = setup();
+  sh(t.root, ['checkout', '-q', '-b', 'fix-old']);
+  assert.strictEqual(fixIn(t.root, t.project).code, 0);
+  fs.writeFileSync(path.join(t.root, 'one.js'), 'one();\n');
+  sh(t.root, ['add', '-A']);
+  sh(t.root, ['commit', '-q', '-m', 'fix: one']);
+  sh(t.root, ['push', '-q', 'fork', 'fix-old']);
+  const delivery = { branch: 'fix-old', url: 'https://github.com/acme/shop/pull/9', number: 9, repo: 'acme/shop', remote: 'fork', base: 'main', sha: sh(t.root, ['rev-parse', 'HEAD']) };
+  writeJson(delivers.file(t.root), Object.assign({ state: 'merged' }, delivery));
+  assert.match(last(drop(t.root, '--asked', 'suéltalo')), /NOT DROPPED.*pull\/9 is merged: the change landed, it was not dropped\. `pr\.js landed` records it/);
+  writeJson(delivers.file(t.root), Object.assign({ state: 'open' }, delivery));
+  sh(t.root, ['checkout', '-q', 'main']);
+  // On another branch, what is on disk is not of the change: it is neither kept nor named.
+  fs.writeFileSync(path.join(t.root, 'other.txt'), 'of something else\n');
+  const r = drop(t.root, '--asked', 'suéltalo');
+  assert.strictEqual(r.code, 0, text(r));
+  assert.doesNotMatch(text(r), /^Kept:/m);
+  assert.match(text(r), /PR: https:\/\/github\.com\/acme\/shop\/pull\/9 is still open as far as its record says.*closing it is theirs to ask for \(`gh pr close 9 -R acme\/shop`\)/);
+  assert.match(last(r), /^Branch: "fix-old" is deleted: every commit of it is in another branch or in a remote\.$/);
+  assert.strictEqual(spawnSync(GIT, ['rev-parse', '--verify', '--quiet', 'refs/heads/fix-old'], { cwd: t.root }).status !== 0, true);
+  assert.strictEqual(delivers.read(t.root), null, 'its delivery left with its records');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(t.root, '.git', 'bstack', 'dropped', 'fix-old-2026-12-24', 'pr.json'), 'utf8')).number, 9);
+
+  // A change that landed is over: there is nothing to drop.
+  const done = setup();
+  go(done, 'add', '--branch', 'fix-a', '--base', 'main', '--remote', 'fork');
+  const a = path.join(path.dirname(done.root), 'shop-worktrees', 'fix-a');
+  writeJson(delivers.file(a), { state: 'landed', branch: 'fix-a', url: 'https://github.com/acme/shop/pull/7', remote: 'fork', base: 'main' });
+  assert.match(last(drop(a, '--asked', 'suéltalo')), /NOT DROPPED.*"fix-a", landed \(.*pull\/7\).*`worktree\.js remove`/);
+});
+
+test('the commits only a branch holds are told from the ones another branch or a remote holds, whatever its name', () => {
+  const t = setup();
+  const commit = (name) => { fs.writeFileSync(path.join(t.root, name + '.js'), name + '();\n'); sh(t.root, ['add', '-A']); sh(t.root, ['commit', '-q', '-m', 'fix: ' + name]); };
+  sh(t.root, ['checkout', '-q', '-b', 'fix/total']);
+  commit('one');
+  assert.deepStrictEqual(builds.onlyOn(t.root, 'fix/total').map((l) => l.replace(/^\w+ /, '')), ['fix: one']);
+  sh(t.root, ['branch', '-q', 'fix/total-2']);
+  assert.deepStrictEqual(builds.onlyOn(t.root, 'fix/total'), [], 'another branch holds it');
+  sh(t.root, ['branch', '-q', '-D', 'fix/total-2']);
+  sh(t.root, ['update-ref', 'refs/remotes/fork/fix/total', 'HEAD']);
+  commit('two');
+  assert.deepStrictEqual(builds.onlyOn(t.root, 'fix/total').map((l) => l.replace(/^\w+ /, '')), ['fix: two'], 'the remote holds the first and not the second');
+  assert.strictEqual(builds.onlyOn(t.root, 'no-such-branch'), null, 'no answer is not "nothing would be lost"');
+  assert.match(builds.wouldLose(null), /git could not say/);
+});
+
+test('a change built on one that is dropped is named, and the branch of the dropped one stays while that copy departs from it', () => {
+  const t = setup();
+  go(t, 'add', '--branch', 'feat-a', '--base', 'main', '--remote', 'fork');
+  const a = path.join(path.dirname(t.root), 'shop-worktrees', 'feat-a');
+  assert.strictEqual(fixIn(a, t.project).code, 0);
+  fs.writeFileSync(path.join(a, 'a.js'), 'a();\n');
+  sh(a, ['add', '-A']);
+  sh(a, ['commit', '-q', '-m', 'feat: a']);
+  go(t, 'add', '--branch', 'feat-b', '--on', 'feat-a');
+  const b = path.join(path.dirname(t.root), 'shop-worktrees', 'feat-b');
+  const r = drop(a, '--asked', 'descarta feat-a');
+  assert.match(text(r), /Stacked: .*feat-b \("feat-b"\) builds on this change, and cannot land while it does not\. Tell the owner/);
+  const gone = from(a, t, 'remove');
+  assert.match(text(gone), /removed .*feat-a.*Its branch "feat-a" stays: .*feat-b \("feat-b"\) departs from it\./);
+  assert.strictEqual(sh(t.root, ['rev-parse', '--verify', 'refs/heads/feat-a']).length > 0, true);
+  assert.strictEqual(fs.existsSync(b), true);
+});

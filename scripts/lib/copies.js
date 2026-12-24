@@ -60,4 +60,14 @@ function of(root) {
   return c && c.branch === git(root, ['rev-parse', '--abbrev-ref', 'HEAD']) ? c : null;
 }
 
-module.exports = { list, mainOf, isMain, folderFor, file, read, write, of, same };
+// The copies whose change departs from the branch `name`: built on it (`add --on`), so their
+// review reads what they add from there, and the review they have is of that departure.
+function departing(main, name) {
+  return list(main).filter((c) => {
+    if (c.main || c.gone) return false;
+    const made = read(c.dir);
+    return Boolean(made) && made.branch === c.branch && (made.on === name || made.from === name);
+  });
+}
+
+module.exports = { list, mainOf, isMain, folderFor, file, read, write, of, same, departing };

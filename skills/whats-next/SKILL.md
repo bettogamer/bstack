@@ -52,14 +52,41 @@ One session can carry two changes. Then:
   says whether it goes now or when this step closes.
 - A change on top of a pull request that has not landed is only for one that needs its code.
 
-A line starting with `Copies:` counts the copies of changes that landed and are still on disk.
-Tell the owner in one line when nothing is under way, and remove them when they say so: what git
-ignores in a copy goes with it.
+A line starting with `Copies:` counts the copies of changes that landed, or that the owner said
+to drop, and are still on disk. Tell the owner in one line when nothing is under way, and remove
+them when they say so: what git ignores in a copy goes with it.
 
 A build left on another branch is not always what comes next. When the signed plan puts a phase
 that is still planned before the one it builds, the script says the phase of the plan and names
 the build in an `Also:` line that says it waits. Do not switch to its branch to keep busy: the
 owner ordered the plan that way.
+
+## A change the owner drops
+
+A change ends when it lands or when the owner says to drop it ("suéltalo", "descártalo", "ya no
+va"). Never on your own: when you think one is dead (its fault was not there, other pull
+requests already delivered it), say why and ask. When they say so:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" drop --asked "<the owner's words>" --repo <product repository, or the copy the change is in>
+```
+
+It keeps what was never committed as a patch, moves the records of the change to `dropped/` in
+the git directory and deletes nothing that would be lost. From then on no script counts the
+change as under way. Tell the owner what it printed, in one message:
+
+- `Kept:` the files that were never committed, and where their patch is.
+- `PR:` its pull request is still open. Closing it is theirs to ask for.
+- `Branch:` the commits that no other branch and no remote holds. The branch stays; deleting it
+  loses them, and that is theirs to say, by its name.
+- `Stacked:` a change built on this one. Ask what becomes of it.
+- `Spec:` the spec is still approved and will be offered again. Ask whether they dropped what it
+  asks for or only this attempt.
+
+Then do what its `Next:` line says: remove the copy (`worktree.js remove --repo <the copy>`, from
+another folder), or switch the main checkout to the branch new work starts from. To get a change
+out of the way you never delete a branch, remove a copy with `git worktree remove` or edit a
+record by hand.
 
 ## A branch nobody here built
 

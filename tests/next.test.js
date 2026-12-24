@@ -675,6 +675,44 @@ test('the copies of changes that landed are counted until they are removed', () 
   assert.ok(!at(t.home).lines.some((l) => l.startsWith('Copies:')));
 });
 
+// DNexus, 2026-12-24: a fix nobody was making any more was named as the change under way when
+// each session opened, for a day, because its branch and its record were still there.
+test('a change the owner said to drop is under way no more: its copy is counted, and a checkout left on its branch is told to move', () => {
+  const drop = (root) => build(root, 'drop', '--asked', 'suéltalo');
+  const t = setup();
+  const dir = worktree(t, 'fix-a');
+  assert.strictEqual(build(dir, 'fix', '--asked', 'the total is wrong', '--expect', 'the total is 10', '--proof', 'unit').code, 0);
+  assert.match(at(t.home).lines[0], /^Change: "fix-a" in /);
+  assert.match(hook.notice(t.home), /Change: "fix-a"/);
+  assert.strictEqual(drop(dir).code, 0);
+  const r = at(t.home);
+  assert.ok(!r.lines.some((l) => /^Change: "fix-a"|^Also: "fix-a"/.test(l)), r.lines.join('\n'));
+  assert.ok(r.lines.some((l) => l.startsWith('Copies: 1 of a change the owner said to drop is still on disk: ' + dir + '. `worktree.js remove --repo <that folder>` removes it')), r.lines.join('\n'));
+  assert.doesNotMatch(hook.notice(t.home), /"fix-a"/, 'a session opens with no change of that name');
+
+  // In the main checkout: the branch is still checked out after the drop.
+  const m = setup();
+  fs.rmSync(m.spec);
+  sh(m.product, ['checkout', '-q', '-b', 'fix-old']);
+  assert.strictEqual(build(m.product, 'fix', '--asked', 'the total is wrong', '--expect', 'the total is 10', '--proof', 'unit').code, 0);
+  fs.writeFileSync(path.join(m.product, 'one.js'), 'one();\n');
+  sh(m.product, ['add', '-A']);
+  sh(m.product, ['commit', '-q', '-m', 'fix: one']);
+  assert.strictEqual(drop(m.product).code, 0);
+  const left = at(m.home);
+  assert.match(nextLine(left), /^Next: NONE - no change is under way/);
+  assert.strictEqual(hook.notice(m.home), null, 'a session opens with nothing to say');
+  assert.ok(left.lines.some((l) => /^Note: "fix-old" is the branch of a change that was dropped on \d{4}-\d\d-\d\d at the owner's request, and this checkout is still on it\. Switch it to the branch new work starts from/.test(l)), left.lines.join('\n'));
+  assert.ok(!left.lines.some((l) => /no record of this copy says what built them/.test(l)), 'its commits have a record');
+  // An approved spec is not offered to be built on top of what was dropped.
+  fs.writeFileSync(m.spec, TEXT);
+  approve(m.spec);
+  assert.match(nextLine(at(m.home)), /^Next: nothing until this checkout is off that branch - "fix-old" is the branch of a change that was dropped/);
+  sh(m.product, ['checkout', '-q', 'main']);
+  assert.match(nextLine(at(m.home)), /^Next: build-from-spec/);
+  assert.ok(!at(m.home).lines.some((l) => /was dropped/.test(l)));
+});
+
 test('a change under way here comes first, and the one in a worktree is one more line', () => {
   const t = setup();
   const second = path.join(t.home, 'docs', 'specs', '02-labels.md');

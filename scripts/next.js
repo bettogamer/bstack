@@ -435,20 +435,21 @@ function withHandoff(o, r) {
   return Object.assign({}, r, { lines });
 }
 
-// The copies of changes that landed and are still on disk. DNexus, 2026-12-23: 11 of 12, at
-// 730 MB each, because nothing said they were there.
+// The copies of changes that landed, or that the owner said to drop, and are still on disk.
+// DNexus, 2026-12-23: 11 of 12, at 730 MB each, because nothing said they were there.
 function withCopies(o, r) {
   if (r.code !== 0) return r;
   let line = null;
   try {
     const place = locate(o.repo);
     if (!place || !place.product) return r;
-    const left = copies.list(place.product).filter((c) => {
-      if (c.main || c.gone) return false;
-      const d = delivers.read(c.dir);
-      return Boolean(d && d.state === 'landed' && !underWay(c.dir));
-    });
-    if (left.length) line = 'Copies: ' + left.length + ' of changes that landed ' + (left.length === 1 ? 'is' : 'are') + ' still on disk. `worktree.js remove --landed` removes the ones with nothing uncommitted and keeps their records; `worktree.js list` shows them all.';
+    const idle = copies.list(place.product).filter((c) => !c.main && !c.gone && !underWay(c.dir));
+    const left = idle.filter((c) => { const d = delivers.read(c.dir); return Boolean(d && d.state === 'landed'); });
+    const gone = idle.filter((c) => { const g = builds.dropped(c.dir); return !left.includes(c) && Boolean(g && g.branch === c.branch); });
+    const said = [];
+    if (left.length) said.push(left.length + ' of changes that landed ' + (left.length === 1 ? 'is' : 'are') + ' still on disk. `worktree.js remove --landed` removes the ones with nothing uncommitted and keeps their records; `worktree.js list` shows them all.');
+    if (gone.length) said.push(gone.length + ' of ' + (gone.length === 1 ? 'a change' : 'changes') + ' the owner said to drop ' + (gone.length === 1 ? 'is' : 'are') + ' still on disk: ' + gone.map((c) => c.dir).join(', ') + '. `worktree.js remove --repo <that folder>` removes ' + (gone.length === 1 ? 'it' : 'each') + ', and keeps what is not committed there as a patch.');
+    if (said.length) line = 'Copies: ' + said.join(' And ');
   } catch (_) { return r; }
   if (!line) return r;
   const i = r.lines.findIndex((l) => l.startsWith('Also:'));
@@ -554,8 +555,17 @@ function route(o) {
   // is the one its build starts from.
   const only = own.files.length === 1 ? specsWaiting.find((w) => w.kind === 'approved' && w.file === own.files[0]) : null;
   if (only) specsWaiting.unshift(...specsWaiting.splice(specsWaiting.indexOf(only), 1));
-  const stray = own.count && !only ? '"' + branch + '" carries ' + own.count + ' commit(s) that are in no main branch, and no record of this copy says what built them' : null;
-  const end = (r) => { r.lines.push(...held); if (stray) r.lines.push('Note: ' + stray + '. The records of a change stay in the copy that built it.'); return r; };
+  // A checkout still on the branch of a change the owner said to drop (`build.js drop`): its
+  // commits have a record, and nothing new starts on that branch.
+  const gone = builds.dropped(product);
+  const droppedHere = gone && gone.branch === branch && !(run && run.branch === branch) ? '"' + branch + '" is the branch of a change that was dropped on ' + String(gone.at).slice(0, 10) + ' at the owner\'s request, and this checkout is still on it' : null;
+  const stray = !droppedHere && own.count && !only ? '"' + branch + '" carries ' + own.count + ' commit(s) that are in no main branch, and no record of this copy says what built them' : null;
+  const end = (r) => {
+    r.lines.push(...held);
+    if (droppedHere) r.lines.push('Note: ' + droppedHere + '. Switch it to the branch new work starts from before anything else; the records of that change are in ' + gone.kept + '.');
+    if (stray) r.lines.push('Note: ' + stray + '. The records of a change stay in the copy that built it.');
+    return r;
+  };
   // A phase that landed and that the plan does not know about comes first: until its state is
   // written, the plan answers "what is left?" with a phase that is done.
   const fromPlan = plan ? nextForPlan(plan) : null;
@@ -565,6 +575,11 @@ function route(o) {
     const first = specsWaiting[0];
     // An approved spec next to a branch nobody here built: opening a build would ask for
     // failing tests of code that may already be written.
+    if (droppedHere && first.kind === 'approved') {
+      return { code: 0, flight: true, lines: ['Change: none is being built in ' + product + '.', row('spec', 'APPROVED - ' + first.file),
+        'Next: nothing until this checkout is off that branch - ' + droppedHere + '. A build opened here would start on top of what was dropped: switch to the branch the build starts from, then run this again.']
+        .concat(planLines, held, specsWaiting.slice(1, 1 + ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').')) };
+    }
     if (stray && first.kind === 'approved') {
       return { code: 0, flight: true, lines: ['Change: none is recorded in ' + product + '.', row('spec', 'APPROVED - ' + first.file),
         'Next: nothing until the owner says what this branch is - ' + stray + '. If it is the change of that spec, built in another copy, it is finished there; if it is something else, switch to the branch the build starts from.']

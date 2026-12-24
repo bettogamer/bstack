@@ -23,6 +23,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 const nexts = require('./next.js');
+const builds = require('./build.js');
 const notes = require('./notes.js');
 const reviews = require('./review.js');
 const walks = require('./proof.js');
@@ -67,6 +68,13 @@ function place(o) {
   if (!at.product) return { error: 'the product named in ' + path.join(at.here, at.config) + ' (' + at.productNamed + ') is not a git repository. Fix the file, or run `setup.js`.' };
   const branch = handoffs.branchOf(at.product);
   if (!branch) return { error: folder(at.product) + ' is on no branch (a detached HEAD), and a note is named after the branch of its change. Switch to the branch, then run this again.' };
+  // The owner, 2026-12-24: a note about something else was named after a fix nobody was making
+  // any more, because the product was still on its branch.
+  const gone = builds.dropped(at.product);
+  const run = builds.read(at.product);
+  if (gone && gone.branch === branch && !(run && run.branch === branch)) {
+    return { error: folder(at.product) + ' is on "' + branch + '", the branch of a change that was dropped on ' + String(gone.at).slice(0, 10) + ' at the owner\'s request: a note named after it would be handed on as that change. Switch it to the branch new work starts from, then run this again.' };
+  }
   return Object.assign({ here: at.here, product: at.product, branch }, handoffs.of(at.here, branch));
 }
 

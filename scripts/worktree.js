@@ -24,6 +24,9 @@
 // in the git directory and deletes its branch when no commit of it would be lost and no other
 // copy departs from it (a change built on it with `--on`): that branch goes with the last copy
 // that departs from it. It never forces: what it does not remove it names, with the reason.
+// The copy of a change the owner said to drop (`build.js drop`) is removed too, by its name:
+// what is not committed in it by then is kept as a patch with its records before the folder
+// goes, and its branch goes only when no other branch and no remote lacks a commit of it.
 // The project says when a change gets a copy (`worktree` in .claude/bstack.json: `never`,
 // `when-needed` or `always`); where it says `never`, `add` makes none.
 // A project that lists its ports (`ports` in .claude/bstack.json) has each copy given its own
@@ -226,6 +229,8 @@ function stateOf(c) {
   if (d && d.state === 'landed' && !newer) return { state: 'landed', text: 'landed (' + d.url + ')', d };
   if (d && d.state !== 'landed' && !newer) return { state: 'delivered', text: 'pull request ' + d.url + ' ' + d.state + ', checks ' + (d.ci || 'not read') + (d.on ? ', builds on ' + d.on.url : ''), d };
   if (run && (!c.branch || run.branch === c.branch)) return { state: 'building', text: (run.state === 'closed' ? 'a closed ' : 'an open ') + (run.kind === builds.FIX ? 'fix: "' + run.asked + '"' : 'build of ' + run.specFile) };
+  const gone = builds.dropped(c.dir);
+  if (gone && gone.branch === c.branch) return { state: 'dropped', text: 'dropped on ' + String(gone.at).slice(0, 10) + ' at the owner\'s request ("' + gone.asked + '")', gone };
   return { state: 'none', text: 'no record of bstack says what it is' };
 }
 const dirty = (dir) => (gitOut(dir, ['-c', 'core.quotepath=off', 'status', '--porcelain', '--untracked-files=all']) || '').split('\n').filter(Boolean).map((l) => l.slice(3));
@@ -237,31 +242,24 @@ function list(root) {
   const main = copies.mainOf(root);
   const all = copies.list(main);
   const lines = [];
-  const count = { landed: 0, clean: 0, live: 0, none: 0 };
+  const count = { landed: 0, clean: 0, dropped: 0, live: 0, none: 0 };
   for (const c of all) {
     if (c.main) { lines.push('  ' + c.dir + '  "' + (c.branch || 'detached') + '"  the main checkout'); continue; }
     const s = stateOf(c);
     const left = c.gone ? [] : dirty(c.dir);
-    if (s.state === 'landed') { count.landed++; if (!left.length) count.clean++; } else if (s.state === 'none' || s.state === 'gone') count.none++; else count.live++;
+    if (s.state === 'landed') { count.landed++; if (!left.length) count.clean++; } else if (s.state === 'dropped') count.dropped++; else if (s.state === 'none' || s.state === 'gone') count.none++; else count.live++;
     lines.push('  ' + c.dir + '  "' + (c.branch || 'detached') + '"  ' + s.text + (left.length ? ', ' + left.length + ' file(s) not committed' : '') +
       (!c.gone && temporary(c.dir) ? ' - in a temporary folder: a restart deletes it with its records' : ''));
   }
   const n = all.length - 1;
   lines.push(n <= 0 ? 'Worktree: NONE - ' + main + ' has no copy besides the main checkout.'
     : 'Worktree: ' + n + ' cop' + (n === 1 ? 'y' : 'ies') + ' of ' + main + ': ' + count.landed + ' of changes that landed' + (count.clean ? ' (`remove --landed` removes the ' + count.clean + ' with nothing uncommitted)' : '') +
+      (count.dropped ? ', ' + count.dropped + ' of changes that were dropped (`remove --repo <the copy>` removes each)' : '') +
       ', ' + count.live + ' under way, ' + count.none + ' that no record explains.');
   return { code: 0, lines };
 }
 
-// The copies whose change departs from the branch `name`: built on it (`add --on`), so their
-// review reads what they add from there, and the review they have is of that departure.
-function departing(main, name) {
-  return copies.list(main).filter((c) => {
-    if (c.main || c.gone) return false;
-    const made = copies.read(c.dir);
-    return Boolean(made) && made.branch === c.branch && (made.on === name || made.from === name);
-  });
-}
+const { departing } = copies;
 
 // Removes one copy, or says why it stays: { removed, line }.
 function removeOne(main, c, o) {
@@ -269,7 +267,8 @@ function removeOne(main, c, o) {
   if (c.main) return stays('it is the main checkout');
   const s = stateOf(c);
   if (s.state === 'gone') return stays(s.text);
-  if (s.state !== 'landed') return stays(s.text + '. Only the copy of a change that landed is removed here; dropping a change is the owner\'s to ask for, with `git worktree remove` by its name');
+  if (s.state === 'dropped') return o.landed ? stays(s.text + '. `remove --landed` takes only what landed: `worktree.js remove --repo ' + c.dir + '` removes this one') : removeDropped(main, c, s, o);
+  if (s.state !== 'landed') return stays(s.text + '. Only the copy of a change that landed, or that the owner said to drop, is removed here. When they say to drop this one: `build.js drop --asked "<their words>" --repo ' + c.dir + '`, then this again');
   const left = dirty(c.dir);
   if (left.length) return stays(left.length + ' file(s) not committed (' + left.slice(0, 5).join(', ') + (left.length > 5 ? '...' : '') + '). A removed copy is recovered from its branch; what was never committed is not');
   if (inside(path.resolve(o.cwd || process.cwd()), c.dir)) return stays('this command runs from inside it. Run it from another folder');
@@ -325,6 +324,47 @@ function removeOne(main, c, o) {
       : ' The branch it was built on, "' + below + '", stays: git does not see its commits in ' + (baseRef ? '"' + baseRef + '"' : 'the base') + ' (a squash rewrites them).';
   }
   return { removed: true, line: '  removed  ' + c.dir + ' - ' + s.text + '. Records kept in ' + kept + '.' + branch + freed };
+}
+
+// Removes the copy of a change the owner said to drop: { removed, line }. `build.js drop` kept
+// its records and what was not committed then. What is not committed now is kept again, as the
+// same patch, before the folder goes: that is the one case this script forces git, and only once
+// the patch is written. The branch goes when no commit of it would be lost, and stays otherwise.
+function removeDropped(main, c, s, o) {
+  const stays = (why) => ({ removed: false, line: '  stays    ' + c.dir + ' - ' + why });
+  if (inside(path.resolve(o.cwd || process.cwd()), c.dir)) return stays('this command runs from inside it. Run it from another folder');
+  const kept = s.gone.kept;
+  const left = dirty(c.dir);
+  let saved = '';
+  if (left.length) {
+    const k = builds.keep(c.dir, kept);
+    if (k.error) return stays(left.length + ' file(s) not committed, and they could not be kept as a patch in ' + kept + ' (' + k.error + '). Nothing was removed');
+    // No patch: what git lists as changed would commit to the very tree of the branch.
+    if (k.patch) saved = ' What was not committed (' + left.slice(0, 5).join(', ') + (left.length > 5 ? '...' : '') + ') is kept as ' + k.patch + ': `git apply` on ' + String(gitOut(c.dir, ['rev-parse', 'HEAD'])).slice(0, 8) + ' brings it back.';
+  }
+  // What was written in the copy after the drop leaves with it: nothing kept is written over.
+  const own = path.dirname(checks.stampFile(c.dir));
+  try { if (fs.existsSync(own)) fs.cpSync(own, kept, { recursive: true, force: false }); } catch (_) { return stays('its records could not be copied to ' + kept); }
+  const held = Boolean(ports.read(o.env).copies[ports.keyOf(c.dir)]);
+  const made = copies.read(c.dir);
+  const gone = git(main, ['worktree', 'remove'].concat(left.length ? ['--force'] : [], [c.dir]));
+  if (gone.status !== 0) return stays('`git worktree remove` was refused: ' + gone.err.split('\n').pop());
+  if (held) ports.prune(o.env);
+
+  const free = (name) => hasBranch(main, name) && !copies.list(main).some((x) => x.branch === name);
+  const settle = (name, whose) => {
+    const on = departing(main, name);
+    if (on.length) return ' ' + whose + ' stays: ' + on.map((x) => x.dir + ' ("' + x.branch + '")').join(' and ') + ' depart' + (on.length === 1 ? 's' : '') + ' from it.';
+    const lost = builds.wouldLose(builds.onlyOn(main, name));
+    if (lost) return ' ' + whose + ' stays: ' + lost + '. ' + builds.THEIRS(name) + '.';
+    return git(main, ['branch', '-D', name]).status === 0 ? ' ' + whose + ' is deleted: every commit of it is in another branch or in a remote.' : ' ' + whose + ' stays: git refused to delete it.';
+  };
+  let branch = free(c.branch) ? settle(c.branch, 'Its branch "' + c.branch + '"') : '';
+  // The branch this change was built on may have stayed for it alone. Nothing here says where
+  // that one landed, so it is named and left: no branch of another change is deleted on a guess.
+  const below = made && made.branch === c.branch ? made.on : null;
+  if (below && !delivers.NEVER.includes(below) && free(below) && !departing(main, below).length) branch += ' The branch it was built on, "' + below + '", stays where it is: no copy departs from it any more, and whether it goes is the owner\'s to say.';
+  return { removed: true, line: '  removed  ' + c.dir + ' - ' + s.text + '. Records kept in ' + kept + '.' + saved + branch + (held ? ' Its ports are free again.' : '') };
 }
 
 function remove(root, o) {

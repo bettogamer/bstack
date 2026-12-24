@@ -52,6 +52,8 @@ test('the records of a change are in the folder `bstack` of the git directory, e
     '.git/bstack/review.json',
   ]);
   assert.strictEqual(checks.WORK, '.bstack');
+  // A record a new step adds is one more thing `build.js drop` has to take away with its change.
+  for (const f of all(root).filter((x) => x !== notes.file(root))) assert.ok(builds.OF_A_CHANGE.includes(path.basename(f)), path.basename(f) + ' leaves with a change that is dropped');
 });
 
 // What a version before 0.24.0 left in a repository with a change open: Briefly with P17, read

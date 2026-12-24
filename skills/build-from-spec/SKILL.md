@@ -49,6 +49,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" start --spec <spec file> --project
 
 When it answers that another change is under way in this checkout, do not delete or edit its
 records: make the copy, and tell the owner there are two changes open and where each one lives.
+A change is dropped only when the owner says so, with `build.js drop` (the `whats-next` skill,
+its section on a change the owner drops).
 In a project that says `never`, the change waits for the other to land. How one session carries
 two changes is in the `whats-next` skill.
 
