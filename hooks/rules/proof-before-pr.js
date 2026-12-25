@@ -5,8 +5,8 @@
 const proofs = require('../../scripts/proof.js');
 const { target, script } = require('../lib/pr.js');
 
-function check(toolInput, ctx) {
-  const t = target(toolInput, ctx);
+function check(toolInput, ctx, tool) {
+  const t = target(toolInput, ctx, tool);
   if (!t) return null;
   const walked = proofs.stampCovers(t.root, t.head);
   if (walked.ok) return null;

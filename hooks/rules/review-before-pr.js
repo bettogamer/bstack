@@ -5,8 +5,8 @@
 const reviews = require('../../scripts/review.js');
 const { target, script } = require('../lib/pr.js');
 
-function check(toolInput, ctx) {
-  const t = target(toolInput, ctx);
+function check(toolInput, ctx, tool) {
+  const t = target(toolInput, ctx, tool);
   if (!t) return null;
   const read = reviews.stampCovers(t.root);
   if (read.ok) return null;

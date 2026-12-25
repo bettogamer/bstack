@@ -436,3 +436,142 @@ test('gh pr merge: allowed only when the prompt asks for a merge', () => {
   assert.ok(pushBlocked('gh pr merge --help; gh pr merge 12'));
   assert.ok(!pushBlocked('git merge --ff-only main'));
 });
+
+// ---------------------------------------------------------------- what the shell runs
+// 2026-12-25: quoted text and heredocs were all taken as text, so `bash -c "git push"`, `eval`, a
+// heredoc into a shell, `$(...)` inside a string and a line break in the middle of a word went
+// through `no-push` and `no-hook-bypass`. The cases are written by family, after reading what the
+// tests of the same rule in ECC (affaan-m/ECC) cover.
+
+const ps = (cmd, prompt = 'sigue') => evaluate('PowerShell', { command: cmd }, asked(prompt));
+const pushed = (cmd, prompt = 'sigue') => { const h = pushHit(cmd, prompt); return h !== null && h.rule === 'no-push'; };
+
+test('push: a push handed to another shell is a push', () => {
+  for (const cmd of [
+    'bash -c "git push origin main"', "sh -lc 'git push'", 'zsh -c "cd repo && git push"', "bash -c -- 'git push' arg0",
+    "sudo bash -c 'git push --tags'", "eval 'git push'", 'eval "git" "push" origin main',
+    "bash <<'EOF'\ngit push\nEOF", 'bash -s <<EOF\ncd repo\ngit push origin main\nEOF', "cat <<'EOF' | sh\ngit push\nEOF", "bash <<< 'git push'",
+    'echo "git push origin main" | bash', "printf '%s\\n' 'git push' | sh", 'echo git push | sh',
+    'bash -c "gh pr create --fill"', "eval 'gh release create v1.0.0'", "sh -c 'gh pr merge 12 --squash'", "bash -c 'gh repo create x --source . --push'",
+  ]) assert.ok(pushed(cmd), cmd);
+});
+
+test('push: a push the shell runs while it builds a string is a push', () => {
+  for (const cmd of ['echo "$(git push origin main)"', 'git commit -m "done `git push`"', 'out=$(git push 2>&1)', 'cat <<EOF\n$(git push)\nEOF']) {
+    assert.ok(pushed(cmd), cmd);
+  }
+  assert.match(pushHit('git commit -m "docs: run `git push` when done"', 'haz commit').reason, /git push inside backticks, which the shell runs/);
+  assert.match(pushHit('bash -c "git push"', 'haz commit').reason, /git push inside `bash -c`, which the shell runs/);
+});
+
+test('push: a push is read through quotes, a broken line, a path and the commands that run another', () => {
+  for (const cmd of ['git pus\\\nh', 'git \\\n  push origin main', "'git' push", '"git" "push" origin', "git 'push'", "git pu''sh", '/usr/bin/git push', 'GIT push',
+    'sudo git push', 'env GIT_SSH_COMMAND=x git push', 'time git push', 'xargs git push', 'if git push; then echo ok; fi', '(git push)', '{ git push; }', '! git push']) {
+    assert.ok(pushed(cmd), cmd);
+  }
+});
+
+test('push: PowerShell, with its own ways of running a string', () => {
+  for (const cmd of ['powershell -Command "git push"', 'pwsh -NoProfile -c "git push origin main"', 'cmd /c "git push"', 'iex "git push"', "Invoke-Expression 'git push'",
+    '& git push', '& "C:\\Program Files\\Git\\bin\\git.exe" push', 'if ($LASTEXITCODE -eq 0) {git push}', 'git commit -m "x"; git push']) {
+    const h = ps(cmd);
+    assert.ok(h && h.rule === 'no-push', cmd);
+  }
+  // A backtick escapes in PowerShell and runs a command in bash.
+  assert.strictEqual(ps('git commit -m "docs: use `git push` later"'), null);
+  assert.ok(pushed('git commit -m "docs: use `git push` later"'));
+  assert.strictEqual(ps("git commit -m @'\ndocs: it's `git push`\n'@"), null);
+});
+
+test('push: text that only names a push is not one', () => {
+  for (const cmd of ['echo git push', 'echo "git push" > notes.txt', "printf 'git push\\n'", 'git commit -m "docs" # then git push', '# git push\ngit status',
+    "cat <<'EOF'\n$(git push)\nEOF", 'cat <<\\EOF\ngit push\nEOF', 'grep -rn "git push" docs', 'rg \'git push\' | head', "bash -c 'git status'", 'bash scripts/release.sh',
+    'git log --grep=push', 'git log --grep push', 'command -v git push', 'git commit -m "x" > push', 'echo "git push" | tee notes.md', "echo $'it\\'s; git push'",
+    'git commit -m "docs: \\`git push\\` is the owner\'s"', "git commit -m 'docs: `git push` and $(git push)'", 'echo gh pr create', 'bash -c "gh pr view 12"']) {
+    assert.strictEqual(pushHit(cmd, 'sigue'), null, cmd);
+  }
+});
+
+test('push: asked for, it goes through whatever shell runs it', () => {
+  assert.strictEqual(pushHit('bash -c "git push origin main"', 'pushea a main'), null);
+  assert.strictEqual(pushHit("bash <<'EOF'\ngit push\nEOF", 'sube main'), null);
+  assert.strictEqual(pushHit('bash -c "gh pr create --fill"', 'abre el PR'), null);
+  assert.ok(pushed('bash -c "gh pr create --fill"', 'pushea a main'));
+});
+
+// What the rules do not read, said in the README: a limit kept on purpose is held by a test, so
+// that changing it is a decision and not an accident.
+test('push: what another program runs from its own argument is not read', () => {
+  for (const cmd of ['python3 -c \'import os; os.system("git push")\'', 'node -e "require(\'child_process\').execSync(\'git push\')"', "ssh build 'git push'"]) {
+    assert.strictEqual(pushHit(cmd, 'sigue'), null, cmd);
+  }
+});
+
+// The prompt asks for the commit and for the push, so that `no-push` says nothing and only the
+// bypass is left to block.
+const skips = (cmd) => bypassHit(cmd, 'haz commit y pushea la rama');
+
+test('hooks: a bypass is read through quotes, a shorter spelling, a path and another shell', () => {
+  for (const cmd of [
+    'git commit "--no-verify" -m "x"', "git push '--no-verify'", "git com''mit --no-verify", 'git commit --no-veri -m x', 'git push --no-verif origin main',
+    'GIT commit -n -m x', '/usr/bin/git commit -n', '"C:\\\\tools\\\\git.EXE" commit -n -m x', 'g\\\nit push --no-verify',
+    "bash -c 'git commit --no-verify -m x'", "sh -c -- 'git commit -n' arg0", "eval 'git' 'push' '--no-verify'", 'git commit -m "$(git push --no-verify)"',
+    "bash <<'EOF'\ngit commit -n -m x\nEOF", "cat <<'EOF' | sh\ngit push --no-verify\nEOF", "printf '%s' 'git push --no-verify' | sh",
+    "echo $'x\\'' ; git push --no-verify #'", "bash -c 'HUSKY=0 git commit -m x'",
+    'git pull --no-verify', 'git am --no-verify x.patch', 'git rebase --no-verify main',
+  ]) assert.ok(skips(cmd), cmd);
+});
+
+test('hooks: every way of pointing git away from its hooks, and of turning husky off', () => {
+  for (const cmd of [
+    'git -c "core.hooksPath=/dev/null" commit -m x', "git -c 'core.hooksPath=' commit -m x", 'git -c CORE.HOOKSPATH=/tmp/none push',
+    'git --config-env=core.hooksPath=HP commit -m x', 'HP=/dev/null git --config-env core.hooksPath=HP commit -m x',
+    'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x',
+    'env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0= git merge feature',
+    'export GIT_CONFIG_KEY_0=core.hooksPath', 'GIT_CONFIG_PARAMETERS="\'core.hooksPath=/dev/null\'" git commit -m x',
+    'git config set core.hooksPath /dev/null', 'git config unset core.hooksPath', 'git config --global core.hooksPath ~/none',
+    'env HUSKY=0 git commit -m x', 'HUSKY="0" git commit -m x', 'FOO=1 HUSKY=0 npm version patch',
+  ]) assert.ok(skips(cmd), cmd);
+  for (const cmd of ['$env:HUSKY=0; git commit -m x', '$env:HUSKY = "0"\ngit commit -m x']) {
+    const h = ps(cmd, 'haz commit');
+    assert.ok(h && h.rule === 'no-hook-bypass', cmd);
+  }
+});
+
+test('hooks: the same words where git does not read them as an option are not a bypass', () => {
+  for (const cmd of [
+    'git commit -m --no-verify', 'git commit -m "x" -- --no-verify', 'git commit -mn', 'git commit -uno -m "x"', 'git commit -Sn -m x', 'git commit -Skeyn -m x',
+    'git commit -m safe # --no-verify', 'echo safe # git push --no-verify', 'git commit -m safe > --no-verify', 'git commit -m safe 2> --no-verify',
+    'cat <<\\EOF\ngit push --no-verify\nEOF', 'git merge --no-verify-signatures feature', 'command -v git commit --no-verify', "echo $'x\\'; git push --no-verify'",
+    'git -c core.hooksPath=.githooks commit -m x', 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=.githooks git commit -m x',
+    'git config get core.hooksPath', 'git config --show-origin core.hooksPath', 'grep HUSKY=0 .env', 'rg "HUSKY=0"', 'echo "HUSKY=0 git commit" > notes.md',
+    "bash -c 'git commit -m \"never --no-verify\"'", 'git commit --file msg.txt --author "A <a@b.c>" -m x', 'git commit -F - -m n',
+  ]) assert.strictEqual(evaluate('Bash', { command: cmd }, asked('haz commit y pushea la rama')), null, cmd);
+});
+
+test('hooks: the block says where the bypass is when another shell runs it', () => {
+  const h = evaluate('Bash', { command: "bash -c 'git commit --no-verify -m x'" }, asked('haz commit'));
+  assert.match(h.reason, /--no-verify inside `bash -c`, which the shell runs/);
+});
+
+// The four commands that run only when the owner says so had the same reader, and the same way around it.
+test('what only the owner says runs is read through another shell too', () => {
+  const dir = 'C:/Users/x/.claude/plugins/bstack/scripts/';
+  const cases = [['phase.js', 'sign', 'no-unasked-sign', 'firmo'], ['spec.js', 'approve --spec docs/specs/01-x.md', 'no-unasked-approval', 'apruebo'],
+    ['pr.js', 'merge', 'no-unasked-merge', 'fusiona el PR'], ['proof.js', 'waive --why "no hay entorno"', 'no-unasked-waiver', 'dispensa el recorrido']];
+  for (const [file, verb, rule, says] of cases) {
+    const direct = 'node "' + dir + file + '" --repo "C:/repo con espacios" ' + verb;
+    const inner = direct.replace(/"/g, '\\"');
+    for (const cmd of [direct, 'bash -c "' + inner + '"', "sh -lc 'cd repo && " + direct + "'", "eval '" + direct + "'", "bash <<'EOF'\n" + direct + '\nEOF',
+      'out="$(' + direct + ')"', 'node ' + dir + file + ' --repo=. ' + verb, 'cd repo; NODE_ENV=x node.exe ' + dir + file + ' ' + verb]) {
+      const h = evaluate('Bash', { command: cmd }, asked('sigue'));
+      assert.ok(h && h.rule === rule, rule + ': ' + cmd);
+      assert.strictEqual(evaluate('Bash', { command: cmd }, asked(says)), null, rule + ', asked: ' + cmd);
+    }
+    const first = verb.split(' ')[0];
+    for (const cmd of ['echo node ' + dir + file + ' ' + first, 'git commit -m "docs: node ' + file + ' ' + first + ' is the owner\'s"', "cat > notes.md <<'EOF'\n" + direct + '\nEOF',
+      'node "' + dir + file + '" --help', 'node "' + dir + file + '" check', 'node "' + dir + 'other-' + file + '" ' + verb, 'grep -n "' + first + '" ' + dir + file]) {
+      assert.strictEqual(evaluate('Bash', { command: cmd }, asked('sigue')), null, rule + ', text: ' + cmd);
+    }
+  }
+});

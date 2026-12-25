@@ -157,6 +157,19 @@ test('the gate blocks a pull request on unchecked code, and the check alone does
   assert.match(gate.evaluate('gh pr create --fill', root).reason, /the code changed after the last green check/);
 });
 
+// 2026-12-25: the gates took quoted text as text, so the same command handed to another shell opened
+// the pull request with nothing checked.
+test('the gate reads a pull request opened through another shell', () => {
+  const root = makeRepo({ 'check:full': 'x' });
+  for (const cmd of ['bash -c "gh pr create --fill"', "sh -lc 'gh pr create --fill'", "eval 'gh pr create --fill'", "bash <<'EOF'\ngh pr create --fill\nEOF",
+    'echo "$(gh pr create --fill)"', 'gh pr \\\n  create --fill']) {
+    assert.strictEqual((gate.evaluate(cmd, root) || {}).rule, 'check-before-pr', cmd);
+  }
+  for (const cmd of ['echo gh pr create', 'echo "gh pr create" > notes.md', "cat <<'EOF'\ngh pr create --fill\nEOF", 'bash -c "gh pr view 12"']) {
+    assert.strictEqual(gate.evaluate(cmd, root), null, cmd);
+  }
+});
+
 test('the gate does not accept the quick check', () => {
   const root = makeRepo({ check: 'x', 'check:full': 'y' });
   run(root, { script: 'check' });

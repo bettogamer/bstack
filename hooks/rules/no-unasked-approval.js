@@ -3,12 +3,11 @@
 // answered approves ("apruebo", "approved"), and an approval line is never written into a file
 // by hand: `approve` checks the spec first.
 
-const { neutralize } = require('../lib/shell.js');
+const { runsScript } = require('../lib/shell.js');
 const { script, said } = require('../lib/pr.js');
 
-// `node <path>/spec.js [--option value]... approve [--option value]...`.
-const APPROVE = /\bnode(?:\.exe)?\s+(?:Q|\S*spec\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+approve\b/i;
-const NAMES_SCRIPT = /spec\.js["']?(?:\s|$)/i;
+// `node <path>/spec.js [--option value]... approve [--option value]...`, in the line itself or
+// handed to another shell.
 // "apruebo", "aprobado", "aprueba el spec", "approved", "I approve".
 const ASKS = /(?<![\p{L}\p{N}])(?:aprueb|aprob|approv)[\p{L}]*/iu;
 const FORBIDS = /\b(?:no|sin|nunca|ni|never|not|don'?t|without)\b[^.,;\n]{0,25}(?<![\p{L}\p{N}])(?:aprueb|aprob|approv)/iu;
@@ -31,11 +30,11 @@ function checkFile(toolInput, ctx) {
     'owner approves, run `node "' + script('spec.js') + '" approve --spec <file>`.';
 }
 
-function check(toolInput, ctx) {
+function check(toolInput, ctx, tool) {
   if (!toolInput) return null;
   if (typeof toolInput.file_path === 'string') return checkFile(toolInput, ctx);
   const command = toolInput.command;
-  if (typeof command !== 'string' || !NAMES_SCRIPT.test(command) || !APPROVE.test(neutralize(command))) return null;
+  if (typeof command !== 'string' || !runsScript(command, tool, 'spec.js', 'approve')) return null;
   const prompt = said(ctx);
   if (typeof prompt === 'string' && ASKS.test(prompt) && !FORBIDS.test(prompt)) return null;
   if (prompt === null) {

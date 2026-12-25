@@ -2,19 +2,17 @@
 // Rule: the merge is the owner's second gate. `pr.js merge` runs only when the prompt being
 // answered asks for a merge by name.
 
-const { neutralize } = require('../lib/shell.js');
+const { runsScript } = require('../lib/shell.js');
 const { said } = require('../lib/pr.js');
 
-// `node <path>/pr.js [--option value]... merge`.
-const MERGE = /\bnode(?:\.exe)?\s+(?:Q|\S*pr\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+merge\b/i;
-const NAMES_SCRIPT = /pr\.js["']?(?:\s|$)/i;
+// `node <path>/pr.js [--option value]... merge`, in the line itself or handed to another shell.
 // "fusiona el PR", "haz el merge", "merge it", "mergea".
 const ASKS = /(?<![\p{L}\p{N}])(?:fusi[oó]n|merg)[\p{L}]*/iu;
 const FORBIDS = /\b(?:no|sin|nunca|ni|never|not|don'?t|without)\b[^.,;\n]{0,25}(?<![\p{L}\p{N}])(?:fusi[oó]n|merg)/iu;
 
-function check(toolInput, ctx) {
+function check(toolInput, ctx, tool) {
   const command = toolInput && toolInput.command;
-  if (typeof command !== 'string' || !NAMES_SCRIPT.test(command) || !MERGE.test(neutralize(command))) return null;
+  if (typeof command !== 'string' || !runsScript(command, tool, 'pr.js', 'merge')) return null;
   const prompt = said(ctx);
   if (typeof prompt === 'string' && ASKS.test(prompt) && !FORBIDS.test(prompt)) return null;
   if (prompt === null) {

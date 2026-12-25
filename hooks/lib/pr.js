@@ -7,7 +7,7 @@ const path = require('path');
 const checks = require('../../scripts/check.js');
 const config = require('../../scripts/lib/config.js');
 const tech = require('../../scripts/lib/tech.js');
-const { neutralize, heredocs } = require('./shell.js');
+const { commands, ghCalls, heredocs } = require('./shell.js');
 
 const GH_PR_CREATE = /\bgh(?:\.exe)?\s+pr\s+create\b/i;
 
@@ -27,14 +27,19 @@ function targetDir(command, cwd) {
   return dir;
 }
 
+// True when the command runs `gh pr create`, in the line itself or handed to another shell
+// (`bash -c "gh pr create"`); the same words as text open nothing.
+const opensPr = (command, tool) => commands(command, tool === 'PowerShell')
+  .some((c) => ghCalls(c.argv).some((g) => g.group === 'pr' && g.action === 'create'));
+
 // The repository a command would open a pull request from and the tree it would publish. null
 // when the command opens none, when the place is of no technology bstack knows (lib/tech.js:
 // neither a web project nor an addon), or when the project is not set up for bstack: its file is
 // neither in that repository nor in the one the session is in, naming it as the product. The
 // owner, 2026-12-22: a project left alone for months had these rules without having asked.
-function target(toolInput, ctx) {
+function target(toolInput, ctx, tool) {
   const command = toolInput && toolInput.command;
-  if (typeof command !== 'string' || !GH_PR_CREATE.test(neutralize(command))) return null;
+  if (typeof command !== 'string' || !opensPr(command, tool)) return null;
   const dir = targetDir(heredocs(command), (ctx && ctx.cwd) || process.cwd());
   if (!fs.existsSync(dir)) return null;
   const root = checks.repoRoot(dir);

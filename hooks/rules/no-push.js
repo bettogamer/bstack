@@ -5,15 +5,19 @@
 // for a push does not ask for a pull request, and naming a release is not asking to create one.
 // Merging a pull request is asked for by its own word too: "fusiona el PR", "merge it".
 
-const { gitSub, neutralize } = require('../lib/shell.js');
+const { commands, gitCalls, ghCalls } = require('../lib/shell.js');
 
-const GIT_PUSH = gitSub('push');
-const GH_PR = /\bgh(?:\.exe)?\s+pr\s+create\b/i;
-const GH_RELEASE = /\bgh(?:\.exe)?\s+release\s+create\b/i;
-const GH_MERGE = /\bgh(?:\.exe)?\s+pr\s+merge\b(?![^\n;|&]*\s--help\b)/i;
+// What the words of one command do. The command is read as the shell runs it (lib/shell.js), so
+// a push handed to another shell (`bash -c "git push"`, `eval`, a heredoc into `sh`) or run while
+// a string is built (`"$(git push)"`) is a push, and one that is only text is not.
+const gh = (group, action, also = () => true) => (argv) => ghCalls(argv).some((g) => g.group === group && g.action === action && also(g.args));
+const GIT_PUSH = (argv) => gitCalls(argv).some((g) => g.sub === 'push');
+const GH_PR = gh('pr', 'create');
+const GH_RELEASE = gh('release', 'create');
+const GH_MERGE = gh('pr', 'merge', (args) => !args.includes('--help') && !args.includes('-h'));
+const GH_REPO_PUSH = gh('repo', 'create', (args) => args.includes('--push'));
 const ASKS_MERGE = /(?<![\p{L}\p{N}])(?:fusi[oó]n|merg)[\p{L}]*/iu;
 const FORBIDS_MERGE = /\b(?:no|sin|nunca|ni|never|not|don'?t|without)\b[^.;\n]{0,25}(?<![\p{L}\p{N}])(?:fusi[oó]n|merg)/iu;
-const GH_REPO_PUSH = /\bgh(?:\.exe)?\s+repo\s+create\b[^\n;|&]*\s--push\b/i;
 
 // "push", "pushea", "pushes": the owner works in Spanish and in English. In Spanish a push is
 // also asked for with the verb: "sube main", "súbelo", "sube los commits a main". The verb only,
@@ -45,29 +49,37 @@ function ownerAskedFor(ctx, thing) {
   return prompt !== null && asksFor(thing).test(prompt) && !forbids(thing).test(prompt);
 }
 
-function check(toolInput, ctx) {
+// The first command that does it, or undefined.
+const first = (run, does) => run.find((c) => does(c.argv));
+// "git push inside `bash -c`, which the shell runs": where it is, when it is not in the line itself.
+const where = (c) => (c.via ? ' ' + c.via + ', which the shell runs' : '');
+
+function check(toolInput, ctx, tool) {
   const command = toolInput && toolInput.command;
   if (typeof command !== 'string' || command === '') return null;
-  const code = neutralize(command);
-  for (const [re, thing, name] of [[GH_PR, PR, 'a pull request'], [GH_RELEASE, RELEASE, 'a release']]) {
-    if (re.test(code) && !ownerAskedFor(ctx, thing)) {
-      return 'The command contains a gh command that opens ' + name + '. Owner rule: the agent opens ' +
+  const run = commands(command, tool === 'PowerShell');
+  for (const [does, thing, name] of [[GH_PR, PR, 'a pull request'], [GH_RELEASE, RELEASE, 'a release']]) {
+    const c = first(run, does);
+    if (c && !ownerAskedFor(ctx, thing)) {
+      return 'The command contains a gh command that opens ' + name + where(c) + '. Owner rule: the agent opens ' +
         'one only when the owner asks for it, and the prompt you are answering does not ask for ' + name +
         '. Do not retry and do not look for another route. Leave the work as it is and tell the ' +
         'owner what is left to publish; they will ask if they want you to do it.';
     }
   }
-  if (GH_MERGE.test(code)) {
+  const merge = first(run, GH_MERGE);
+  if (merge) {
     const prompt = ownerPrompt(ctx);
     if (prompt === null || !ASKS_MERGE.test(prompt) || FORBIDS_MERGE.test(prompt)) {
-      return 'The command merges a pull request. Owner rule: the merge is the owner\'s, and the prompt you are answering does not ' +
+      return 'The command merges a pull request' + where(merge) + '. Owner rule: the merge is the owner\'s, and the prompt you are answering does not ' +
         'ask for a merge. Do not retry and do not look for another route. Tell the owner the pull request waits for them; ' +
         'they will merge it or ask you to.';
     }
   }
-  const what = GIT_PUSH.test(code) ? 'git push' : GH_REPO_PUSH.test(code) ? 'gh repo create --push' : null;
-  if (!what || ownerAsked(ctx)) return null;
-  return 'The command contains ' + what + '. Owner rule: the agent pushes only when the owner asks ' +
+  const push = first(run, GIT_PUSH);
+  const repo = push ? null : first(run, GH_REPO_PUSH);
+  if ((!push && !repo) || ownerAsked(ctx)) return null;
+  return 'The command contains ' + (push ? 'git push' : 'gh repo create --push') + where(push || repo) + '. Owner rule: the agent pushes only when the owner asks ' +
     'for it, and the prompt you are answering does not ask for a push. Do not retry and do not ' +
     'look for another route. Leave the work committed locally and tell the owner exactly what is ' +
     'left to push (branch and/or tags); they will ask if they want you to push it.';

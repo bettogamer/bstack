@@ -21,12 +21,13 @@ const RULES = [
   require('./rules/proof-before-pr.js'),
 ];
 
-// Returns null to allow, or { rule, reason }.
+// Returns null to allow, or { rule, reason }. A rule is told the tool: PowerShell and bash do not
+// read a command line the same way.
 function evaluate(toolName, toolInput, ctx, rules = RULES) {
   for (const rule of rules) {
     if (!rule.tools.includes(toolName)) continue;
     let reason = null;
-    try { reason = rule.check(toolInput, ctx); } catch (_) { /* broken rule: does not block */ }
+    try { reason = rule.check(toolInput, ctx, toolName); } catch (_) { /* broken rule: does not block */ }
     if (reason) return { rule: rule.name, reason };
   }
   return null;

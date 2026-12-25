@@ -3,12 +3,9 @@
 // says so by name ("firmo", "sign it"); with no such prompt, or when it cannot be read, it is
 // blocked. A "Signed:" line is never written by hand into a plan: `sign` checks the plan first.
 
-const { neutralize } = require('../lib/shell.js');
+const { runsScript } = require('../lib/shell.js');
 
-// `node <path>/phase.js [--option value]... sign`. The path is usually quoted, so it is looked
-// for after quoted text is replaced with Q, and the raw command must name the script.
-const SIGN = /\bnode(?:\.exe)?\s+(?:Q|\S*phase\.js)(?:\s+--[\w-]+\s+(?:Q|\S+))*\s+sign\b/i;
-const NAMES_SCRIPT = /phase\.js["']?(?:\s|$)/i;
+// `node <path>/phase.js [--option value]... sign`, in the line itself or handed to another shell.
 
 // "firmo", "firma", "fírmalo", "sign", "signed": the owner works in Spanish and in English.
 const ASKS = /(?<![\p{L}\p{N}])(?:f[ií]rm|sign)[\p{L}]*/iu;
@@ -50,12 +47,12 @@ function checkFile(toolInput, ctx) {
   return BY_HAND;
 }
 
-function check(toolInput, ctx) {
+function check(toolInput, ctx, tool) {
   if (!toolInput) return null;
   if (typeof toolInput.file_path === 'string') return checkFile(toolInput, ctx);
   const command = toolInput.command;
   if (typeof command !== 'string' || command === '') return null;
-  if (!NAMES_SCRIPT.test(command) || !SIGN.test(neutralize(command))) return null;
+  if (!runsScript(command, tool, 'phase.js', 'sign')) return null;
   if (ownerSigns(ctx)) return null;
   return 'The command runs `phase.js sign`. Owner rule: the owner signs the plan, and the prompt ' +
     'you are answering does not say they sign. Do not retry and do not write the line by hand. ' +

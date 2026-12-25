@@ -6,8 +6,8 @@
 const checks = require('../../scripts/check.js');
 const { target, script } = require('../lib/pr.js');
 
-function check(toolInput, ctx) {
-  const t = target(toolInput, ctx);
+function check(toolInput, ctx, tool) {
+  const t = target(toolInput, ctx, tool);
   if (!t) return null;
   const cover = checks.stampCovers(t.root, t.head);
   if (cover.ok) return null;
