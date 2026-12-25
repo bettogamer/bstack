@@ -117,10 +117,16 @@ in, runs the check and a new walk, and is delivered again.
 node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" landed --repo <product repository>
 ```
 
-A `Full check:` line says the change was delivered on the check of the change alone, so the
-whole product was never checked with it in. Do what the line says now, not at the next
-publication: read the run of that commit where the project starts one on every merge, and tell
-the owner the moment it is red, with the name of what failed.
+A `Full check:` line says the change was delivered on the check of the change alone, or the fix
+on the quick check, so the whole product was never checked with it in. It is written down as
+owed. Before the session ends, read it:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" full-check --repo <product repository>
+```
+
+A red one goes to the owner at once, with the name of what failed. One that has not ended, or
+that no run pays, is said to the owner as still owed; the `whats-next` skill brings it back.
 
 It writes a `Landed:` line into the spec. Commit that line where the spec lives, alone, now:
 it is the only thing that tells another copy of the project (another machine, a new clone)

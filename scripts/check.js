@@ -50,6 +50,7 @@ const tech = require('./lib/tech.js');
 const config = require('./lib/config.js');
 const ports = require('./lib/ports.js');
 const { glob } = require('./lib/glob.js');
+const owed = require('./lib/owed.js');
 
 const { FULL, QUICK, scripts } = tech;
 // What the stamp of an addon names: the chain of tech/wow/check.js, which is its full check.
@@ -212,6 +213,7 @@ function stampCovers(root, tree, quick) {
   const ofChange = stamp.change === true;
   if (!(stamp.full === true || stamp.script === FULL) && !ofChange && !(quick && stamp.script === QUICK)) return { ok: false, why: 'the last recorded check ran "' + stamp.script + '", not "' + FULL + '"' };
   if (!sameCode(root, stamp.tree, tree)) return { ok: false, why: 'the code changed after the last green check (' + String(stamp.at).slice(0, 16) + ')' };
+  if (stamp.script === QUICK && stamp.full !== true) return { ok: true, quick: true, why: 'green ' + stamp.script + ' recorded ' + String(stamp.at).slice(0, 16) };
   if (ofChange) return { ok: true, change: true, why: 'green check of the change recorded ' + String(stamp.at).slice(0, 16) + ' (' + some((stamp.ran || []).length, 'command') + '; the full check did not run)' };
   return { ok: true, why: 'green ' + stamp.script + ' recorded ' + String(stamp.at).slice(0, 16) + without(stamp.without) };
 }
@@ -281,6 +283,9 @@ function check(opts, run) {
   }
   if (scope) told.push('Change: the full check runs - ' + scope.whole + '.');
   const r = command ? commandCheck(root, opts, command, config.project(home).named, run || shellRun, ports.environment(pre, opts.env)) : webCheck(root, opts, run || spawnRun, ports.environment(pre, opts.env));
+  // A green full check pays what the changes this code holds were owed (lib/owed.js).
+  const paid = r.code === 0 && full ? owed.paidBy(root, 'HEAD') : [];
+  if (paid.length) r.lines.splice(r.lines.length - 1, 0, 'Full check: paid for ' + some(paid.length, 'change') + ' that landed without it, since this code holds ' + (paid.length === 1 ? 'it' : 'them') + ': ' + paid.map(owed.named).join(', ') + '.');
   return { code: r.code, lines: told.concat(r.lines) };
 }
 
@@ -464,7 +469,7 @@ function webCheck(root, opts, run, env) {
   }
   writeStamp(root, { script, tree, at: new Date().toISOString(), seconds });
   if (opts.quick) {
-    out.push('Verdict: PASS - "' + script + '" is green (' + seconds + ' s) for the code as it is now. It is the quick check: enough to close a fix, and for nothing else. A change built from a spec needs "' + FULL + '".');
+    out.push('Verdict: PASS - "' + script + '" is green (' + seconds + ' s) for the code as it is now. It is the quick check: enough to close a fix, and for nothing else. A change built from a spec needs ' + (config.checkOfChange(config.home(root)) ? 'the check of the change (`--base`, without --quick)' : '"' + FULL + '"') + '.');
     return { code: 0, lines: out };
   }
   if (script !== FULL) {

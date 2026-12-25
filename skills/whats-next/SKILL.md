@@ -1,6 +1,6 @@
 ---
 name: whats-next
-description: Use when the owner says "continua", "sigamos", "retomemos", "go on" or "next" without naming a step, says to start or continue a phase of a plan ("start P3", "arranca P3", "sigue con P2"), asks where things stand or what comes next ("en qué nos quedamos", "qué sigue", "cuál es el estado"), or brings work without saying how to do it. Says which step of the workflow comes next and opens it, from the records of the change and not from memory, and says which route a new piece of work takes.
+description: Use when the owner says "continua", "sigamos", "retomemos", "go on" or "next" without naming a step, says to start or continue a phase of a plan ("start P3", "arranca P3", "sigue con P2"), asks where things stand or what comes next ("en qué nos quedamos", "qué sigue", "cuál es el estado"), says to drop a change ("suéltalo", "descártalo", "ya no va"), or brings work without saying how to do it. Says which step of the workflow comes next and opens it, from the records of the change and not from memory, and says which route a new piece of work takes.
 ---
 
 # Next
@@ -57,6 +57,12 @@ to drop, and are still on disk. Tell the owner in one line at the end of your fi
 the session, whatever is under way: how many, since when, and that one command removes them. It
 does not wait for a quiet moment, because there is never one. Remove them only when they say so:
 what git ignores in a copy goes with it.
+
+A line starting with `Full check:` names changes that landed without the full check: nobody has
+seen the whole product pass with them in. Run the command it gives and tell the owner what it
+answers, in that same line at the end of your first answer. A red one is something broken in
+code that landed: `fix`, when they say so. You do not run the full check here to pay it unless
+they ask.
 
 A build left on another branch is not always what comes next. When the signed plan puts a phase
 that is still planned before the one it builds, the script says the phase of the plan and names

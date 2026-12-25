@@ -148,7 +148,7 @@ test('the gate blocks a pull request on unchecked code, and the check alone does
   const root = makeRepo({ 'check:full': 'x' });
   const blocked = gate.evaluate('gh pr create --title "feat: x" --body "y"', root);
   assert.strictEqual(blocked.rule, 'check-before-pr');
-  assert.match(blocked.reason, /has not passed the full check: no check has been recorded/);
+  assert.match(blocked.reason, /has not passed its check: no check has been recorded/);
   assert.match(blocked.reason, /check\.js" --repo "/);
   run(root);
   assert.strictEqual(gate.evaluate('gh pr create --fill', root).rule, 'review-before-pr');
@@ -166,7 +166,7 @@ test('the gate does not accept the quick check', () => {
 test('the gate follows a cd to another repository in the same command', () => {
   const web = makeRepo({ 'check:full': 'x' });
   const docs = makeRepo(null);
-  assert.match(gate.evaluate('cd "' + web + '" && gh pr create --fill', docs).reason, /has not passed the full check/);
+  assert.match(gate.evaluate('cd "' + web + '" && gh pr create --fill', docs).reason, /has not passed its check/);
   assert.strictEqual(gate.evaluate('cd ' + docs + ' && gh pr create --fill', web), null);
 });
 

@@ -15,6 +15,7 @@
 //   node pr.js checks [--repo <dir>]
 //   node pr.js merge [--method merge|squash|rebase] [--repo <dir>]
 //   node pr.js landed [--mirror <remote>] [--repo <dir>]
+//   node pr.js full-check [--repo <dir>]
 //   node pr.js --status [--repo <dir>]
 // Nothing waits for a pull request but the pull request: `watch --once` reads its checks one time
 // and comes back, and `checks` does that for the pull request of every copy of the product
@@ -32,6 +33,10 @@
 // its merge, on the code that landed: `landed` writes that proof as the verdict of the phase its
 // spec builds, and nobody asks the owner to look at it again. A change an agent walked still
 // waits for the owner's look after the merge.
+// A change delivered on the check of the change, or a fix on the quick check, lands owing the full
+// check: `landed` writes that down (lib/owed.js) and `next.js` says it in every session.
+// `full-check` reads the runs the merge started on the commit that landed, or on the tip of the
+// base when it holds that commit, and takes what is owed off the list only when they are green.
 // Every command takes --repo <dir>. Exit code: 0 when the command did what it was asked.
 
 const fs = require('fs');
@@ -39,6 +44,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 const checks = require('./check.js');
+const owed = require('./lib/owed.js');
+const QUICK = 'quick';
 const specs = require('./spec.js');
 const builds = require('./build.js');
 const reviews = require('./review.js');
@@ -289,7 +296,7 @@ function open(root, o, gh) {
   const pr = prOf(root, gh, repo, branch) || {};
   const now = o.now || new Date();
   const earlier = read(root);
-  write(root, { state: 'open', branch, kind: g.fix ? builds.FIX : 'change', specFile: g.run && !g.fix ? g.run.specFile : null, remote: o.remote, base: o.base, on: g.on || null, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, checked: g.check.change ? checks.CHANGE : 'full', at: now.toISOString(),
+  write(root, { state: 'open', branch, kind: g.fix ? builds.FIX : 'change', specFile: g.run && !g.fix ? g.run.specFile : null, remote: o.remote, base: o.base, on: g.on || null, repo, number: pr.number || null, url: pr.url || r.out.split('\n').pop(), sha: headOf(root), tree: g.head, checked: g.check.change ? checks.CHANGE : g.check.quick ? QUICK : 'full', at: now.toISOString(),
     reruns: earlier && earlier.branch === branch && earlier.sha === headOf(root) ? earlier.reruns || 0 : 0 });
   const lines = ['PR: ' + (again ? 'UPDATED' : 'OPENED') + ' - ' + (pr.url || r.out.split('\n').pop()) + '  ("' + branch + '" into "' + against + '" of ' + repo + ').'];
   if (g.on) lines.push('Stacked: it is opened against the branch of ' + g.on.url + ', which has not landed, so its page and its checks are of this change alone. It cannot merge before that one: `merge` moves it to "' + o.base + '" once that one has landed.');
@@ -501,7 +508,10 @@ function landed(root, o, gh) {
   const lines = ['PR: LANDED - ' + d.url + ' is in "' + baseRef + '" as ' + commit.slice(0, 8) + '.'];
   if (marked) lines.push('Spec: ' + d.specFile + ' now carries a `Landed:` line. Commit it where the spec lives: that line is how every other copy of the project knows this change is in.');
   // The whole product was never checked with this change in it: somebody has to look, now.
-  if (d.checked === checks.CHANGE) lines.push('Full check: this change was delivered on the check of the change alone, so the full check has not run with it in "' + baseRef + '". Where the project runs it on every merge, read the run of ' + commit.slice(0, 8) + ' (`gh run list --commit ' + commit + ' -R ' + d.repo + '`) and tell the owner the moment one is red. Where it does not, tell the owner it is owed before anything is published: `check.js --full` on "' + d.base + '" runs it.');
+  if (d.checked === checks.CHANGE || d.checked === QUICK) {
+    owed.add(root, { commit, base: d.base, remote: d.remote, repo: d.repo, url: d.url, branch: d.branch, on: d.checked, at: d.landedAt });
+    lines.push('Full check: this ' + (d.checked === QUICK ? 'fix was delivered on the quick check' : 'change was delivered on the check of the change alone') + ', so the full check has not run with it in "' + baseRef + '". That is written down as owed, and `next.js` says it in every session until it is paid. `pr.js full-check` reads the runs this merge started on ' + commit.slice(0, 8) + ': they have not ended yet, so read them before the session ends, or say to the owner that it is still owed. Where the project starts none on a merge, `check.js --full` on "' + d.base + '" pays it, before anything is published.');
+  }
   if (marked === null) lines.push('Spec: ' + d.specFile + ' could not be marked as landed (it cannot be read, or has no `Spec:` line). Until it carries a `Landed:` line, `next.js` offers it again.');
   const verdict = phaseVerdict(root, d, now);
   if (verdict) lines.push(verdict);
@@ -520,6 +530,52 @@ function landed(root, o, gh) {
   return { code: 0, lines };
 }
 
+// The runs a commit started, as what they say of the full check: 'green' (at least one ended in
+// success and none failed or is still running), 'red', 'waiting' or 'none'. A run that was
+// skipped or cancelled did not run.
+function runsOf(gh, root, repo, commit) {
+  const r = gh(['run', 'list', '--commit', commit, '-R', repo, '--json', 'workflowName,status,conclusion,url'], root);
+  let list = null;
+  try { list = JSON.parse(r.out); } catch (_) { list = null; }
+  if (r.status !== 0 || !Array.isArray(list)) return { state: 'unread', names: [] };
+  const ran = list.filter((x) => !(x.status === 'completed' && ['skipped', 'cancelled', 'neutral'].includes(x.conclusion)));
+  const name = (x) => String(x.workflowName || 'a run');
+  const failed = ran.filter((x) => x.status === 'completed' && x.conclusion !== 'success');
+  if (failed.length) return { state: 'red', names: failed.map((x) => name(x) + (x.url ? ' (' + x.url + ')' : '')) };
+  const going = ran.filter((x) => x.status !== 'completed');
+  if (going.length) return { state: 'waiting', names: going.map(name) };
+  return ran.length ? { state: 'green', names: ran.map(name) } : { state: 'none', names: list.map(name) };
+}
+
+// What is owed, read once: paid when the runs of the commit that landed are green, or the ones
+// of the tip of its base when that holds it (a later merge cancels or replaces the earlier run).
+function fullCheck(root, gh) {
+  const debts = owed.read(root);
+  if (!debts.length) return { code: 0, lines: ['Full check: NOTHING OWED - no change that landed from this repository waits for the full check.'] };
+  const lines = [];
+  const left = [];
+  for (const d of debts) {
+    git(root, ['fetch', '--quiet', d.remote, d.base]);
+    const tip = gitOut(root, ['rev-parse', '--verify', '--quiet', d.remote + '/' + d.base + '^{commit}']);
+    let read = runsOf(gh, root, d.repo, d.commit);
+    let at = d.commit;
+    if (read.state !== 'green' && tip && tip !== d.commit && owed.holds(root, tip, d.commit)) {
+      const later = runsOf(gh, root, d.repo, tip);
+      if (later.state === 'green' || read.state === 'none' || read.state === 'unread') { read = later; at = tip; }
+    }
+    const what = owed.named(d) + ', landed ' + String(d.at).slice(0, 10);
+    const where = at === d.commit ? 'the runs of ' + at.slice(0, 8) : 'the runs of ' + at.slice(0, 8) + ', the tip of "' + d.base + '", which holds it';
+    if (read.state === 'green') { lines.push('Full check: PAID - ' + what + ': ' + where + ' are green (' + read.names.join(', ') + '). If none of those is the full check of the project, say so to the owner: it is still owed.'); continue; }
+    left.push(d);
+    if (read.state === 'red') lines.push('Full check: RED - ' + what + ': ' + where + ' failed: ' + read.names.join(', ') + '. Tell the owner now, with the name of what failed. What it broke is code that landed: the `fix` skill, when they say so.');
+    else if (read.state === 'waiting') lines.push('Full check: WAITING - ' + what + ': ' + where + ' have not ended (' + read.names.join(', ') + '). Read again before the session ends.');
+    else if (read.state === 'unread') lines.push('Full check: NOT READ - ' + what + ': `gh` could not read the runs of ' + d.repo + '. It is still owed.');
+    else lines.push('Full check: OWED - ' + what + ': no run was started for it in ' + d.repo + (read.names.length ? ' (skipped or cancelled: ' + read.names.join(', ') + ')' : '') + '. `check.js --full` on "' + d.base + '" pays it; tell the owner it is owed before anything is published.');
+  }
+  owed.write(root, left);
+  return { code: left.length ? 1 : 0, lines };
+}
+
 function deliver(o, gh) {
   const root = checks.repoRoot(path.resolve(o.repo));
   if (!root) return { code: 1, lines: ['PR: ' + path.resolve(o.repo) + ' is not inside a git repository.'] };
@@ -534,7 +590,8 @@ function deliver(o, gh) {
   if (o.command === 'checks') return every(root, gh);
   if (o.command === 'merge') return merge(root, o, gh);
   if (o.command === 'landed') return landed(root, o, gh);
-  return { code: 1, lines: ['PR: ' + require('./lib/help.js').unknown(o.command, 'open, watch, checks, merge, landed or --status')] };
+  if (o.command === 'full-check') return fullCheck(root, gh);
+  return { code: 1, lines: ['PR: ' + require('./lib/help.js').unknown(o.command, 'open, watch, checks, merge, landed, full-check or --status')] };
 }
 
 if (require.main === module) {

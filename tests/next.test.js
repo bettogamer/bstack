@@ -838,3 +838,16 @@ test('the note of a pause is said after the step with its date, and one whose br
   fs.writeFileSync(path.join(t.home, 'notes', 'main.md'), 'Next session: write-spec\n');
   assert.ok(at(t.home).lines.some((l) => l.startsWith('Handoff: notes/main.md (')));
 });
+
+// DNexus, 2026-12-24: the first run a merge started was read by hand, from another session.
+test('the full check that landed changes owe is said in every session until it is paid', () => {
+  const owed = require('../scripts/lib/owed.js');
+  const t = setup();
+  assert.ok(!at(t.home).lines.some((l) => l.startsWith('Full check:')));
+  const commit = sh(t.product, ['rev-parse', 'HEAD']);
+  owed.add(t.product, { commit, base: 'main', remote: 'fork', repo: 'acme/shop', url: 'U', branch: 'feat-export', on: 'change', at: '2026-12-24T19:00:00.000Z' });
+  const line = at(t.home).lines.find((l) => l.startsWith('Full check:'));
+  assert.match(line, /^Full check: owed for 1 change that landed without it, since 2026-12-24: "feat-export" \([0-9a-f]{8}, on the check of the change\)\. `pr\.js full-check --repo .*` reads whether it ran green since\. Run it now/);
+  assert.deepStrictEqual(owed.paidBy(t.product, 'HEAD').map((d) => d.branch), ['feat-export']);
+  assert.ok(!at(t.home).lines.some((l) => l.startsWith('Full check:')));
+});

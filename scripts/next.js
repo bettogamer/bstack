@@ -42,6 +42,7 @@ const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 const handoffs = require('./lib/handoff.js');
 const copies = require('./lib/copies.js');
+const owed = require('./lib/owed.js');
 
 const ALSO = 2;
 // Briefly, 2026-12-20: the `Model:` line came out in 0 of 13 sessions, because the project had no
@@ -441,6 +442,24 @@ function withHandoff(o, r) {
 // because it was to be told "when nothing is under way" and something always was. The line
 // itself now says when it is told: once, at the end of the first answer, whatever is under way.
 const TELL_COPIES = 'Tell the owner in one line at the end of your first answer of this session, whatever it is for: nothing removes them until they say so.';
+// The full check that changes which landed still owe (lib/owed.js). It is said in every session,
+// whatever is under way: the run a merge starts ends after the session that merged has moved on.
+function withOwed(o, r) {
+  if (r.code !== 0) return r;
+  let line = null;
+  try {
+    const place = locate(o.repo);
+    if (!place || !place.product) return r;
+    const debts = owed.read(place.product);
+    if (!debts.length) return r;
+    const since = debts.map((d) => String(d.at || '').slice(0, 10)).filter(Boolean).sort()[0];
+    line = 'Full check: owed for ' + debts.length + ' change' + (debts.length === 1 ? '' : 's') + ' that landed without it' + (since ? ', ' + (debts.length === 1 ? '' : 'the oldest ') + 'since ' + since : '') + ': ' + debts.map(owed.named).join(', ') + '. `pr.js full-check --repo ' + place.product + '` reads whether it ran green since. Run it now, and tell the owner what it says in one line at the end of your first answer of this session, whatever it is for.';
+  } catch (_) { return r; }
+  const i = r.lines.findIndex((l) => l.startsWith('Also:'));
+  const at = i === -1 ? r.lines.length : i;
+  return Object.assign({}, r, { lines: r.lines.slice(0, at).concat([line], r.lines.slice(at)) });
+}
+
 function withCopies(o, r) {
   if (r.code !== 0) return r;
   let line = null;
@@ -477,7 +496,7 @@ function said(o, r) {
 // the step that comes next: a session opened for something else ends without asking, and the
 // phase stays `built` with nobody waiting for it.
 function next(o) {
-  const r = said(o, withCopies(o, withNotes(o, withHandoff(o, route(o)))));
+  const r = said(o, withOwed(o, withCopies(o, withNotes(o, withHandoff(o, route(o))))));
   if (r.code !== 0) return r;
   let plan = null;
   try { const place = locate(o.repo); plan = place && place.product ? planOf(place, place.product) : null; } catch (_) { plan = null; }

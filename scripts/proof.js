@@ -169,10 +169,10 @@ function start(root, o) {
   const viewports = o.viewports && o.viewports.length ? o.viewports : DEFAULT_VIEWPORTS;
   const tree = checks.workingTree(root);
   if (tree === null) return blocked('git could not describe the code of ' + root + '.');
-  // A fix is walked on its quick check: the full one runs in its pull request.
+  // A fix is walked on its quick check.
   const fix = Boolean(builds.fixOn(root));
   const cover = checks.stampCovers(root, tree, fix);
-  if (!cover.ok) return blocked('the code to walk has not passed ' + (fix ? 'its check' : 'the full check') + ': ' + cover.why + '. Run check.js first; a walk over code that does not pass its own tests proves nothing.');
+  if (!cover.ok) return blocked('the code to walk has not passed ' + (fix || config.checkOfChange(config.home(root)) ? 'its check' : 'the full check') + ': ' + cover.why + '. Run check.js first; a walk over code that does not pass its own tests proves nothing.');
 
   const reads = askReaders(readersOf(root), { driver: BROWSER, fix, home: o.project ? path.resolve(o.project) : root, files: () => changedFiles(root, tree) });
   if (reads.error) return blocked(reads.error + '.');

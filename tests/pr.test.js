@@ -12,6 +12,7 @@ const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
 const walks = require('../scripts/proof.js');
 const delivers = require('../scripts/pr.js');
+const owed = require('../scripts/lib/owed.js');
 const gate = require('./lib/gate.js');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'pr.js');
@@ -563,5 +564,62 @@ test('a change delivered on the check of the change says so on its page and when
   assert.strictEqual(go(t, fake, 'merge', '--method', 'squash').code, 0);
   const done = go(t, fake, 'landed');
   assert.strictEqual(done.code, 0, done.lines.join('\n'));
-  assert.match(done.lines.join('\n'), /\nFull check: this change was delivered on the check of the change alone, so the full check has not run with it in "fork\/main"\. .*`gh run list --commit [0-9a-f]{40} -R acme\/shop`.*`check\.js --full` on "main" runs it\./);
+  assert.match(done.lines.join('\n'), /\nFull check: this change was delivered on the check of the change alone, so the full check has not run with it in "fork\/main"\. That is written down as owed, .*`pr\.js full-check` reads the runs this merge started on [0-9a-f]{8}.*`check\.js --full` on "main" pays it/);
+});
+
+// What `gh run list --commit` answers, by commit.
+function runsGh(t, fake, runs) {
+  return { gh: (args) => (args[0] === 'run' && args[1] === 'list' && args.includes('--commit')
+    ? { status: 0, out: JSON.stringify(runs[args[args.indexOf('--commit') + 1]] || []), err: '' }
+    : fake.gh(args)) };
+}
+
+test('a change that lands owing the full check is written down, and paid only by a green run that holds it', () => {
+  const t = setup();
+  const fake = fakeGh(t);
+  const tree = checks.headTree(t.root);
+  checks.writeStamp(t.root, { script: checks.CHANGE, change: true, tree, base: 'fork/main', mergeBase: sh(t.root, ['merge-base', 'main', 'HEAD']), ran: ['pnpm check'], notRun: [], at: '2026-12-24T10:00:00.000Z' });
+  assert.strictEqual(go(t, fake, ...openArgs(t)).code, 0);
+  assert.strictEqual(go(t, fake, 'full-check').lines[0], 'Full check: NOTHING OWED - no change that landed from this repository waits for the full check.');
+  assert.strictEqual(go(t, fake, 'merge', '--method', 'squash').code, 0);
+  assert.strictEqual(go(t, fake, 'landed').code, 0);
+  const [debt] = owed.read(t.root);
+  assert.strictEqual(debt.on, 'change');
+  assert.strictEqual(debt.branch, 'feat');
+  const runs = {};
+  const read = () => delivers.deliver(delivers.parseArgs(['--repo', t.root, 'full-check']), runsGh(t, fake, runs).gh);
+
+  // The run the merge started has not ended, which is how `landed` always finds it.
+  runs[debt.commit] = [{ workflowName: 'e2e', status: 'in_progress', conclusion: null }, { workflowName: 'ci', status: 'completed', conclusion: 'success' }];
+  assert.match(read().lines[0], /^Full check: WAITING - "feat" \([0-9a-f]{8}, on the check of the change\), landed \d{4}-\d\d-\d\d: the runs of [0-9a-f]{8} have not ended \(e2e\)/);
+  assert.strictEqual(owed.read(t.root).length, 1);
+  // A run that was skipped did not run: nothing was started for it.
+  runs[debt.commit] = [{ workflowName: 'e2e', status: 'completed', conclusion: 'skipped' }];
+  assert.match(read().lines[0], /^Full check: OWED - .*no run was started for it in acme\/shop \(skipped or cancelled: e2e\)\. `check\.js --full` on "main" pays it/);
+  runs[debt.commit] = [{ workflowName: 'e2e', status: 'completed', conclusion: 'failure', url: 'U' }, { workflowName: 'ci', status: 'completed', conclusion: 'success' }];
+  const red = read();
+  assert.strictEqual(red.code, 1);
+  assert.match(red.lines[0], /^Full check: RED - .*failed: e2e \(U\)\. Tell the owner now/);
+  assert.strictEqual(owed.read(t.root).length, 1);
+  runs[debt.commit] = [{ workflowName: 'e2e', status: 'completed', conclusion: 'success' }, { workflowName: 'ci', status: 'completed', conclusion: 'success' }];
+  const paid = read();
+  assert.strictEqual(paid.code, 0, paid.lines.join('\n'));
+  assert.match(paid.lines[0], /^Full check: PAID - .*the runs of [0-9a-f]{8} are green \(e2e, ci\)/);
+  assert.deepStrictEqual(owed.read(t.root), []);
+});
+
+test('a fix delivered on the quick check owes the full check too, and a green full check on code that holds it pays', () => {
+  const t = setup();
+  const head = sh(t.root, ['rev-parse', 'HEAD']);
+  assert.deepStrictEqual(checks.stampCovers(t.root, checks.headTree(t.root), true).quick, undefined);
+  checks.writeStamp(t.root, { script: checks.QUICK, tree: checks.headTree(t.root), at: '2026-12-24T10:00:00.000Z' });
+  assert.strictEqual(checks.stampCovers(t.root, checks.headTree(t.root), true).quick, true);
+  assert.strictEqual(checks.stampCovers(t.root, checks.headTree(t.root)).ok, false);
+
+  owed.add(t.root, { commit: head, base: 'main', remote: 'fork', repo: 'acme/shop', url: 'U', branch: 'fix-total', on: 'quick', at: '2026-12-24T11:00:00.000Z' });
+  const full = checks.check({ repo: t.root }, () => ({ status: 0, output: '' }));
+  assert.strictEqual(full.code, 0, full.lines.join('\n'));
+  assert.match(full.lines[full.lines.length - 2], /^Full check: paid for 1 change that landed without it, since this code holds it: "fix-total" \([0-9a-f]{8}, a fix, on the quick check\)\.$/);
+  assert.match(full.lines[full.lines.length - 1], /^Verdict: PASS/);
+  assert.deepStrictEqual(owed.read(t.root), []);
 });
