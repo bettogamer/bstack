@@ -81,7 +81,8 @@ test('with a command among the arguments, only its lines are printed, with the o
 
 test('the lines a script prints name every flag it reads', () => {
   for (const name of SCRIPTS) {
-    const code = fs.readFileSync(path.join(DIR, name), 'utf8');
+    // A checkout on Windows may hold the scripts with CRLF.
+    const code = fs.readFileSync(path.join(DIR, name), 'utf8').replace(/\r\n/g, '\n');
     const parse = (code.match(/\nfunction parseArgs\(argv\) \{\n[\s\S]*?\n\}\n/) || [''])[0];
     assert.notStrictEqual(parse, '', name + ' has no parseArgs to read');
     const usage = help.text(path.join(DIR, name), ['--help']);

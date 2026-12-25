@@ -32,6 +32,8 @@ function setup(mode) {
   sh(root, ['config', 'user.email', 'test@example.invalid']);
   sh(root, ['config', 'user.name', 'Test']);
   sh(root, ['config', 'commit.gpgsign', 'false']);
+  // The files a test reads back are the bytes it wrote, whatever git of the machine does with line ends.
+  sh(root, ['config', 'core.autocrlf', 'false']);
   sh(root, ['remote', 'add', 'fork', bare]);
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'app', scripts: { check: 'x', 'check:full': 'y' } }));
   fs.writeFileSync(path.join(root, '.gitignore'), 'node_modules/\n.env\n');
@@ -48,6 +50,9 @@ const go = (t, ...args) => worktrees.worktree(Object.assign(worktrees.parseArgs(
 const from = (dir, t, ...args) => worktrees.worktree(Object.assign(worktrees.parseArgs(['--repo', dir, '--project', t.project].concat(args)), { cwd: t.project }));
 const last = (r) => r.lines[r.lines.length - 1];
 const text = (r) => r.lines.join('\n');
+// Git writes a path with `/` on Windows too, and node with `\`: both name the same folder.
+const slashes = (s) => s.replace(/\\/g, '/');
+const starts = (r, line, message) => assert.ok(slashes(last(r)).startsWith(slashes(line)), message || last(r));
 
 test('a copy starts from the base as the remote has it, in one folder next to the product, and says what it lacks', () => {
   const t = setup();
@@ -496,10 +501,10 @@ test('with no --repo, the copies asked about are the ones of the product the rep
   const listed = here(t.project, 'list');
   assert.strictEqual(listed.code, 0, text(listed));
   assert.match(text(listed), /shop-worktrees.fix-a/);
-  assert.ok(last(listed).startsWith('Worktree: 1 copy of ' + t.root + ': '), last(listed));
+  starts(listed, 'Worktree: 1 copy of ' + t.root + ': ');
   fs.mkdirSync(path.join(t.project, 'docs'));
-  assert.ok(last(here(path.join(t.project, 'docs'), 'list')).startsWith('Worktree: 1 copy of ' + t.root + ': '), 'from a folder inside the repository too');
-  assert.ok(last(here(t.project, '--status')).startsWith('Worktree: MAIN - ' + t.root + ' is the main checkout.'));
+  starts(here(path.join(t.project, 'docs'), 'list'), 'Worktree: 1 copy of ' + t.root + ': ', 'from a folder inside the repository too');
+  starts(here(t.project, '--status'), 'Worktree: MAIN - ' + t.root + ' is the main checkout.');
   // A copy made from there is a copy of the product, never of the repository that names it.
   const added = here(t.project, 'add', '--branch', 'fix-b', '--base', 'main');
   assert.strictEqual(added.code, 0, text(added));
@@ -507,14 +512,14 @@ test('with no --repo, the copies asked about are the ones of the product the rep
   assert.strictEqual(copies.list(t.project).length, 1);
   assert.match(last(here(t.project, 'remove')), /NOT REMOVED.*shop is the main checkout\. Name the copy with --repo/);
   // The repository it is told wins, and a repository that names no product is its own.
-  assert.ok(last(here(t.project, '--repo', t.project, 'list')).startsWith('Worktree: NONE - ' + t.project + ' has no copy'));
-  assert.ok(last(here(t.root, 'list')).startsWith('Worktree: 2 copies of ' + t.root + ': '));
-  assert.ok(last(here(path.join(path.dirname(t.root), 'shop-worktrees', 'fix-a'), 'list')).startsWith('Worktree: 2 copies of ' + t.root + ': '));
+  starts(here(t.project, '--repo', t.project, 'list'), 'Worktree: NONE - ' + t.project + ' has no copy');
+  starts(here(t.root, 'list'), 'Worktree: 2 copies of ' + t.root + ': ');
+  starts(here(path.join(path.dirname(t.root), 'shop-worktrees', 'fix-a'), 'list'), 'Worktree: 2 copies of ' + t.root + ': ');
   // A product that is not there is said, with the file that names it.
   writeJson(path.join(t.project, '.claude', 'bstack.json'), { product: '../gone' });
   const lost = here(t.project, 'list');
   assert.strictEqual(lost.code, 1);
-  assert.ok(last(lost).startsWith('Worktree: the product named in ' + path.join(t.project, '.claude/bstack.json') + ' (' + path.join(path.dirname(t.project), 'gone') + ') is not a git repository.'), last(lost));
+  starts(lost, 'Worktree: the product named in ' + path.join(t.project, '.claude/bstack.json') + ' (' + path.join(path.dirname(t.project), 'gone') + ') is not a git repository.');
   const nowhere = tmp('bstack-worktree-nowhere-');
   assert.strictEqual(last(here(nowhere, 'list')), 'Worktree: ' + nowhere + ' is not inside a git repository.');
 });
