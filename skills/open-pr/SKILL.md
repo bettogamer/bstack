@@ -16,6 +16,15 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" --status --repo <product repository>
 
 It answers 0 only for a change that landed. Copy the steps to your task list.
 
+**Where the project lands its changes by a local merge** (`"land": "local-merge"` in its
+`.claude/bstack.json`: one person who works alone, with no one to read a pull request) the steps
+are the same and nothing leaves the machine. `open` takes no `--remote`, pushes nothing and
+opens no pull request: it asks the records for the same things and leaves the page, which you
+tell the owner. Step 4 has nothing to watch. `merge` merges the branch into the base branch of
+this machine, and `landed` records it. The base is then ahead of its remote: the push is the
+owner's to ask for, as always. You never run `git merge` for this, and you never open a pull
+request the project does not ask for to get a check from GitHub.
+
 ## 1. Find the recipe
 
 The recipe is a skill of the project named `pr-<app>`: the remote and the base branch, how
@@ -125,6 +134,11 @@ owed. Before the session ends, read it:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" full-check --repo <product repository>
 ```
 
+A change that landed by a local merge owes the full check whenever it landed on less, or on a
+base that had moved: no run of GitHub pays it. `check.js --full` on the base pays it, once for
+every change that owes it, before anything is published. Say it is owed; do not run it after
+each change unless the owner asks or the recipe says to.
+
 A red one goes to the owner at once, with the name of what failed. One that has not ended, or
 that no run pays, is said to the owner as still owed; the `whats-next` skill brings it back.
 
@@ -166,9 +180,10 @@ that landed: `fix`.
 
 ## When there is no recipe
 
-Answer from the repository and ask the owner only what it cannot answer: the remote feature
+Answer from the repository and ask the owner only what it cannot answer: whether a change
+lands by a pull request or by a local merge (`land` in the file of the project); the remote feature
 branches go to and the branch pull requests merge into (in a fork, never the upstream by
-default); how a title is written; how merges are made here (merge, squash or rebase); which
+default), or the branch of this machine a local merge goes into; how a title is written; how merges are made here (merge, squash or rebase); which
 branches are deployed and from where; how to see that a deploy finished and answers; how the
 logs and the data of what is deployed are read, and how it goes back when it breaks; what stays
 with the owner after a merge (a mirror, a production branch, a tracker); what is never touched.

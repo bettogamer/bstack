@@ -39,7 +39,8 @@ function write(root, list) {
   fs.writeFileSync(f, JSON.stringify(list, null, 2) + '\n');
 }
 
-// { commit, base, remote, repo, url, branch, on: 'change' | 'quick', at }
+// { commit, base, remote, repo, url, branch, on: 'change' | 'quick' | 'moved', at }. `remote` and
+// `repo` are null for a change that landed by a local merge: no run of GitHub will pay it.
 function add(root, debt) {
   write(root, read(root).filter((d) => d.commit !== debt.commit).concat([debt]));
 }
@@ -54,6 +55,6 @@ function paidBy(root, ref) {
   return paid;
 }
 
-const named = (d) => '"' + d.branch + '" (' + String(d.commit).slice(0, 8) + ', ' + (d.on === 'quick' ? 'a fix, on the quick check' : 'on the check of the change') + ')';
+const named = (d) => '"' + d.branch + '" (' + String(d.commit).slice(0, 8) + ', ' + (d.on === 'quick' ? 'a fix, on the quick check' : d.on === 'moved' ? 'on the full check of its branch, before its base moved' : 'on the check of the change') + ')';
 
 module.exports = { file, read, write, add, paidBy, holds, named };

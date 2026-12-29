@@ -18,6 +18,7 @@
 //     "fix": { "maxLines": 60, "never": ["**/migrations/**"] },
 //     "design": { "screens": ["apps/web/src/**"] },
 //     "worktree": "always",
+//     "land": "local-merge",
 //     "ports": { "E2E_API_PORT": 43100, "E2E_WEB_PORT": 45174, "fixed": { "DB_PORT": 54329 } },
 //     "models": { "spec": "opus", "builder": "sonnet" } }
 //
@@ -41,6 +42,13 @@
 // (worktree.js): `never`, one change at a time in the main checkout; `when-needed`, only while
 // another change is under way there (what a project that names nothing gets); `always`, every
 // change in a copy of its own, and the main checkout stays on its base branch.
+//
+// `land` says how a change of the project reaches its base branch (pr.js): `pull-request`, pushed
+// and opened on GitHub, where its checks run and the owner merges it (what a project that names
+// nothing gets); `local-merge`, merged into the base branch on this machine when the owner asks,
+// with nothing pushed and no pull request. One person who works alone has no one to read a pull
+// request, and each one spends minutes of the checks of GitHub: 42 of them used a month of those
+// minutes in twelve days (DNexus, 2026-12).
 //
 // `ports` lists the ports the check and the proof of the project take on the machine: each under
 // the name of the environment variable that changes it, with the number the code uses when
@@ -132,6 +140,14 @@ const WORKTREE = ['never', 'when-needed', 'always'];
 function worktree(dir) {
   const w = project(dir).values.worktree;
   return WORKTREE.includes(w) ? w : 'when-needed';
+}
+
+// How a change of the project reaches its base branch: one of LAND.
+const LAND = ['pull-request', 'local-merge'];
+const LOCAL_MERGE = 'local-merge';
+function land(dir) {
+  const l = project(dir).values.land;
+  return LAND.includes(l) ? l : 'pull-request';
 }
 
 // The ports the project says it takes: { env: { NAME: port }, fixed: { name: port } }, or null
@@ -320,4 +336,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, mainOf, sameDir, worktree, WORKTREE, ports, PORT_NAME, isPort };
+module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, mainOf, sameDir, worktree, WORKTREE, land, LAND, LOCAL_MERGE, ports, PORT_NAME, isPort };

@@ -10,10 +10,11 @@
 // This script writes it from what the other scripts recorded, with what waits for the owner on
 // top. The agent adds two things in a file: a drawing of the change and the door.
 //
-//   node pr.js open --remote <name> --base <branch> --title <text> --body <file.md> [--dry-run] [--repo <dir>]
+//   node pr.js open [--remote <name>] --base <branch> --title <text> --body <file.md> [--dry-run] [--repo <dir>]
 //   node pr.js watch [--rerun] [--once] [--repo <dir>]
 //   node pr.js checks [--repo <dir>]
 //   node pr.js merge [--method merge|squash|rebase] [--repo <dir>]
+//       (--remote is left out, and rebase is not a method, where the project lands by a local merge)
 //   node pr.js landed [--mirror <remote>] [--repo <dir>]
 //   node pr.js full-check [--repo <dir>]
 //   node pr.js --status [--repo <dir>]
@@ -37,6 +38,15 @@
 // check: `landed` writes that down (lib/owed.js) and `next.js` says it in every session.
 // `full-check` reads the runs the merge started on the commit that landed, or on the tip of the
 // base when it holds that commit, and takes what is owed off the list only when they are green.
+// A project that says its changes land by a local merge (`"land": "local-merge"`, lib/config.js)
+// has no pull request: one person who works alone has no one to read it, and every push spends
+// minutes of the checks of GitHub. The same commands deliver it with nothing pushed and no `gh`:
+// `open` (with no --remote) asks the records for the same things and leaves the page the owner
+// reads, `merge` merges the branch into the base branch on this machine, and `landed` records
+// it. What ran on that code was the check of the machine, so a change that landed on anything
+// less than the full check owes it, and so does one whose base moved meanwhile: the merged code
+// was never checked. It is paid by `check.js --full` on the base, before anything is published.
+// The base is left ahead of its remote: the push is the owner's to ask for.
 // Every command takes --repo <dir>. Exit code: 0 when the command did what it was asked.
 
 const fs = require('fs');
@@ -232,8 +242,98 @@ function prOf(root, gh, repo, branch) {
   try { return JSON.parse(r.out); } catch (_) { return null; }
 }
 
+// The route the project of `root` wrote down: true when its changes land by a local merge.
+const landsHere = (root) => config.land(config.home(root)) === config.LOCAL_MERGE;
+const localName = (branch, base) => 'the local merge of "' + branch + '" into "' + base + '"';
+const tipOf = (root, branch) => gitOut(root, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + branch + '^{commit}']);
+
+// The delivery of a project that lands by a local merge: the same records are asked for, the
+// page is written, and nothing leaves the machine.
+function openLocal(root, o) {
+  const what = 'NOT DELIVERED';
+  for (const [k, hint] of [['base', 'the branch of this machine the change is merged into'], ['title', 'the first line of the merge commit'], ['body', 'the file with `' + WHAT + '` and `' + DOOR + '`']]) {
+    if (!o[k]) return refused(what, '`open` needs --' + k + ': ' + hint + '. The recipe `pr-<app>` of the project says which.');
+  }
+  if (o.remote) return refused(what, 'this project lands its changes by a local merge (' + config.FILE + ' says `"land": "' + config.LOCAL_MERGE + '"`), so nothing is pushed and --remote has no meaning here. Leave it out. A pull request for this one change is the owner\'s to ask for, and they open it.');
+  const branch = branchOf(root);
+  if (branch === null || NEVER.includes(branch) || branch === o.base) {
+    return refused(what, 'this is "' + String(branch) + '", a branch that is deployed or merged into. This script delivers the branch of one change and nothing else; what reaches "' + String(branch) + '" is the owner\'s to merge.');
+  }
+  const tip = tipOf(root, o.base);
+  if (tip === null) return refused(what, '"' + o.base + '" is not a branch of ' + root + '. A local merge goes into a branch of this machine: name it without its remote.');
+  let text;
+  try { text = fs.readFileSync(path.resolve(o.body), 'utf8'); } catch (_) { return refused(what, 'the body file ' + path.resolve(o.body) + ' cannot be read.'); }
+  const own = ownPart(text);
+  const g = gather(root);
+  const bad = g.bad.concat((own.bad || []).map((b) => 'the body: ' + b));
+  // A change made on the branch of another lands after it: there is no pull request to open
+  // against that branch meanwhile.
+  const copy = copies.of(root);
+  if (copy && copy.on && git(root, ['merge-base', '--is-ancestor', 'refs/heads/' + copy.on, tip]).status !== 0) bad.push('it builds on "' + copy.on + '", which is not in "' + o.base + '" yet. That one lands first, from its own copy');
+  const off = checks.offBase(root, o.base);
+  if (off) bad.push(off);
+  const behind = Number(gitOut(root, ['rev-list', '--count', 'HEAD..' + tip]) || 0);
+  if (behind > 0 && git(root, ['merge-tree', '--write-tree', '--name-only', tip, 'HEAD']).status === 1) {
+    bad.push('"' + o.base + '" moved ' + behind + ' commit(s) ahead and no longer merges without conflicts. Bringing it in makes new code: merge it into the branch, then the check and a new walk');
+  }
+  if (bad.length) return { code: 1, lines: bad.map((b) => '  - ' + b).concat(['PR: ' + what + ' - ' + bad.length + ' thing(s) in the way. Nothing was merged. Each one goes back to the step that leaves that record; `next.js` says which comes first.']) };
+
+  const body = page(g, own);
+  const name = localName(branch, o.base);
+  if (o.dryRun) return { code: 0, lines: body.split('\n').concat(['PR: DRY RUN - nothing was written. It would leave "' + branch + '" ready to be merged into "' + o.base + '" on this machine, with no push and no pull request.']) };
+  const bodyFile = path.join(path.dirname(file(root)), 'pr-body.md');
+  fs.mkdirSync(path.dirname(bodyFile), { recursive: true });
+  fs.writeFileSync(bodyFile, body);
+  const now = o.now || new Date();
+  write(root, { state: 'open', local: true, branch, kind: g.fix ? builds.FIX : 'change', specFile: g.run && !g.fix ? g.run.specFile : null, remote: null, base: o.base, on: null, repo: null, number: null, url: name, title: o.title, sha: headOf(root), tree: g.head,
+    checked: g.check.change ? checks.CHANGE : g.check.quick ? QUICK : 'full', at: now.toISOString(), reruns: 0 });
+  const lines = ['PR: READY - ' + name + ' in ' + folder(root) + ' waits for the owner. Nothing was pushed and no pull request was opened: this project lands its changes by a local merge. The page is ' + bodyFile + '.'];
+  if (behind > 0) lines.push('Note: "' + o.base + '" is ' + behind + ' commit(s) ahead of where this branch started. It merges without conflicts, and no check ran on the merged code: the full check is owed once it lands.');
+  lines.push('Next: tell the owner, in one message: the title, and the "For you" part of the page. The merge is theirs to ask for; there is nothing to watch. Another change can start now, in a copy of its own (`worktree.js add`).');
+  return { code: 0, lines };
+}
+
+// Merges a change delivered locally into its base branch on this machine: in the copy that has
+// the base checked out when one does, and with no working tree when none does.
+function mergeLocal(root, d, o) {
+  const what = 'NOT MERGED';
+  if (d.state === 'merged' || d.state === 'landed') return { code: 0, lines: ['PR: MERGED - ' + d.url + ' was already merged. Run `landed`.'] };
+  if (!['merge', 'squash'].includes(o.method)) return refused(what, '--method is merge or squash where a change lands by a local merge.');
+  const sha = tipOf(root, d.branch);
+  if (sha !== d.sha) return refused(what, '"' + d.branch + '" is at ' + String(sha).slice(0, 8) + ' and what was checked, reviewed and walked is ' + d.sha.slice(0, 8) + '. Nobody verified the code that would be merged: deliver it again with `open`.');
+  const tip = tipOf(root, d.base);
+  if (tip === null) return refused(what, '"' + d.base + '" is no longer a branch of ' + root + '.');
+  const moved = git(root, ['merge-base', '--is-ancestor', tip, sha]).status !== 0;
+  const tree = git(root, ['merge-tree', '--write-tree', tip, sha]);
+  if (tree.status !== 0) return refused(what, '"' + d.base + '" moved since this change was delivered and no longer merges with it without conflicts. Bringing it in makes new code: merge "' + d.base + '" into the branch, then the check and a new walk, and deliver it again.');
+  const message = d.title || 'Merge "' + d.branch + '" into "' + d.base + '"';
+  const holder = copies.list(root).find((c) => !c.gone && c.branch === d.base);
+  let commit = null;
+  if (holder) {
+    // The owner may be at work in that copy: a merge never runs over what is not committed there.
+    if ((gitOut(holder.dir, ['status', '--porcelain', '--untracked-files=no']) || '') !== '') return refused(what, folder(holder.dir) + ' has "' + d.base + '" checked out with changes that are not committed. A merge would run over them: tell the owner, who commits them or puts them away.');
+    const m = o.method === 'squash' ? git(holder.dir, ['merge', '--squash', sha]) : git(holder.dir, ['merge', '--no-ff', '-m', message, sha]);
+    const c = m.status === 0 && o.method === 'squash' ? git(holder.dir, ['commit', '-m', message]) : m;
+    if (c.status !== 0) {
+      git(holder.dir, o.method === 'squash' ? ['reset', '--merge'] : ['merge', '--abort']);
+      return { code: 1, lines: (c.err || c.out).split('\n').slice(-6).map((l) => '  | ' + l).concat(['PR: ' + what + ' - git refused the merge in ' + folder(holder.dir) + ' and it was undone: "' + d.base + '" is where it was. Do not look for another route: fix what it says, or tell the owner.']) };
+    }
+    commit = headOf(holder.dir);
+  } else {
+    const made = git(root, ['commit-tree', tree.out.split('\n')[0], '-p', tip].concat(o.method === 'squash' ? [] : ['-p', sha], ['-m', message]));
+    if (made.status !== 0 || git(root, ['update-ref', '-m', 'bstack: ' + d.url, 'refs/heads/' + d.base, made.out, tip]).status !== 0) return refused(what, 'git could not write the merge commit on "' + d.base + '": ' + one(made.err) + '. Nothing was merged.');
+    commit = made.out;
+  }
+  d.state = 'merged';
+  d.mergeCommit = commit;
+  d.moved = moved;
+  write(root, d);
+  return { code: 0, lines: ['PR: MERGED - ' + d.url + ' as ' + commit.slice(0, 8) + ', on this machine. Nothing was pushed: "' + d.base + '" is ahead of its remote, and the push is the owner\'s to ask for. Run `landed`.'] };
+}
+
 function open(root, o, gh) {
   const what = 'NOT DELIVERED';
+  if (landsHere(root)) return openLocal(root, o);
   for (const [k, hint] of [['remote', 'the remote the branch goes to'], ['base', 'the branch the pull request merges into'], ['title', 'the title of the pull request'], ['body', 'the file with `' + WHAT + '` and `' + DOOR + '`']]) {
     if (!o[k]) return refused(what, '`open` needs --' + k + ': ' + hint + '. The recipe `pr-<app>` of the project says which.');
   }
@@ -353,6 +453,11 @@ function look(root, o, gh) {
   if (got.error) return got.error;
   const { d } = got;
   const who = '"' + d.branch + '" in ' + folder(root) + ': ';
+  if (d.local) {
+    if (d.state !== 'open') return { code: 0, lines: ['PR: MERGED - ' + who + d.url + ' is already merged. Run `landed`.'] };
+    if (tipOf(root, d.branch) !== d.sha) return refused('NOT WATCHED', who + 'the branch has commits since it was delivered at ' + d.sha.slice(0, 8) + '. Deliver it again with `open`.');
+    return { code: 0, lines: ['PR: READY - ' + who + d.url + ' has no checks to wait for: this project lands its changes by a local merge. Tell the owner, in one message: the title, and the "For you" part of the page. The merge is theirs to ask for.'] };
+  }
   const pr = prOf(root, gh, d.repo, String(d.number));
   if (pr && pr.state === 'MERGED') return { code: 0, lines: ['PR: MERGED - ' + who + d.url + ' is already merged. Run `landed`.'] };
   if (pr && pr.headRefOid && pr.headRefOid !== d.sha) return refused('NOT WATCHED', who + 'the pull request is at ' + pr.headRefOid.slice(0, 8) + ' and what was delivered is ' + d.sha.slice(0, 8) + '. Somebody pushed to the branch another way; deliver it again with `open`.');
@@ -407,6 +512,7 @@ function merge(root, o, gh) {
   const got = current(root, what);
   if (got.error) return got.error;
   const { d } = got;
+  if (d.local) return mergeLocal(root, d, o);
   if (!METHODS.includes(o.method)) return refused(what, '--method is merge, squash or rebase.');
   const pr = prOf(root, gh, d.repo, String(d.number));
   if (!pr) return refused(what, '`gh` could not read ' + d.url + '.');
@@ -492,13 +598,23 @@ function landed(root, o, gh) {
   const got = current(root, what);
   if (got.error) return got.error;
   const { d } = got;
-  const pr = prOf(root, gh, d.repo, String(d.number));
-  if (!pr) return refused(what, '`gh` could not read ' + d.url + '.');
-  if (pr.state !== 'MERGED') return refused(what, d.url + ' is ' + pr.state + ', not merged.');
-  const commit = pr.mergeCommit && pr.mergeCommit.oid;
-  git(root, ['fetch', '--quiet', d.remote, d.base]);
-  const baseRef = d.remote + '/' + d.base;
-  if (!commit || git(root, ['merge-base', '--is-ancestor', commit, baseRef]).status !== 0) return refused(what, 'the merge commit ' + String(commit).slice(0, 8) + ' is not in "' + baseRef + '" yet. Fetch and look again.');
+  let commit;
+  let baseRef;
+  if (d.local) {
+    if (d.state === 'open') return refused(what, d.url + ' was not merged: it waits for the owner to ask for it.');
+    commit = d.mergeCommit;
+    baseRef = d.base;
+    if (!commit || git(root, ['merge-base', '--is-ancestor', commit, 'refs/heads/' + d.base]).status !== 0) return refused(what, 'the merge commit ' + String(commit).slice(0, 8) + ' is no longer in "' + d.base + '". Somebody moved that branch back: tell the owner.');
+    d.url = 'local merge ' + commit.slice(0, 8) + ' of "' + d.branch + '"';
+  } else {
+    const pr = prOf(root, gh, d.repo, String(d.number));
+    if (!pr) return refused(what, '`gh` could not read ' + d.url + '.');
+    if (pr.state !== 'MERGED') return refused(what, d.url + ' is ' + pr.state + ', not merged.');
+    commit = pr.mergeCommit && pr.mergeCommit.oid;
+    git(root, ['fetch', '--quiet', d.remote, d.base]);
+    baseRef = d.remote + '/' + d.base;
+    if (!commit || git(root, ['merge-base', '--is-ancestor', commit, baseRef]).status !== 0) return refused(what, 'the merge commit ' + String(commit).slice(0, 8) + ' is not in "' + baseRef + '" yet. Fetch and look again.');
+  }
   const now = o.now || new Date();
   d.state = 'landed';
   d.mergeCommit = commit;
@@ -508,7 +624,11 @@ function landed(root, o, gh) {
   const lines = ['PR: LANDED - ' + d.url + ' is in "' + baseRef + '" as ' + commit.slice(0, 8) + '.'];
   if (marked) lines.push('Spec: ' + d.specFile + ' now carries a `Landed:` line. Commit it where the spec lives: that line is how every other copy of the project knows this change is in.');
   // The whole product was never checked with this change in it: somebody has to look, now.
-  if (d.checked === checks.CHANGE || d.checked === QUICK) {
+  if (d.local && (d.checked === checks.CHANGE || d.checked === QUICK || d.moved)) {
+    const on = d.checked === checks.CHANGE || d.checked === QUICK ? d.checked : 'moved';
+    owed.add(root, { commit, base: d.base, remote: null, repo: null, url: d.url, branch: d.branch, on, at: d.landedAt });
+    lines.push('Full check: this ' + (on === QUICK ? 'fix was delivered on the quick check' : on === 'moved' ? 'change passed the full check on its branch, and "' + d.base + '" had commits it never ran with' : 'change was delivered on the check of the change alone') + ', so the full check has not run on "' + d.base + '" as it is now, and no run of GitHub will: it landed by a local merge. That is written down as owed, and `next.js` says it in every session until it is paid. `check.js --full` on "' + d.base + '" pays it, once for every change that owes it, before anything is published: say so to the owner, and do not run it now unless they ask or the recipe says to.');
+  } else if (!d.local && (d.checked === checks.CHANGE || d.checked === QUICK)) {
     owed.add(root, { commit, base: d.base, remote: d.remote, repo: d.repo, url: d.url, branch: d.branch, on: d.checked, at: d.landedAt });
     lines.push('Full check: this ' + (d.checked === QUICK ? 'fix was delivered on the quick check' : 'change was delivered on the check of the change alone') + ', so the full check has not run with it in "' + baseRef + '". That is written down as owed, and `next.js` says it in every session until it is paid. `pr.js full-check` reads the runs this merge started on ' + commit.slice(0, 8) + ': they have not ended yet, so read them before the session ends, or say to the owner that it is still owed. Where the project starts none on a merge, `check.js --full` on "' + d.base + '" pays it, before anything is published.');
   }
@@ -526,7 +646,9 @@ function landed(root, o, gh) {
       : 'Stacked: ' + t.k.url + ' ("' + t.k.branch + '", in ' + folder(t.dir) + ') was opened against this branch and waited for it. Its `merge` moves it to "' + d.base + '" now, when the owner asks.');
   }
   if (!copies.isMain(root)) lines.push('Copy: once the lines above are committed where they live, `worktree.js remove --repo ' + folder(root) + '` removes this copy and its branch and keeps its records. Stop first what you started in it (a server, a watcher).');
-  lines.push('Next: what the recipe says comes after a merge (the deploy to look at, the branch to clean). The merged code is deployed code only when you have seen it answer.');
+  lines.push(d.local
+    ? 'Next: what the recipe says comes after a merge. Nothing was pushed: "' + d.base + '" of this machine holds the change and its remote does not, until the owner asks for the push.'
+    : 'Next: what the recipe says comes after a merge (the deploy to look at, the branch to clean). The merged code is deployed code only when you have seen it answer.');
   return { code: 0, lines };
 }
 
@@ -555,6 +677,11 @@ function fullCheck(root, gh) {
   const lines = [];
   const left = [];
   for (const d of debts) {
+    if (!d.repo) {
+      left.push(d);
+      lines.push('Full check: OWED - ' + owed.named(d) + ', landed ' + String(d.at).slice(0, 10) + ': it landed by a local merge, so no run was started for it. `check.js --full` on "' + d.base + '" pays it; tell the owner it is owed before anything is published.');
+      continue;
+    }
     git(root, ['fetch', '--quiet', d.remote, d.base]);
     const tip = gitOut(root, ['rev-parse', '--verify', '--quiet', d.remote + '/' + d.base + '^{commit}']);
     let read = runsOf(gh, root, d.repo, d.commit);

@@ -302,6 +302,7 @@ function fixChain(product, run, delivery, head, lines, say, next) {
 function delivered(d, branch) {
   const where = d.url + ', "' + d.branch + '" at ' + String(d.sha).slice(0, 8) + (d.branch === branch ? '' : ' (this is "' + branch + '")');
   if (d.state === 'merged') return { line: row('pr', 'MERGED - ' + where), next: 'Next: open-pr (step 6) - it is merged: `pr.js landed`, then look at the deploy as the recipe says.' };
+  if (d.local) return { line: row('pr', 'READY - ' + where + ', nothing pushed'), next: 'Next: nothing until the owner asks - the change waits to be merged on this machine and the merge is theirs. When they ask for it: open-pr (step 5).' };
   if (d.ci === 'green') return { line: row('pr', 'READY - ' + where + ', checks green'), next: 'Next: nothing until the owner asks - the pull request is green and the merge is theirs. When they ask for it, or say they merged it: deliver (step 5 or 6).' };
   if (d.ci === 'red') return { line: row('pr', 'RED - ' + where + ', checks failed at the last look'), next: 'Next: open-pr (step 4) - read the failed check. A failure the change caused goes back to build as a slice.' };
   return { line: row('pr', 'OPEN - ' + where + ', checks not seen green yet'), next: 'Next: open-pr (step 4) - `pr.js watch`, in the background.' };

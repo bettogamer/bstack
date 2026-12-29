@@ -44,6 +44,12 @@ about it: it has a usual answer. Tell the owner the other two in one line, and p
 when they choose: `always` suits a project whose pull requests wait many minutes for their
 checks, `never` one where two copies cannot run or a copy costs too much disk.
 
+The `Land:` line says how a change reaches its base branch: by a pull request, or merged on
+this machine when the owner asks. Ask the owner this one: `--land local-merge` is for one person
+who works alone, with no one to read a pull request, where every push would spend minutes of the
+checks of GitHub; `pull-request` is for a team, or where the checks of the pull request are the
+ones the project trusts.
+
 The `Ports:` lines list the ports the check and the proof take, as the script saw them in the
 tests. Read them against the recipes: add with `--ports` one the proof starts the application on
 and the script left out, and say which number is right for a name it saw with two. Tell the

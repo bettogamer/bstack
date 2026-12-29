@@ -261,3 +261,21 @@ test('when a change gets a copy is written only when somebody chose it, and only
   assert.match(line(odd, 'Worktree:'), /Left out: "sometimes"/);
   assert.strictEqual(odd.file.worktree, undefined);
 });
+
+test('how a change lands is written only when somebody chose it, and kept when the file says it', () => {
+  const here = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-setup-land-'));
+  spawnSync(require('../scripts/lib/bin.js').bin('git'), ['init', '-q'], { cwd: here });
+  fs.writeFileSync(path.join(here, 'package.json'), '{"name":"app"}');
+  const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'setup.js'), '--repo', here].concat(args), { encoding: 'utf8' });
+  let r = run();
+  assert.match(r.stdout, /Land: pull-request \(what a project that names nothing gets\).*--land local-merge is for one person who works alone/);
+  assert.strictEqual(config.land(here), 'pull-request');
+  r = run('--land', 'by-hand', '--write');
+  assert.match(r.stdout, /--land is pull-request or local-merge, and "by-hand" is neither/);
+  r = run('--land', 'local-merge', '--write');
+  assert.match(r.stdout, /Land: local-merge \(told\): a change is merged into its base branch on this machine when the owner asks/);
+  assert.strictEqual(config.land(here), 'local-merge');
+  r = run('--write');
+  assert.match(r.stdout, /Land: local-merge \(the file says so\)/);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(here, '.claude', 'bstack.json'), 'utf8')).land, 'local-merge');
+});

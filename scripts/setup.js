@@ -9,6 +9,7 @@
 //       [--client [<folder>]]                        the project has a client; the record goes in docs/client, or there
 //       [--handoff <folder>]                         where the note of a pause is kept, when it is not docs/handoff
 //       [--worktree never|when-needed|always]        when a change is built in a copy of its own (worktree.js)
+//       [--land pull-request|local-merge]            how a change reaches its base branch: a pull request, or a merge on this machine (pr.js)
 //       [--ports E2E_PORT=3100,API_PORT=43100]       the ports its check and its proof take, each under the variable that changes it
 //       [--fixed-ports DB_PORT=54329]                the ones written in the code, that no variable changes
 //       an addon, proven in the game:  [--proof-script <file>] [--proof-clients forever,retail]
@@ -36,8 +37,8 @@ const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 const ports = require('./lib/ports.js');
 
-const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--worktree <never|when-needed|always>] [--ports <NAME=port,...>] [--fixed-ports <name=port,...>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
-const ORDER = ['product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'worktree', 'ports', 'models'];
+const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--worktree <never|when-needed|always>] [--land <pull-request|local-merge>] [--ports <NAME=port,...>] [--fixed-ports <name=port,...>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
+const ORDER = ['product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'worktree', 'land', 'ports', 'models'];
 const STEPS = ['spec', 'build', 'review', 'proof', 'pr', 'screen-review'];
 const CODE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|go|rs|java|kt|swift|lua|php|cs|sql)$/;
 const NOT_OURS = /(^|\/)(node_modules|vendor|libs|dist|build|\.claude|test-results)\//;
@@ -77,7 +78,7 @@ const refused = (why) => ({ code: 1, lines: ['Setup: NOT WRITTEN - ' + why] });
 
 function parseArgs(argv) {
   const pairs = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => [x.slice(0, x.indexOf('=')).trim(), Number(x.slice(x.indexOf('=') + 1))]);
-  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, client: null, handoff: null, worktree: null, ports: null, fixedPorts: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
+  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, client: null, handoff: null, worktree: null, land: null, ports: null, fixedPorts: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
@@ -89,6 +90,7 @@ function parseArgs(argv) {
     else if (a === '--client') o.client = argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true;
     else if (a === '--handoff') o.handoff = argv[++i];
     else if (a === '--worktree') o.worktree = argv[++i] || '';
+    else if (a === '--land') o.land = argv[++i] || '';
     else if (a === '--ports') o.ports = pairs(argv[++i]);
     else if (a === '--fixed-ports') o.fixedPorts = pairs(argv[++i]);
     else if (a === '--proof-script') o.proofScript = argv[++i];
@@ -369,6 +371,17 @@ function look(o) {
     lines.push('Worktree: ' + chosen + ' (' + (o.worktree !== null ? 'told' : 'the file says so') + '): ' + copies[chosen] + '.');
   } else {
     lines.push('Worktree: when-needed (what a project that names nothing gets): ' + copies['when-needed'] + '. --worktree <always|never> chooses another.' + (chosen === undefined ? '' : ' Left out: ' + JSON.stringify(chosen) + ', which is none of ' + config.WORKTREE.join(', ') + '.'));
+  }
+
+  // How a change reaches its base branch. Written only when somebody chose it.
+  const lands = o.land !== null ? o.land.trim() : had.land;
+  if (o.land !== null && !config.LAND.includes(lands)) return refused('--land is ' + config.LAND.join(' or ') + ', and "' + lands + '" is neither.');
+  const routes = { 'pull-request': 'a change is pushed and opened as a pull request on GitHub, where its checks run, and the owner merges it there', 'local-merge': 'a change is merged into its base branch on this machine when the owner asks, with nothing pushed and no pull request; the full check is owed until it runs before anything is published' };
+  if (config.LAND.includes(lands)) {
+    file.land = lands;
+    lines.push('Land: ' + lands + ' (' + (o.land !== null ? 'told' : 'the file says so') + '): ' + routes[lands] + '.');
+  } else {
+    lines.push('Land: pull-request (what a project that names nothing gets): ' + routes['pull-request'] + '. --land local-merge is for one person who works alone, with no one to read a pull request.' + (lands === undefined ? '' : ' Left out: ' + JSON.stringify(lands) + ', which is neither ' + config.LAND.join(' nor ') + '.'));
   }
 
   // The ports the check and the proof take. A file that already lists them is the list: what is

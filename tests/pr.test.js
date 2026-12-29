@@ -623,3 +623,127 @@ test('a fix delivered on the quick check owes the full check too, and a green fu
   assert.match(full.lines[full.lines.length - 1], /^Verdict: PASS/);
   assert.deepStrictEqual(owed.read(t.root), []);
 });
+
+// A project that says its changes land by a local merge: the same branch and records as
+// `setup`, with the file of the project committed before anything is built. Its `gh` fails the
+// test when it is called: nothing of this route reaches GitHub.
+function setupLocal() {
+  const t = setup(false);
+  fs.mkdirSync(path.join(t.root, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(t.root, '.claude', 'bstack.json'), JSON.stringify({ land: 'local-merge' }));
+  sh(t.root, ['add', '-A']);
+  sh(t.root, ['commit', '-q', '-m', 'chore: land by a local merge']);
+  green(t);
+  return t;
+}
+const noGh = { gh: (args) => { throw new Error('gh was called: ' + args.join(' ')); } };
+const localArgs = (t) => ['open', '--base', 'main', '--title', 'feat: export the sales of a day', '--body', t.own];
+
+test('a project that lands by a local merge delivers with nothing pushed and no pull request', () => {
+  const t = setupLocal();
+  assert.match(last(go(t, noGh, ...openArgs(t))), /NOT DELIVERED.*lands its changes by a local merge.*--remote has no meaning/);
+  assert.match(last(go(t, noGh, 'open', '--base', 'nowhere', '--title', 'x', '--body', t.own)), /NOT DELIVERED.*"nowhere" is not a branch/);
+  const dry = go(t, noGh, ...localArgs(t), '--dry-run');
+  assert.match(last(dry), /DRY RUN.*no push and no pull request/);
+  assert.strictEqual(delivers.read(t.root), null);
+
+  const r = go(t, noGh, ...localArgs(t));
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.match(r.lines[0], /PR: READY - the local merge of "feat" into "main".*Nothing was pushed/);
+  assert.match(last(r), /The merge is theirs to ask for; there is nothing to watch/);
+  const d = delivers.read(t.root);
+  assert.strictEqual(d.local, true);
+  assert.strictEqual(d.checked, 'full');
+  assert.match(fs.readFileSync(path.join(path.dirname(delivers.file(t.root)), 'pr-body.md'), 'utf8'), /## For you[\s\S]*B1[\s\S]*## Door/);
+  assert.strictEqual(spawnSync(GIT, ['rev-parse', '--verify', '--quiet', 'refs/heads/feat'], { cwd: t.bare }).status, 1, 'the branch was pushed');
+  assert.match(last(go(t, noGh, 'watch')), /PR: READY.*no checks to wait for/);
+  assert.match(last(go(t, noGh, 'landed')), /NOT LANDED.*was not merged/);
+
+  // No copy has "main" checked out: the merge commit is written with no working tree.
+  const before = sh(t.root, ['rev-parse', 'main']);
+  assert.match(last(go(t, noGh, 'merge', '--method', 'rebase')), /NOT MERGED.*merge or squash/);
+  const m = go(t, noGh, 'merge');
+  assert.strictEqual(m.code, 0, m.lines.join('\n'));
+  assert.match(last(m), /PR: MERGED.*on this machine\. Nothing was pushed.*the push is the owner's/);
+  assert.strictEqual(sh(t.root, ['log', '-1', '--format=%s|%P', 'main']), 'feat: export the sales of a day|' + before + ' ' + sh(t.root, ['rev-parse', 'feat']));
+  assert.strictEqual(sh(t.root, ['rev-parse', 'main^{tree}']), sh(t.root, ['rev-parse', 'feat^{tree}']));
+  assert.strictEqual(sh(t.root, ['rev-parse', '--abbrev-ref', 'HEAD']), 'feat');
+  assert.match(last(go(t, noGh, 'merge')), /already merged/);
+
+  const l = go(t, noGh, 'landed', '--mirror', 'fork');
+  assert.strictEqual(l.code, 0, l.lines.join('\n'));
+  assert.match(l.lines[0], /PR: LANDED - local merge [0-9a-f]{8} of "feat" is in "main"/);
+  assert.match(l.lines.join('\n'), /Mirror: "fork\/main" is 3 commit\(s\) behind/);
+  assert.match(last(l), /Nothing was pushed/);
+  assert.match(fs.readFileSync(t.spec, 'utf8'), /^Landed: \d{4}-\d\d-\d\d · local merge [0-9a-f]{8} of "feat"$/m);
+  // The full check ran on this very code, and the base had not moved: nothing is owed.
+  assert.deepStrictEqual(owed.read(t.root), []);
+  assert.strictEqual(sh(t.bare, ['rev-parse', 'main']), before);
+});
+
+test('a local merge runs in the copy that has the base checked out, and never over what is not committed there', () => {
+  const t = setupLocal();
+  const main = path.join(tmp('bstack-deliver-main-'), 'shop');
+  sh(t.root, ['worktree', 'add', '-q', main, 'main']);
+  assert.strictEqual(go(t, noGh, ...localArgs(t)).code, 0);
+  fs.writeFileSync(path.join(main, 'app.js'), 'half written\n');
+  const refusedMerge = go(t, noGh, 'merge');
+  assert.match(last(refusedMerge), /NOT MERGED.*has "main" checked out with changes that are not committed/);
+  assert.strictEqual(fs.readFileSync(path.join(main, 'app.js'), 'utf8'), 'half written\n');
+  sh(main, ['checkout', '-q', '--', 'app.js']);
+
+  const m = go(t, noGh, 'merge', '--method', 'squash');
+  assert.strictEqual(m.code, 0, m.lines.join('\n'));
+  assert.strictEqual(fs.readFileSync(path.join(main, 'app.js'), 'utf8'), 'process.exit(0);\n');
+  assert.strictEqual(sh(main, ['status', '--porcelain']), '');
+  assert.strictEqual(sh(main, ['log', '-1', '--format=%s', 'main']), 'feat: export the sales of a day');
+  assert.strictEqual(sh(main, ['rev-list', '--count', '--merges', 'main']), '0');
+  assert.strictEqual(go(t, noGh, 'landed').code, 0);
+});
+
+test('a change that lands by a local merge on less than the full check, or on a base that moved, owes it', () => {
+  const t = setupLocal();
+  // The base moves, on a file the change does not touch, after the change was delivered.
+  const main = path.join(tmp('bstack-deliver-main-'), 'shop');
+  sh(t.root, ['worktree', 'add', '-q', main, 'main']);
+  fs.writeFileSync(path.join(main, 'other.js'), '1;\n');
+  sh(main, ['add', '-A']);
+  sh(main, ['commit', '-q', '-m', 'feat: another change']);
+  const r = go(t, noGh, ...localArgs(t));
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.match(r.lines.join('\n'), /Note: "main" is 1 commit\(s\) ahead.*no check ran on the merged code/);
+  assert.strictEqual(go(t, noGh, 'merge').code, 0);
+  assert.ok(fs.existsSync(path.join(main, 'other.js')) && fs.readFileSync(path.join(main, 'app.js'), 'utf8') === 'process.exit(0);\n');
+  const l = go(t, noGh, 'landed');
+  assert.match(l.lines.join('\n'), /Full check: this change passed the full check on its branch, and "main" had commits it never ran with.*no run of GitHub will.*`check\.js --full` on "main" pays it.*before anything is published/);
+  const debts = owed.read(t.root);
+  assert.strictEqual(debts.length, 1);
+  assert.strictEqual(debts[0].on, 'moved');
+  assert.strictEqual(debts[0].repo, null);
+  const f = go(t, noGh, 'full-check');
+  assert.strictEqual(f.code, 1);
+  assert.match(last(f), /Full check: OWED - "feat".*before its base moved.*landed by a local merge.*`check\.js --full` on "main" pays it/);
+  assert.strictEqual(owed.read(t.root).length, 1);
+  assert.strictEqual(owed.paidBy(main, 'HEAD').length, 1);
+});
+
+test('a local merge is refused when the base no longer merges, and when the branch moved after it was delivered', () => {
+  const t = setupLocal();
+  assert.strictEqual(go(t, noGh, ...localArgs(t)).code, 0);
+  const main = path.join(tmp('bstack-deliver-main-'), 'shop');
+  sh(t.root, ['worktree', 'add', '-q', main, 'main']);
+  fs.writeFileSync(path.join(main, 'app.js'), 'process.exit(2);\n');
+  sh(main, ['commit', '-q', '-am', 'fix: the same line']);
+  const tip = sh(main, ['rev-parse', 'HEAD']);
+  assert.match(last(go(t, noGh, 'merge')), /NOT MERGED.*no longer merges with it without conflicts/);
+  assert.strictEqual(sh(main, ['rev-parse', 'HEAD']), tip);
+  assert.strictEqual(sh(main, ['status', '--porcelain']), '');
+  const again = go(t, noGh, ...localArgs(t));
+  assert.match(again.lines.join('\n'), /"main" moved 1 commit\(s\) ahead and no longer merges without conflicts/);
+
+  const u = setupLocal();
+  assert.strictEqual(go(u, noGh, ...localArgs(u)).code, 0);
+  sh(u.root, ['commit', '-q', '--allow-empty', '-m', 'feat: one more']);
+  assert.match(last(go(u, noGh, 'merge')), /NOT MERGED.*Nobody verified the code that would be merged/);
+  assert.match(last(go(u, noGh, 'watch')), /NOT WATCHED.*commits since it was delivered/);
+});
