@@ -629,6 +629,8 @@ test('a fix delivered on the quick check owes the full check too, and a green fu
 // test when it is called: nothing of this route reaches GitHub.
 function setupLocal() {
   const t = setup(false);
+  // The files a test reads back are the bytes it wrote, whatever git of the machine does with line ends.
+  sh(t.root, ['config', 'core.autocrlf', 'false']);
   fs.mkdirSync(path.join(t.root, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(t.root, '.claude', 'bstack.json'), JSON.stringify({ land: 'local-merge' }));
   sh(t.root, ['add', '-A']);
