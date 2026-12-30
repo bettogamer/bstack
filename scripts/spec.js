@@ -103,6 +103,11 @@ function parseCriteria(text) {
 const words = (c) => (c.proof ? c.proof.split(/[\s,+]+/).filter(Boolean) : []);
 // Is the criterion proven in the running product, by an agent that walks it or by the owner?
 const isWalked = (c) => c.proof === undefined || words(c).some((w) => SEEN.includes(w));
+// A change of which no criterion is seen in the running product has nothing to walk, and is
+// delivered without a proof: the owner approved a spec that says a test proves every one of them,
+// as the sentence of a fix says it. Asking them to waive a walk was asking the same thing twice
+// (decided by the owner on 2026-12-30). `criteria` as a build keeps them.
+const nothingToWalk = (criteria) => Array.isArray(criteria) && criteria.length > 0 && !criteria.some((c) => isWalked({ proof: c.proof || undefined }));
 
 // How the changes of the project a file belongs to are proven: the driver of the repository that
 // holds the file, or of the product that repository names. null when nothing says it.
@@ -297,7 +302,7 @@ function spec(o) {
   const summary = criteria.length + ' criteria, ' + walked.length + ' proven by ' + (byOwner ? 'the owner in the game' : 'a walk') + ' and ' + (criteria.length - walked.length) + ' by a test';
   if (o.command === 'check') {
     const lines = [];
-    if (walked.length === 0) lines.push(byOwner ? 'Note: no criterion is proven by the owner. Nobody will see this change in the game.' : 'Note: no criterion is proven by a walk. Nobody will see this change in the running application.');
+    if (walked.length === 0) lines.push(byOwner ? 'Note: no criterion is proven by the owner. Nobody will see this change in the game, and it is delivered with no proof there: say so to the owner when you ask for the approval.' : 'Note: no criterion is proven by a walk. Nobody will see this change in the running application, and it is delivered with no walk: say so to the owner when you ask for the approval.');
     lines.push('Spec: READY - ' + summary + '. It is ' + s.kind + ': ' + s.why + '.');
     return { code: 0, lines };
   }
@@ -308,7 +313,7 @@ function spec(o) {
 }
 
 // Before the script runs, because a source it loads asks this file for the decisions of a spec.
-module.exports = { MARK, WALK, OWNER, SEEN, WORD_OF, driverOf, wrongWord, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, fingerprint, state, phaseOf, landedOf, markLanded, landedIn, refusal, problems };
+module.exports = { MARK, WALK, OWNER, SEEN, WORD_OF, driverOf, wrongWord, OUT_MARK, DECISIONS_MARK, MAX_LINES, spec, parseArgs, parseCriteria, parseDecisions, isWalked, nothingToWalk, fingerprint, state, phaseOf, landedOf, markLanded, landedIn, refusal, problems };
 
 if (require.main === module) {
   require('./lib/help.js').answer(__filename, process.argv.slice(2));

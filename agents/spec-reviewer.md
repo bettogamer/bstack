@@ -44,7 +44,8 @@ the test of the other criterion under a new name. If either fails, the criterion
 - **The criterion is the measure, not the code.** Read what it says a user gets, then look for
   it. Do not read the code first and conclude the criterion must mean what the code does.
 - `state` of each criterion:
-  - `implemented`: the code does all of it. `code` is `file:line` of where.
+  - `implemented`: the code does all of it. `code` is `file:line` of where: one file and one
+    line (`src/cart.js:33`), never a range or a list, which the script refuses.
   - `partial`: it does part. `note` says which part is not there.
   - `wrong`: it does something else than what the criterion says. `note` says what it does and
     what was asked.

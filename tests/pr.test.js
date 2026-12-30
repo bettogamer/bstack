@@ -827,3 +827,28 @@ test('a change is delivered from inside its copy as its project says, and merged
   fs.renameSync(home, home + '-moved');
   assert.match(last(on(copy, ...openArgs(c))), /^PR: NOT DELIVERED - this product says its project is .*Do not deliver another way/);
 });
+
+// A demo of the whole route, 2026-12-30: every criterion of the approved spec named a test, and
+// `open` refused the change for a walk `proof.js start` would not open.
+test('a change of which no criterion is seen in the application is delivered with no walk, and the page says so', () => {
+  const t = setup(false);
+  fs.writeFileSync(t.spec, TEXT.replace('| walk |', '| unit |'));
+  assert.strictEqual(spawnSync(process.execPath, [SPEC, 'approve', '--spec', t.spec], { encoding: 'utf8' }).status, 0);
+  assert.strictEqual(build(t.root, 'start', '--spec', t.spec).code, 0);
+  build(t.root, 'red', '--criterion', 'C2', '--', 'node app.js');
+  fs.writeFileSync(path.join(t.root, 'app.js'), 'process.exit(0);\n');
+  build(t.root, 'green', '--criterion', 'C2');
+  build(t.root, 'covered', '--criterion', 'C1', '--by', 'C2', '--', 'node app.js');
+  build(t.root, 'covered', '--criterion', 'C3', '--by', 'C2', '--', 'node app.js');
+  sh(t.root, ['commit', '-q', '-am', 'feat: export']);
+  stamps(t);
+  fs.rmSync(walks.stampFile(t.root));
+  const closed = build(t.root, 'close');
+  assert.strictEqual(closed.code, 0, closed.lines.join('\n'));
+  assert.match(last(closed), /^Next: the delivery: the review of this branch is closed, and no criterion is seen in the application, so there is nothing to walk\.$/);
+  const r = go(t, fakeGh(t), ...openArgs(t), '--dry-run');
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.match(r.lines.join('\n'), /- Proof: none\. No criterion of this change is seen in the application: the approved spec says a test proves every one\./);
+  const started = walks.walk(walks.parseArgs(['start', '--criteria', t.spec, '--repo', t.root]));
+  assert.match(started.lines.join('\n'), /BLOCKED - no criterion of .* is proven by a walk: every one names a test, so there is nothing to walk and this change needs no walk/);
+});

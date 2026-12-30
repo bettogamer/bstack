@@ -71,7 +71,7 @@ function usage(home, product = home) {
   const checks = require('../check.js');
   const all = names();
   const out = { changes: 0, named: {}, cited: {} };
-  const dir = config.project(home).values.specs;
+  const dir = config.specs(home);
   let files = [];
   try { files = typeof dir === 'string' && dir.trim() ? fs.readdirSync(path.resolve(home, dir)).filter((f) => f.endsWith('.md')).map((f) => path.resolve(home, dir, f)) : []; } catch (_) { files = []; }
   for (const f of files) {

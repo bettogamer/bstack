@@ -255,7 +255,7 @@ function recipes(here, skip = []) {
   return { found, missing };
 }
 
-const hasSpec = (dir) => { try { return fs.readdirSync(dir).some((n) => n.endsWith('.md') && /^Spec:\s/m.test(fs.readFileSync(path.join(dir, n), 'utf8'))); } catch (_) { return false; } };
+const hasSpec = config.holdsSpec;
 
 // Everything the report says and the file `--write` would write: { code, lines, file, unseen, same }.
 function look(o) {

@@ -89,6 +89,7 @@ const path = require('path');
 // Written with `/` on every system: these names are printed, and `path.join(dir, FILE)` takes them as they are.
 const FILE = '.claude/bstack.json';
 const HANDOFF = 'docs/handoff';
+const SPECS = 'docs/specs';
 const LEARNED = 'docs/learned';
 const CLIENT = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
 // From the most capable to the least. The second model of a session is the next one down.
@@ -138,6 +139,17 @@ function client(dir) {
 function handoff(dir) {
   const h = project(dir).values.handoff;
   return filled(h) ? h.trim().replace(/\\/g, '/').replace(/\/+$/, '') : HANDOFF;
+}
+
+// The folder of the specs of the project, from its root: the one its file names, or `docs/specs`
+// when that folder holds a spec. A project is often set up before its first spec is written, and
+// its file then names no folder: `next.js` answered that nothing was under way with two approved
+// specs waiting there (a demo of the whole route, 2026-12-30). null when there is neither.
+const holdsSpec = (folder) => { try { return fs.readdirSync(folder).some((n) => n.endsWith('.md') && /^Spec:\s/m.test(fs.readFileSync(path.join(folder, n), 'utf8'))); } catch (_) { return false; } };
+function specs(dir) {
+  const s = project(dir).values.specs;
+  if (filled(s)) return s.trim();
+  return holdsSpec(path.join(dir, SPECS)) ? SPECS : null;
 }
 
 // The folder where a change keeps what it found that the recipes lack, from the root of the
@@ -435,4 +447,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { VERSION, isVersion, compareVersions, minimumVersion, behind, UPDATE, FILE, CLIENT, HANDOFF, handoff, LEARNED, learned, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, homeOf, link, linked, desk, inCopy, mainOf, sameDir, worktree, WORKTREE, land, LAND, LOCAL_MERGE, ports, PORT_NAME, isPort };
+module.exports = { VERSION, isVersion, compareVersions, minimumVersion, behind, UPDATE, FILE, CLIENT, HANDOFF, handoff, SPECS, specs, holdsSpec, LEARNED, learned, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, homeOf, link, linked, desk, inCopy, mainOf, sameDir, worktree, WORKTREE, land, LAND, LOCAL_MERGE, ports, PORT_NAME, isPort };

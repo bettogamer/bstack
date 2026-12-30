@@ -264,8 +264,8 @@ function problems(book, also) {
 // The decisions of the specs that cite each id: Map id -> [{ spec, title, landed, rows: [{ id, by }] }].
 function specCitations(repo) {
   const out = new Map();
-  const folder = config.project(repo).values.specs;
-  if (typeof folder !== 'string' || !folder.trim()) return out;
+  const folder = config.specs(repo);
+  if (!folder) return out;
   let names = [];
   try { names = fs.readdirSync(path.join(repo, folder)).filter((n) => n.endsWith('.md')).sort(); } catch (_) { return out; }
   for (const name of names) {

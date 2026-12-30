@@ -185,8 +185,8 @@ function gather(root) {
   if (!review.ok) bad.push('the review: ' + review.why);
   else if (!axes.includes('bugs')) bad.push('the review: nobody read this change for what it breaks (it read only on ' + axes.join(', ') + ')');
   else if (!fix && !axes.includes('standards')) bad.push('the review: it read only on ' + axes.join(', ') + '. One reader is for a fix; a change built from a spec is read on every axis');
-  // A fix nobody can see in the application has nothing to walk; the page says so.
-  const noWalk = fix && !criteria.some((c) => specs.isWalked({ proof: c.proof || undefined }));
+  // A change nobody can see in the application has nothing to walk; the page says so.
+  const noWalk = specs.nothingToWalk(criteria);
   const walk = walks.stampCovers(root, head);
   if (!noWalk && !walk.ok) bad.push('the walk: ' + walk.why);
   // The notes of every walk of this branch, not only of the last one: its record is all that is
@@ -230,7 +230,7 @@ function page(g, own) {
     (g.fix && Number.isInteger(g.run.lines) ? '; ' + g.run.lines + ' lines of product code' : '') + '.');
   lines.push('- Check: ' + g.check.why + '.');
   lines.push('- Review' + (g.axes.length < reviews.AXES.length ? ' (read only on ' + g.axes.join(', ') + ')' : '') + ': ' + (g.review.total || 0) + ' finding(s): ' + (g.review.fixed || 0) + ' fixed, ' + declined + ' declined, ' + (g.review.owner || 0) + ' for the owner.');
-  if (g.noWalk) lines.push('- Proof: none. No criterion of this fix is seen in the application.');
+  if (g.noWalk) lines.push('- Proof: none. No criterion of this ' + (g.fix ? 'fix' : 'change') + ' is seen in the application' + (g.fix ? '.' : ': the approved spec says a test proves every one.'));
   else lines.push('- Proof: ' + String(g.walk.verdict || 'none').toUpperCase() + (g.walk.verdict === 'waived' ? '' : ', ' + met.size + ' of ' + g.criteria.length + ' criteria met') + (g.walk.evidence ? '. Evidence on the machine that walked it: `' + g.walk.evidence + '`' : '') + '.' + (g.walk.noDesign ? ' Its screens were not read for design: ' + one(g.walk.noDesign) + '.' : ''));
   lines.push('', '<details><summary>Criterion by criterion</summary>', '', '| ID | Criterion | Proven by | Test | Walk |', '|---|---|---|---|---|');
   for (const c of g.criteria) {

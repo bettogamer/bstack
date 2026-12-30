@@ -965,3 +965,33 @@ test('the full check that landed changes owe is said in every session until it i
   assert.deepStrictEqual(owed.paidBy(t.product, 'HEAD').map((d) => d.branch), ['feat-export']);
   assert.ok(!at(t.home).lines.some((l) => l.startsWith('Full check:')));
 });
+
+// A demo of the whole route, 2026-12-30: with every criterion proven by a test, the change was
+// sent to `prove-it-works`, which had nothing to walk.
+test('a change of which no criterion is seen in the application goes from its review to its delivery', () => {
+  const t = setup();
+  fs.writeFileSync(t.spec, TEXT.replace('| walk |', '| unit |'));
+  approve(t.spec);
+  sh(t.product, ['checkout', '-q', '-b', 'feat']);
+  assert.strictEqual(build(t.product, 'start', '--spec', t.spec).code, 0);
+  build(t.product, 'red', '--criterion', 'C2', '--', 'node app.js');
+  fs.writeFileSync(path.join(t.product, 'app.js'), 'process.exit(0);\n');
+  build(t.product, 'green', '--criterion', 'C2');
+  build(t.product, 'covered', '--criterion', 'C1', '--by', 'C2', '--', 'node app.js');
+  build(t.product, 'covered', '--criterion', 'C3', '--by', 'C2', '--', 'node app.js');
+  sh(t.product, ['commit', '-q', '-am', 'feat: export']);
+  greenCheck(t.product);
+  assert.strictEqual(build(t.product, 'close').code, 0);
+  closedReview(t.product);
+  const r = at(t.home);
+  assert.ok(r.lines.some((l) => /proof\s+NOT NEEDED - no criterion of this spec is seen in the application/.test(l)), r.lines.join('\n'));
+  assert.match(nextLine(r), /^Next: open-pr - built and reviewed on this code, with nothing to walk/);
+});
+
+// A demo of the whole route, 2026-12-30: see the test of `config.specs`.
+test('a project whose file names no folder of specs is still told of the approved spec in docs/specs', () => {
+  const t = setup({ specs: undefined });
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(t.home, '.claude', 'bstack.json'), 'utf8')).specs, undefined);
+  approve(t.spec);
+  assert.match(nextLine(at(t.home)), /^Next: build-from-spec - .*01-export\.md is approved and nothing was built/);
+});

@@ -128,6 +128,8 @@ Then the `code-review` skill, the `prove-it-works` skill and the `open-pr` skill
 waiting for the owner: nobody has read this code or used the application yet. What they find
 comes back here as slices: a test that fails for the finding, the fix, green, commit, and
 `close` again, because the delivery asks for a build closed on the code it pushes.
+When `close` says no criterion is seen in the application, there is nothing to walk: the
+`code-review` skill and then the `open-pr` skill.
 
 ## When there is no recipe
 

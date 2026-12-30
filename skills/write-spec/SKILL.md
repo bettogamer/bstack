@@ -193,7 +193,9 @@ Fix what it names.
 ## 6. Show it and stop
 
 In one message: the criteria as written, what stays out, the decisions you took alone and the
-decision records you wrote, each in a line. Nothing about how you will build it. Ask the owner to approve or to change it, and
+decision records you wrote, each in a line. Nothing about how you will build it. When `check`
+noted that no criterion is proven by a walk, say that too, in a line of its own: nobody will see
+this change in the running product, and it will be delivered with no proof there. Ask the owner to approve or to change it, and
 end the turn. Do not build, do not open a branch, do not commit the draft or anything else, do
 not start the next step.
 

@@ -185,7 +185,7 @@ function start(root, o) {
       : axes.includes('spec') ? '  spec       NOT RUN: no --criteria was given. Nobody checks this change against what was asked.' : '  spec       ' + skipped.trim(),
   ].filter(Boolean);
   if (criteria) {
-    lines.push('             For each criterion: "state" is implemented, partial, wrong or missing; "code" is file:line of where it is done; "test" is file:line of the test that proves it, or empty when there is none; "note" says what is partial, wrong or missing.');
+    lines.push('             For each criterion: "state" is implemented, partial, wrong or missing; "code" is file:line of where it is done, one file and one line (`src/cart.js:33`, never a range or a list); "test" is file:line of the test that proves it, written the same way, or empty when there is none; "note" says what is partial, wrong or missing.');
     lines.push('             "unasked": behaviour in the change that no criterion asks for: { "file", "line", "text" }.');
   }
   lines.push('  bugs       ' + (reports.bugs || skipped.trim()));
@@ -340,6 +340,7 @@ function record(root, o) {
 function close(root, o) {
   const run = readJson(runFile(root));
   const stamp = readStamp(root);
+  if (run && stamp && stamp.name === run.name && stamp.state === 'answered') return { code: 0, lines: ['Review: CLOSED already - ' + (stamp.total ? 'its ' + stamp.total + ' finding(s) were answered' : '`record` closed it, because no reviewer left a finding') + '. There is nothing left to close.'] };
   if (!run || !stamp || stamp.name !== run.name || stamp.state !== 'open') return { code: 1, lines: ['Review: NOT CLOSED - no recorded review is open in ' + root + '. Run `record` first.'] };
   const findings = readJson(run.findings);
   if (!Array.isArray(findings) || findings.length !== stamp.total) return { code: 1, lines: ['Review: NOT CLOSED - ' + run.findings + ' no longer holds the ' + stamp.total + ' finding(s) that were recorded. A finding is answered, never removed. Put back the ones that are missing, each with its answer, and close again.'] };

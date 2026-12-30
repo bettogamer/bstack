@@ -166,7 +166,7 @@ function start(root, o) {
   const spec = specs.state(text);
   const criteria = all.filter(specs.isWalked);
   const tested = all.filter((c) => !specs.isWalked(c));
-  if (criteria.length === 0) return blocked('no criterion of ' + file + ' is proven by a walk: every one names a test. There is nothing to see in the running application; if that is right, the owner waives the walk.');
+  if (criteria.length === 0) return blocked('no criterion of ' + file + ' is proven by a walk: every one names a test, so there is nothing to walk and this change needs no walk. It is delivered as it is: `pr.js open` asks for none.');
   const viewports = o.viewports && o.viewports.length ? o.viewports : DEFAULT_VIEWPORTS;
   const tree = checks.workingTree(root);
   if (tree === null) return blocked('git could not describe the code of ' + root + '.');

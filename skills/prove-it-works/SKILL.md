@@ -40,6 +40,8 @@ is `/bstack:setup-project`, which the owner opens.
 
 The acceptance criteria are in the spec the owner approved (the `write-spec` skill writes it).
 What `start` refuses about the spec is not worked around.
+When every criterion of the spec names a test, `start` says there is nothing to walk: the change
+needs no proof, and it goes on to the `open-pr` skill. Nobody waives anything.
 
 A change from before there were specs may have a written list instead: add the
 `<!-- bstack:criteria -->` marker above it and an ID to each line. If there is no list, stop

@@ -389,3 +389,16 @@ test('a project that names its client asks for a question from the first day, be
   fs.writeFileSync(file, withRows(['| D3 | Whole or per product | Whole, the star | owner | C1 |']));
   assert.strictEqual(go(file, 'check').code, 0);
 });
+
+// A demo of the whole route, 2026-12-30: a spec whose three criteria were proven by tests could
+// not be delivered until the owner waived a walk of nothing, while a fix like it asked for none.
+test('a change of which no criterion is seen in the product has nothing to walk', () => {
+  const { nothingToWalk } = require('../scripts/spec.js');
+  assert.strictEqual(nothingToWalk([{ id: 'C1', proof: 'unit' }, { id: 'C2', proof: 'integration' }]), true);
+  assert.strictEqual(nothingToWalk([{ id: 'C1', proof: 'unit' }, { id: 'C2', proof: 'walk' }]), false);
+  assert.strictEqual(nothingToWalk([{ id: 'C1', proof: 'unit' }, { id: 'C2', proof: 'owner + unit' }]), false);
+  // A criterion that does not say how it is proven is one somebody has to see.
+  assert.strictEqual(nothingToWalk([{ id: 'C1', proof: null }]), false);
+  assert.strictEqual(nothingToWalk([]), false);
+  assert.strictEqual(nothingToWalk(undefined), false);
+});

@@ -124,7 +124,8 @@ test('reports with no finding close the review at once', () => {
   assert.strictEqual(reviews.stampCovers(root).ok, true);
   assert.strictEqual(fs.existsSync(path.join(root, '.bstack')), false, 'a closed review leaves the working tree');
   assert.ok(fs.existsSync(path.join(reviews.readStamp(root).folder, 'standards.json')), 'and is kept in the git directory');
-  assert.match(last(go(root, { command: 'close' })), /^Review: NOT CLOSED/);
+  // `close` run after it, as the steps are written, has nothing to do and says so.
+  assert.match(last(go(root, { command: 'close' })), /^Review: CLOSED already/);
 });
 
 test('a finding that cannot be checked is refused, with the hole named', () => {
@@ -317,4 +318,16 @@ test('the review of a copy departs from what its change started from, and a --ba
   assert.strictEqual(r.code, 0, r.lines.join('\n'));
   assert.strictEqual(run(root).base, 'main');
   assert.match(last(go(root, { command: 'start', base: 'nope' })), /"nope" is not a commit/);
+});
+
+// A demo of the whole route, 2026-12-30: `record` closed a review that had no finding, and
+// `close`, run after it as the steps are written, answered "NOT CLOSED ... Run `record` first".
+test('closing a review that is already closed says so and asks for nothing', () => {
+  const root = makeRepo();
+  go(root, { command: 'start', base: 'main' });
+  fill(root, () => {});
+  assert.match(last(go(root, { command: 'record' })), /^Review: CLOSED - the three reports hold no finding/);
+  const again = go(root, { command: 'close' });
+  assert.strictEqual(again.code, 0);
+  assert.match(last(again), /^Review: CLOSED already - `record` closed it, because no reviewer left a finding/);
 });

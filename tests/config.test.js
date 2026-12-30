@@ -191,3 +191,12 @@ test('the check of one change is read as the project wrote it, and is nothing wh
   write({ check: { change: { when: [{ touches: ['web/**'] }], whole: ['x'] } } });
   assert.strictEqual(config.checkOfChange(dir), null);
 });
+
+// A demo of the whole route, 2026-12-30: the project was set up before its first spec, its file
+// named no folder, and `next.js` said nothing was under way with two approved specs in docs/specs.
+test('the folder of specs is the one the file names, or docs/specs once it holds a spec', () => {
+  assert.strictEqual(config.specs(project({ '.claude/bstack.json': { specs: 'notes/specs' }, 'docs/specs/a.md': '# A\n\nSpec: draft\n' })), 'notes/specs');
+  assert.strictEqual(config.specs(project({ '.claude/bstack.json': {}, 'docs/specs/a.md': '# A\n\nSpec: draft\n' })), 'docs/specs');
+  assert.strictEqual(config.specs(project({ '.claude/bstack.json': {}, 'docs/specs/readme.md': '# Not a spec\n' })), null);
+  assert.strictEqual(config.specs(project({ '.claude/bstack.json': {} })), null);
+});

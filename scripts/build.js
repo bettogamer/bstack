@@ -254,9 +254,9 @@ function liveElsewhere(root, branch, before) {
 // The changes that landed since a date: the specs of the project that say so (`pr.js
 // landed` writes the line). `dir` holds the project's configuration, which names the specs folder.
 function landedSince(dir, since) {
-  const c = config.project(dir).values;
-  if (typeof c.specs !== 'string' || c.specs.trim() === '') return [];
-  return specs.landedIn(path.resolve(dir, c.specs)).filter((l) => l.url && new Date(l.at) >= since);
+  const folder = config.specs(dir);
+  if (!folder) return [];
+  return specs.landedIn(path.resolve(dir, folder)).filter((l) => l.url && new Date(l.at) >= since);
 }
 
 // What the project says a fix may be: { maxLines, never }. The numbers are the script's when
@@ -510,7 +510,13 @@ function close(root, o) {
   lines.push('Build: CLOSED - ' + run.criteria.filter((c) => needsTest(c) && proven(run.slices[c.id])).length + ' criteria with a test seen red and then green; ' + (cover.change ? 'the check of this change is green, and the full check did not run.' : 'the full check is green.') +
     (leaning.length ? ' Covered by another slice, test never seen failing: ' + leaning.join(', ') + '.' : '') +
     (walked.length ? (inGame ? ' For the owner, in the game: ' : ' For the walk: ') + walked.join(', ') + '.' : ''));
-  lines.push(inGame ? 'Next: the review, then the proof in the game. Nobody has read this code or seen the addon run yet.' : 'Next: the review, then the walk. Nobody has read this code or used the application yet.');
+  // Closed again after the fixes of a review: that review stands (the check and the walk cover
+  // what came after it), so the line does not send anyone back to it.
+  const read = require('./review.js').stampCovers(root).ok;
+  const proofName = inGame ? 'the proof in the game' : 'the walk';
+  if (walked.length === 0) lines.push('Next: ' + (read ? 'the delivery: the review of this branch is closed, and ' : 'the review, then the delivery: ') + 'no criterion is seen in ' + (inGame ? 'the game' : 'the application') + ', so there is nothing to ' + (inGame ? 'prove there' : 'walk') + '.');
+  else if (read) lines.push('Next: ' + proofName + '. The review of this branch is closed: what was fixed since is covered by the check and by ' + proofName + '.');
+  else lines.push(inGame ? 'Next: the review, then the proof in the game. Nobody has read this code or seen the addon run yet.' : 'Next: the review, then the walk. Nobody has read this code or used the application yet.');
   return { code: 0, lines };
 }
 

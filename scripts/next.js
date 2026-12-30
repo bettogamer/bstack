@@ -88,7 +88,7 @@ function locate(dir) {
     apart: here !== asked && !samePath(here, config.repoOf(process.cwd()) || ''),
     // Asked about one copy of the product, and not about the product.
     copy: here === asked && named ? false : !copies.isMain(asked),
-    specsDir: typeof c.specs === 'string' && c.specs.trim() !== '' ? expand(c.specs, here) : null,
+    specsDir: config.specs(here) ? expand(config.specs(here), here) : null,
     models: config.models(here),
   };
 }
@@ -246,21 +246,25 @@ function chain(product, run, delivery) {
   lines.push(row('review', (review.ok ? 'CLOSED - ' : 'NOT CLOSED - ') + review.why));
   if (!review.ok) say('code-review - ' + review.why + '.');
 
-  const walk = walks.stampCovers(product, head);
-  const stamp = walks.readStamp(product);
-  const wait = walk.ok ? null : inGame(product, head);
-  if (wait) { lines.push(row('proof', wait.row)); say(wait.next); }
-  else lines.push(row('proof', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
-  if (!walk.ok && !wait) {
-    if (failedOn(product, stamp, head)) say(stamp.driver === 'pg'
-      ? 'build-from-spec - the proof of this code in the game ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a new proof, with a new script.'
-      : 'build-from-spec - the walk of this code ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a walk by a new acceptance-tester.');
-    else say('prove-it-works - ' + walk.why + '.');
+  const unseen = specs.nothingToWalk(run.criteria);
+  if (unseen) lines.push(row('proof', 'NOT NEEDED - no criterion of this spec is seen in the application: a test proves every one'));
+  else {
+    const walk = walks.stampCovers(product, head);
+    const stamp = walks.readStamp(product);
+    const wait = walk.ok ? null : inGame(product, head);
+    if (wait) { lines.push(row('proof', wait.row)); say(wait.next); }
+    else lines.push(row('proof', (walk.ok ? 'VERIFIED - ' : 'NOT VERIFIED - ') + walk.why));
+    if (!walk.ok && !wait) {
+      if (failedOn(product, stamp, head)) say(stamp.driver === 'pg'
+        ? 'build-from-spec - the proof of this code in the game ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a new proof, with a new script.'
+        : 'build-from-spec - the walk of this code ended in FAIL. Each criterion not met goes back as a slice (a test that fails for it, the fix, green), then `close` and a walk by a new acceptance-tester.');
+      else say('prove-it-works - ' + walk.why + '.');
+    }
   }
 
   if (delivery) lines.push(row('pr', 'OPEN EARLIER - ' + delivery.url + ' was delivered at ' + String(delivery.sha).slice(0, 8) + ' and the branch has moved since'));
   else lines.push(row('pr', 'not opened'));
-  say('open-pr - built, reviewed and walked on this code' + (delivery ? '; `open` updates ' + delivery.url : '; nothing was delivered yet') + '.');
+  say('open-pr - built' + (unseen ? ' and reviewed on this code, with nothing to walk' : ', reviewed and walked on this code') + (delivery ? '; `open` updates ' + delivery.url : '; nothing was delivered yet') + '.');
   return { lines, next };
 }
 
@@ -285,7 +289,7 @@ function fixChain(product, run, delivery, head, lines, say, next) {
   lines.push(row('review', (review.ok ? 'CLOSED - ' : 'NOT CLOSED - ') + review.why));
   if (!review.ok) say('fix (step 5) - one reader, the bug hunter: ' + review.why + '.');
 
-  if (!run.criteria.some((c) => specs.isWalked({ proof: c.proof || undefined }))) lines.push(row('proof', 'NOT NEEDED - no criterion of this fix is seen in the application'));
+  if (specs.nothingToWalk(run.criteria)) lines.push(row('proof', 'NOT NEEDED - no criterion of this fix is seen in the application'));
   else {
     const walk = walks.stampCovers(product, head);
     const stamp = walks.readStamp(product);
