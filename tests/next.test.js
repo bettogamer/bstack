@@ -713,7 +713,7 @@ test('asked about a copy, it speaks of the change of that copy and of no other',
   let r = at(dir);
   assert.match(r.lines[0], /^Change: "prices" in .*, with nothing recorded yet\.$/);
   assert.match(nextLine(r), /^Next: NONE - nothing was opened in this copy\..*Approved and built by nobody: [^,]*02-prices\.md\.$/);
-  assert.ok(r.lines.some((l) => l.startsWith('Project: ' + t.home + ' - ')));
+  assert.ok(r.lines.some((l) => l.startsWith('Project: ' + t.home.split(path.sep).join('/') + ' - ')));
   quiet(r);
   assert.match(hook.notice(dir), /"prices"/, 'the session is told where it is');
 
