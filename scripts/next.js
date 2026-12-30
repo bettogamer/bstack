@@ -239,7 +239,7 @@ function chain(product, run, delivery) {
   else lines.push(row('build', 'OPEN - ' + (need.length - missing.length) + ' of ' + need.length + ' criteria with a test seen red and then green' + (missing.length ? '; missing ' + missing.join(', ') : '')));
   if (!closed) {
     if (run.state === 'open' && missing.length) say('build-from-spec (step 4) - a slice for ' + missing.join(', ') + '. Each one by a new builder.');
-    else say('build-from-spec (step 6) - ' + (run.state === 'closed' ? 'the code changed since the build was closed' : 'every slice is in') + ': the full check, then `build.js close`. Then on to the review, the walk and the delivery without waiting for the owner.');
+    else say('build-from-spec (step 6) - ' + (run.state === 'closed' ? 'the code changed since the build was closed' : 'every slice is in') + ': ' + (config.checkOfChange(config.home(product)) ? 'the check of the change (`check.js`)' : 'the full check') + ', then `build.js close`. Then on to the review, the walk and the delivery without waiting for the owner.');
   } else if (dirty) say('build-from-spec - there are changes that are not committed. Commit them as a slice or put them away: nothing unrecorded is delivered.');
 
   const review = reviews.stampCovers(product);
@@ -311,10 +311,15 @@ function fixChain(product, run, delivery, head, lines, say, next) {
 }
 
 // A change that was delivered and has not landed: what the last look at its checks said.
-function delivered(d, branch) {
+function delivered(d, branch, product) {
   const where = d.url + ', "' + d.branch + '" at ' + String(d.sha).slice(0, 8) + (d.branch === branch ? '' : ' (this is "' + branch + '")');
   if (d.state === 'merged') return { line: row('pr', 'MERGED - ' + where), next: 'Next: open-pr (step 6) - it is merged: `pr.js landed`, then look at the deploy as the recipe says.' };
-  if (d.local) return { line: row('pr', 'READY - ' + where + ', nothing pushed'), waits: true, next: 'Next: nothing until the owner asks - the change waits to be merged on this machine and the merge is theirs. When they ask for it: open-pr (step 5).' };
+  if (d.local) {
+    // The one run of the whole product a change gets, at its delivery: the merge waits for it.
+    const whole = checks.fullCovers(product, d.tree || git(product, ['rev-parse', String(d.sha) + '^{tree}']));
+    if (!whole.ok) return { line: row('pr', 'READY - ' + where + ', nothing pushed; the full check is not green on this code'), waits: true, next: 'Next: open-pr (step 4) - the one run of the whole product this change gets has not been seen green: ' + whole.why + '. `check.js --full`, in the background, unless this session already started one that has not ended. The merge waits for it, and for the owner to ask.' };
+    return { line: row('pr', 'READY - ' + where + ', nothing pushed, full check green'), waits: true, next: 'Next: nothing until the owner asks - the change waits to be merged on this machine and the merge is theirs. When they ask for it: open-pr (step 5).' };
+  }
   if (d.ci === 'green') return { line: row('pr', 'READY - ' + where + ', checks green'), waits: true, next: 'Next: nothing until the owner asks - the pull request is green and the merge is theirs. When they ask for it, or say they merged it: deliver (step 5 or 6).' };
   if (d.ci === 'red') return { line: row('pr', 'RED - ' + where + ', checks failed at the last look'), next: 'Next: open-pr (step 4) - read the failed check. A failure the change caused goes back to build as a slice.' };
   return { line: row('pr', 'OPEN - ' + where + ', checks not seen green yet'), next: 'Next: open-pr (step 4) - `pr.js watch`, in the background.' };
@@ -332,7 +337,7 @@ function underWay(product) {
   const buildHere = Boolean(run && run.branch === branch);
   const pending = Boolean(d && d.state !== 'landed');
   if (pending && (d.branch === branch ? !(d.sha !== sha && d.state === 'open') : !buildHere)) {
-    const s = delivered(d, branch);
+    const s = delivered(d, branch, product);
     return { branch: d.branch, lines: ['Change: "' + d.branch + '" in ' + product + (d.specFile ? ', spec ' + d.specFile : ''), s.line], next: s.next, waits: s.waits, specFile: d.specFile, also: [] };
   }
   const landedHere = d && d.state === 'landed' && d.branch === branch && d.sha === sha;

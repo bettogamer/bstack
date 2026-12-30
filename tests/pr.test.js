@@ -774,6 +774,58 @@ test('a change that lands by a local merge on less than the full check, or on a 
   assert.strictEqual(owed.paidBy(main, 'HEAD').length, 1);
 });
 
+// A change closes on the quick check and its own tests, so the whole product runs once for it,
+// at its delivery: where the checks of a pull request were. The owner, 2026-12-30.
+const changeStamp = (t) => checks.writeStamp(t.root, { script: checks.CHANGE, change: true, tree: checks.headTree(t.root), base: 'main', mergeBase: sh(t.root, ['merge-base', 'main', 'HEAD']), ran: ['pnpm check', 'pnpm e2e e2e/sales.spec.ts'], notRun: [], at: '2026-12-30T10:00:00.000Z' });
+
+test('a change delivered by a local merge on its own tests is merged once the full check is green on that code', () => {
+  const t = setupLocal();
+  changeStamp(t);
+  const r = go(t, noGh, ...localArgs(t));
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.match(r.lines[1], /^Full check: not green on this code yet: what is recorded for this code is the check of the change, and the full check did not run\. Every change gets one run of the whole product, at its delivery: start `check\.js --full --repo .*` in the background now, and go on\. `merge` is refused until it is green on this code\./);
+  assert.strictEqual(delivers.read(t.root).checked, 'change');
+  assert.match(fs.readFileSync(path.join(path.dirname(delivers.file(t.root)), 'pr-body.md'), 'utf8'), /\n- Check: green check of the change recorded .*\n- Full check: it had not run on this code when this page was written\. It runs once for each change, at its delivery, and the merge waits for it\.\n/);
+
+  const before = sh(t.root, ['rev-parse', 'main']);
+  const refusedMerge = go(t, noGh, 'merge');
+  assert.strictEqual(refusedMerge.code, 1);
+  assert.match(last(refusedMerge), /^PR: NOT MERGED - the full check is not green on the code of "feat": what is recorded for this code is the check of the change.*`check\.js --full --repo .*`, in the background, and `merge` again once it is green\..*`merge --owing-the-full-check "<their words>"`/);
+  assert.strictEqual(sh(t.root, ['rev-parse', 'main']), before);
+
+  // The run the delivery asked for ended green on that code.
+  const full = checks.check({ repo: t.root, full: true }, () => ({ status: 0, output: '' }));
+  assert.strictEqual(full.code, 0, full.lines.join('\n'));
+  const m = go(t, noGh, 'merge');
+  assert.strictEqual(m.code, 0, m.lines.join('\n'));
+  assert.strictEqual(delivers.read(t.root).checked, 'full');
+  assert.strictEqual(go(t, noGh, 'landed').code, 0);
+  assert.deepStrictEqual(owed.read(t.root), []);
+});
+
+test('a change the full check is green for says so when it is delivered, and its page says nothing more', () => {
+  const t = setupLocal();
+  const r = go(t, noGh, ...localArgs(t));
+  assert.match(r.lines[1], /^Full check: green on this code \(green check:full recorded .*\)\. `merge` asks for nothing more\.$/);
+  assert.doesNotMatch(fs.readFileSync(path.join(path.dirname(delivers.file(t.root)), 'pr-body.md'), 'utf8'), /Full check:/);
+});
+
+test('the owner may ask for a local merge that owes the full check, with their words, and it is written down', () => {
+  const t = setupLocal();
+  changeStamp(t);
+  assert.strictEqual(go(t, noGh, ...localArgs(t)).code, 0);
+  assert.match(last(go(t, noGh, 'merge', '--owing-the-full-check')), /^PR: NOT MERGED - `--owing-the-full-check` needs what the owner said, in their words/);
+  assert.match(last(go(t, noGh, 'merge', '--owing-the-full-check', '--method', 'squash')), /needs what the owner said/);
+  assert.strictEqual(delivers.read(t.root).state, 'open');
+  const m = go(t, noGh, 'merge', '--owing-the-full-check', 'fusiona, la prueba que falla no es de este cambio');
+  assert.strictEqual(m.code, 0, m.lines.join('\n'));
+  const l = go(t, noGh, 'landed');
+  assert.match(l.lines.join('\n'), /\nFull check: this change was delivered on the check of the change alone, and the owner asked for the merge before the full check was green \("fusiona, la prueba que falla no es de este cambio"\), so the full check has not run on "main" as it is now.*That is written down as owed/);
+  const [debt] = owed.read(t.root);
+  assert.strictEqual(debt.on, 'change');
+  assert.strictEqual(debt.asked, 'fusiona, la prueba que falla no es de este cambio');
+});
+
 test('a local merge is refused when the base no longer merges, and when the branch moved after it was delivered', () => {
   const t = setupLocal();
   assert.strictEqual(go(t, noGh, ...localArgs(t)).code, 0);

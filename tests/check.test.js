@@ -313,7 +313,7 @@ test('the check of a change runs what its files ask for, says what it left out, 
   assert.match(line(r, 'Change:'), /^Change: 1 file of the product differs from "main" \([0-9a-f]{8}\): web\/labels\.tsx\.$/);
   assert.match(r.lines.filter((l) => l.startsWith('Ran:'))[1], /^Ran: `pnpm e2e labels` \(\d+ s\) - the change touches web\/labels\.tsx\.$/);
   assert.match(line(r, 'Not run:'), /^Not run: `pnpm integration`, `pnpm contract`, `pnpm e2e \{files\}` - nothing this change touches asks for them\.$/);
-  assert.match(verdict(r), /^Verdict: PASS - the check of this change is green .*: 2 of the 5 commands \.claude\/bstack\.json declares under `check\.change`\. The full check \("check:full"\) did not run on this code: it is owed on the base branch/);
+  assert.match(verdict(r), /^Verdict: PASS - the check of this change is green .*: 2 of the 5 commands \.claude\/bstack\.json declares under `check\.change`\. The full check \("check:full"\) did not run on this code: it runs once, when the change is delivered, and not before\./);
   const cover = checks.stampCovers(root, checks.workingTree(root));
   assert.strictEqual(cover.ok, true);
   assert.strictEqual(cover.change, true);
@@ -340,7 +340,7 @@ test('a command takes the files that matched and still exist, and what the appli
   assert.deepStrictEqual(second.calls, ['pnpm check']);
 });
 
-test('in doubt the full check runs: no base, nothing changed, a shared file, a file no rule names', () => {
+test('the full check runs all the same with no base, with nothing changed and on a shared file', () => {
   const whole = (files, extra, why) => {
     const root = makeChange(files);
     const rec = recorder();
@@ -355,7 +355,60 @@ test('in doubt the full check runs: no base, nothing changed, a shared file, a f
   whole([], { base: 'main' }, /no file of the product differs from "main"/);
   whole(['docs/notes.md'], { base: 'main' }, /no file of the product differs from "main"/);
   whole(['web/labels.tsx', 'api/shared/db.ts'], { base: 'main' }, /lists as shared under `check\.change\.whole`: api\/shared\/db\.ts \("api\/shared\/\*\*"\)\.$/);
-  whole(['web/labels.tsx', 'README.txt', 'tools/x.sh'], { base: 'main' }, /2 files of the change are named by no rule of `check\.change` in \.claude\/bstack\.json, so nothing says what checks them: README\.txt, tools\/x\.sh\. Tell the owner/);
+});
+
+// DNexus, 2026-12-20 to 30: a map from every folder to the tests that cover it sent 29 of 53
+// changes to the full check, and the check of a change ran as such once. A change closes on the
+// quick check and the tests it wrote or edited; the whole product runs once, at its delivery.
+test('a file no rule names asks for nothing more, and a test no rule names is said', () => {
+  const root = makeChange(['web/labels.tsx', 'README.txt', 'tools/x.sh']);
+  const rec = recorder();
+  const r = run(root, { base: 'main' }, rec.run);
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.deepStrictEqual(rec.calls, ['pnpm check', 'pnpm e2e labels']);
+  assert.strictEqual(line(r, 'Tests not run:'), undefined);
+  assert.strictEqual(checks.readStamp(root).change, true);
+  assert.strictEqual(checks.readStamp(root).unnamedTests, undefined);
+
+  // A test of a kind nobody wrote a rule for: left out, and said. One that is gone is not said.
+  const lone = makeChange(['api/sales.ts', 'tools/x.test.js', 'tools/y_spec.rb', 'tools/latest.js']);
+  const second = recorder();
+  const l = run(lone, { base: 'main' }, second.run);
+  assert.strictEqual(l.code, 0, l.lines.join('\n'));
+  assert.deepStrictEqual(second.calls, ['pnpm check', 'pnpm integration', 'pnpm contract']);
+  assert.match(line(l, 'Tests not run:'), /^Tests not run: tools\/x\.test\.js, tools\/y_spec\.rb - tests of this change that no rule of `check\.change` in \.claude\/bstack\.json says how to run, so this check left them out\. The full check runs them at the delivery\. Tell the owner: a rule for that kind of test is theirs to write\.$/);
+  assert.deepStrictEqual(checks.readStamp(lone).unnamedTests, ['tools/x.test.js', 'tools/y_spec.rb']);
+});
+
+test('a check of a change that would run nothing runs the full check', () => {
+  const root = makeChange(['README.txt'], { when: [{ touches: ['e2e/*.spec.ts'], run: ['pnpm e2e {files}'] }] });
+  const rec = recorder();
+  const r = run(root, { base: 'main' }, rec.run);
+  assert.deepStrictEqual(rec.calls, ['pnpm run check:full']);
+  assert.match(line(r, 'Change:'), /^Change: the full check runs - nothing \.claude\/bstack\.json declares under `check\.change` runs for the files of this change, and it names no command that always runs\.$/);
+  assert.strictEqual(checks.readStamp(root).script, checks.FULL);
+});
+
+test('the full check of a code stands when a lesser check runs after it, and only the full check is the full check', () => {
+  const root = makeChange(['web/labels.tsx']);
+  const tree = () => checks.workingTree(root);
+  run(root, { base: 'main' }, recorder().run);
+  assert.strictEqual(checks.stampCovers(root, tree()).ok, true);
+  assert.deepStrictEqual(checks.fullCovers(root, tree()), { ok: false, why: 'what is recorded for this code is the check of the change, and the full check did not run' });
+  run(root, { quick: true }, recorder().run);
+  assert.match(checks.fullCovers(root, tree()).why, /is the quick check, and the full check did not run/);
+  run(root, { base: 'main', full: true }, recorder().run);
+  assert.strictEqual(checks.fullCovers(root, tree()).ok, true);
+  // The check of the change and the quick check, green on the same code, leave that stamp.
+  assert.match(verdict(run(root, { base: 'main' }, recorder().run)), /^Verdict: PASS - the check of this change is green/);
+  assert.match(verdict(run(root, { quick: true }, recorder().run)), /^Verdict: PASS - "check" is green/);
+  assert.strictEqual(checks.readStamp(root).script, checks.FULL);
+  assert.strictEqual(checks.fullCovers(root, tree()).ok, true);
+  // On other code the lesser check is what is recorded.
+  fs.writeFileSync(path.join(root, 'web/labels.tsx'), 'three\n');
+  assert.strictEqual(checks.fullCovers(root, tree()).ok, false);
+  run(root, { base: 'main' }, recorder().run);
+  assert.strictEqual(checks.readStamp(root).change, true);
 });
 
 test('--full runs the full check where the project names the check of a change, and --quick is still the quick one', () => {

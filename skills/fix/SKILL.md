@@ -113,9 +113,10 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/check.js" --quick --repo <product repository
 node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" close --repo <product repository>
 ```
 
-The quick check is enough here (where the project lands by a local merge no pull request runs
-anything, and the fix lands owing the full check, which is paid before anything is published): the pull request runs the checks the project set for it, and
-nothing is merged before they are green. When `close` says the fix outgrew the route, do not trim the change to fit.
+The quick check is enough here: the whole product runs once, at the delivery. The pull request
+runs the checks the project set for it, and nothing is merged before they are green; where the
+project lands by a local merge, the full check of this machine runs then, in the background, and
+the merge waits for it (`open-pr`, step 4). When `close` says the fix outgrew the route, do not trim the change to fit.
 
 ## 5. One reader
 

@@ -13,7 +13,7 @@
 //   node pr.js open [--remote <name>] --base <branch> --title <text> --body <file.md> [--dry-run] [--repo <dir>]
 //   node pr.js watch [--rerun] [--once] [--repo <dir>]
 //   node pr.js checks [--repo <dir>]
-//   node pr.js merge [--method merge|squash|rebase] [--repo <dir>]
+//   node pr.js merge [--method merge|squash|rebase] [--owing-the-full-check "<the owner's words>"] [--repo <dir>]
 //       (--remote is left out, and rebase is not a method, where the project lands by a local merge)
 //   node pr.js landed [--mirror <remote>] [--repo <dir>]
 //   node pr.js full-check [--repo <dir>]
@@ -43,10 +43,14 @@
 // minutes of the checks of GitHub. The same commands deliver it with nothing pushed and no `gh`:
 // `open` (with no --remote) asks the records for the same things and leaves the page the owner
 // reads, `merge` merges the branch into the base branch on this machine, and `landed` records
-// it. What ran on that code was the check of the machine, so a change that landed on anything
-// less than the full check owes it, and so does one whose base moved meanwhile: the merged code
-// was never checked. It is paid by `check.js --full` on the base, before anything is published.
-// The base is left ahead of its remote: the push is the owner's to ask for.
+// it. A change closes on the quick check and its own tests, so the whole product runs once for
+// it, at its delivery: `open` says to start `check.js --full` in the background, the owner reads
+// the page meanwhile, and `merge` is refused until that run is green on the code delivered. It
+// is the place the checks of a pull request had. When it is red for something the change did not
+// cause, the owner may ask for the merge all the same (`--owing-the-full-check`, with their
+// words): the change lands owing it, and so does one whose base moved meanwhile, since the
+// merged code was never checked. What is owed is paid by `check.js --full` on the base, before
+// anything is published. The base is left ahead of its remote: the push is the owner's to ask for.
 // The record of what the client said (client.js) is read before `open` and `merge`: with the marks
 // of a merge in it, or one id on two entries, nothing is delivered until it is settled there.
 // `merge` is refused from inside a copy: a change is delivered from its own copy, and merged from the
@@ -100,7 +104,7 @@ const branchOf = (root) => gitOut(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
 const headOf = (root) => gitOut(root, ['rev-parse', 'HEAD']);
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), remote: null, base: null, title: null, body: null, mirror: null, method: 'merge', dryRun: false, rerun: false, once: false, status: false, now: null, cwd: null };
+  const o = { command: null, repo: process.cwd(), remote: null, base: null, title: null, body: null, mirror: null, method: 'merge', owing: null, dryRun: false, rerun: false, once: false, status: false, now: null, cwd: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
@@ -110,6 +114,7 @@ function parseArgs(argv) {
     else if (a === '--body') o.body = argv[++i];
     else if (a === '--mirror') o.mirror = argv[++i];
     else if (a === '--method') o.method = argv[++i];
+    else if (a === '--owing-the-full-check') o.owing = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : '';
     else if (a === '--dry-run') o.dryRun = true;
     else if (a === '--rerun') o.rerun = true;
     else if (a === '--once') o.once = true;
@@ -198,7 +203,7 @@ function gather(root) {
 }
 
 // The page: what waits for the owner, the agent's drawing, the evidence, the door.
-function page(g, own) {
+function page(g, own, note) {
   const slices = (g.run && g.run.slices) || {};
   const yours = [];
   if (g.on) yours.push('- It builds on ' + g.on.url + ', which has not landed. This page and its checks show only what this change adds; it merges after that one.');
@@ -219,7 +224,7 @@ function page(g, own) {
   if (g.fix) {
     lines.push('You asked: "' + one(g.run.asked) + '"', '', 'It was understood as:');
     for (const c of g.criteria) lines.push('- ' + c.id + ': ' + one(c.text));
-    lines.push('', 'This is a fix and took the short route: nobody approved a spec, one reader read it for what it breaks instead of three, and it passed the quick check alone, not the full one' +
+    lines.push('', 'This is a fix and took the short route: nobody approved a spec, one reader read it for what it breaks instead of three, and it passed ' + (g.check.quick ? 'the quick check alone, not the full one' : g.check.change ? 'the check of the change, not the full one' : 'the full check') +
       (g.noWalk ? '. Nobody walked the application: the fix was written down as something no user sees.' : '.'), '');
   }
   lines.push.apply(lines, yours.length ? yours : ['Nothing waits for you: no decision taken alone, no finding left open, no note from the walk.']);
@@ -229,6 +234,7 @@ function page(g, own) {
   lines.push('- ' + (g.fix ? 'Fix' : 'Build') + ': ' + g.criteria.length + ' criteria; ' + proven + ' with a ' + (g.fix ? 'reproduction' : 'test') + ' seen failing and then passing' + (covered.length ? ', ' + covered.length + ' covered by another slice' : '') +
     (g.fix && Number.isInteger(g.run.lines) ? '; ' + g.run.lines + ' lines of product code' : '') + '.');
   lines.push('- Check: ' + g.check.why + '.');
+  if (note) lines.push('- ' + note);
   lines.push('- Review' + (g.axes.length < reviews.AXES.length ? ' (read only on ' + g.axes.join(', ') + ')' : '') + ': ' + (g.review.total || 0) + ' finding(s): ' + (g.review.fixed || 0) + ' fixed, ' + declined + ' declined, ' + (g.review.owner || 0) + ' for the owner.');
   if (g.noWalk) lines.push('- Proof: none. No criterion of this ' + (g.fix ? 'fix' : 'change') + ' is seen in the application' + (g.fix ? '.' : ': the approved spec says a test proves every one.'));
   else lines.push('- Proof: ' + String(g.walk.verdict || 'none').toUpperCase() + (g.walk.verdict === 'waived' ? '' : ', ' + met.size + ' of ' + g.criteria.length + ' criteria met') + (g.walk.evidence ? '. Evidence on the machine that walked it: `' + g.walk.evidence + '`' : '') + '.' + (g.walk.noDesign ? ' Its screens were not read for design: ' + one(g.walk.noDesign) + '.' : ''));
@@ -287,7 +293,9 @@ function openLocal(root, o) {
   }
   if (bad.length) return { code: 1, lines: bad.map((b) => '  - ' + b).concat(['PR: ' + what + ' - ' + bad.length + ' thing(s) in the way. Nothing was merged. Each one goes back to the step that leaves that record; `next.js` says which comes first.']) };
 
-  const body = page(g, own);
+  // The one run of the whole product this change gets: where the checks of a pull request were.
+  const whole = checks.fullCovers(root, g.head);
+  const body = page(g, own, whole.ok ? null : 'Full check: it had not run on this code when this page was written. It runs once for each change, at its delivery, and the merge waits for it.');
   const name = localName(branch, o.base);
   if (o.dryRun) return { code: 0, lines: body.split('\n').concat(['PR: DRY RUN - nothing was written. It would leave "' + branch + '" ready to be merged into "' + o.base + '" on this machine, with no push and no pull request.']) };
   const bodyFile = path.join(path.dirname(file(root)), 'pr-body.md');
@@ -297,6 +305,9 @@ function openLocal(root, o) {
   write(root, { state: 'open', local: true, branch, kind: g.fix ? builds.FIX : 'change', specFile: g.run && !g.fix ? g.run.specFile : null, remote: null, base: o.base, on: null, repo: null, number: null, url: name, title: o.title, sha: headOf(root), tree: g.head,
     checked: g.check.change ? checks.CHANGE : g.check.quick ? QUICK : 'full', at: now.toISOString(), reruns: 0 });
   const lines = ['PR: READY - ' + name + ' in ' + folder(root) + ' waits for the owner. Nothing was pushed and no pull request was opened: this project lands its changes by a local merge. The page is ' + bodyFile + '.'];
+  lines.push(whole.ok
+    ? 'Full check: green on this code (' + whole.why + '). `merge` asks for nothing more.'
+    : 'Full check: not green on this code yet: ' + whole.why + '. Every change gets one run of the whole product, at its delivery: start `check.js --full --repo ' + folder(root) + '` in the background now, and go on. `merge` is refused until it is green on this code. A red one the change caused goes back to be fixed with a test that fails first; one it did not cause is told to the owner, with what failed.');
   if (behind > 0) lines.push('Note: "' + o.base + '" is ' + behind + ' commit(s) ahead of where this branch started. It merges without conflicts, and no check ran on the merged code: the full check is owed once it lands.');
   lines.push('Next: tell the owner, in one message: the title, and the "For you" part of the page. The merge is theirs to ask for; there is nothing to watch.' + mergedFrom(root, o) + ' Another change can start now, in a copy of its own (`worktree.js add`).');
   return { code: 0, lines };
@@ -312,6 +323,14 @@ function mergeLocal(root, d, o) {
   if (sha !== d.sha) return refused(what, '"' + d.branch + '" is at ' + String(sha).slice(0, 8) + ' and what was checked, reviewed and walked is ' + d.sha.slice(0, 8) + '. Nobody verified the code that would be merged: deliver it again with `open`.');
   const tip = tipOf(root, d.base);
   if (tip === null) return refused(what, '"' + d.base + '" is no longer a branch of ' + root + '.');
+  // A change closes on its own tests: the whole product runs once for it, before it lands.
+  const whole = checks.fullCovers(root, d.tree || gitOut(root, ['rev-parse', sha + '^{tree}']));
+  const owing = o.owing === null ? null : one(o.owing);
+  if (owing === '') return refused(what, '`--owing-the-full-check` needs what the owner said, in their words: a change lands without the full check only when they ask for it, and their words are kept with what is owed.');
+  if (!whole.ok && owing === null) {
+    return refused(what, 'the full check is not green on the code of "' + d.branch + '": ' + whole.why + '. Every change gets one run of the whole product, at its delivery: `check.js --full --repo ' + folder(root) + '`, in the background, and `merge` again once it is green. When it is red for something this change did not cause, tell the owner what failed: they may ask for the merge all the same, and `merge --owing-the-full-check "<their words>"` lands it and writes down that the full check is owed.');
+  }
+  if (whole.ok) { d.checked = 'full'; delete d.owing; } else { d.checked = d.checked === QUICK ? QUICK : checks.CHANGE; d.owing = owing; }
   const moved = git(root, ['merge-base', '--is-ancestor', tip, sha]).status !== 0;
   const tree = git(root, ['merge-tree', '--write-tree', tip, sha]);
   if (tree.status !== 0) return refused(what, '"' + d.base + '" moved since this change was delivered and no longer merges with it without conflicts. Bringing it in makes new code: merge "' + d.base + '" into the branch, then the check and a new walk, and deliver it again.');
@@ -635,8 +654,8 @@ function landed(root, o, gh) {
   // The whole product was never checked with this change in it: somebody has to look, now.
   if (d.local && (d.checked === checks.CHANGE || d.checked === QUICK || d.moved)) {
     const on = d.checked === checks.CHANGE || d.checked === QUICK ? d.checked : 'moved';
-    owed.add(root, { commit, base: d.base, remote: null, repo: null, url: d.url, branch: d.branch, on, at: d.landedAt });
-    lines.push('Full check: this ' + (on === QUICK ? 'fix was delivered on the quick check' : on === 'moved' ? 'change passed the full check on its branch, and "' + d.base + '" had commits it never ran with' : 'change was delivered on the check of the change alone') + ', so the full check has not run on "' + d.base + '" as it is now, and no run of GitHub will: it landed by a local merge. That is written down as owed, and `next.js` says it in every session until it is paid. `check.js --full` on "' + d.base + '" pays it, once for every change that owes it, before anything is published: say so to the owner, and do not run it now unless they ask or the recipe says to.');
+    owed.add(root, Object.assign({ commit, base: d.base, remote: null, repo: null, url: d.url, branch: d.branch, on, at: d.landedAt }, d.owing && on !== 'moved' ? { asked: d.owing } : {}));
+    lines.push('Full check: this ' + (on === QUICK ? 'fix was delivered on the quick check' : on === 'moved' ? 'change passed the full check on its branch, and "' + d.base + '" had commits it never ran with' : 'change was delivered on the check of the change alone') + (d.owing && on !== 'moved' ? ', and the owner asked for the merge before the full check was green ("' + d.owing + '")' : '') + ', so the full check has not run on "' + d.base + '" as it is now, and no run of GitHub will: it landed by a local merge. That is written down as owed, and `next.js` says it in every session until it is paid. `check.js --full` on "' + d.base + '" pays it, once for every change that owes it, before anything is published: say so to the owner, and do not run it now unless they ask or the recipe says to.');
   } else if (!d.local && (d.checked === checks.CHANGE || d.checked === QUICK)) {
     owed.add(root, { commit, base: d.base, remote: d.remote, repo: d.repo, url: d.url, branch: d.branch, on: d.checked, at: d.landedAt });
     lines.push('Full check: this ' + (d.checked === QUICK ? 'fix was delivered on the quick check' : 'change was delivered on the check of the change alone') + ', so the full check has not run with it in "' + baseRef + '". That is written down as owed, and `next.js` says it in every session until it is paid. `pr.js full-check` reads the runs this merge started on ' + commit.slice(0, 8) + ': they have not ended yet, so read them before the session ends, or say to the owner that it is still owed. Where the project starts none on a merge, `check.js --full` on "' + d.base + '" pays it, before anything is published.');

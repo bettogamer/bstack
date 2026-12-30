@@ -11,9 +11,10 @@
 //     "client": { "evidence": "docs/client", "said": "docs/client/said.md", "questions": "docs/client/questions.md" },
 //     "check": { "command": "make check",
 //                "change": { "always": ["pnpm check"],
-//                            "when": [{ "touches": ["apps/api/**"], "run": ["pnpm test:integration"] },
-//                                     { "touches": ["apps/web/e2e/*.spec.ts"], "run": ["pnpm e2e {files}"] }],
-//                            "whole": ["pnpm-lock.yaml", "apps/api/src/shared/**"] } },
+//                            "when": [{ "touches": ["apps/web/e2e/*.spec.ts"], "run": ["pnpm e2e {files}"] },
+//                                     { "touches": ["apps/api/test/integration/**"], "run": ["pnpm test:integration {files}"] },
+//                                     { "touches": ["apps/**/*.test.ts"] }],
+//                            "whole": ["pnpm-lock.yaml"] } },
 //     "proof": { "driver": "pg", "script": "Addon/dev/PGPull.lua", "clients": ["forever", "retail"],
 //                "deploy": "<command with {client}>", "reader": "<command with {client} and {script}>" },
 //     "fix": { "maxLines": 60, "never": ["**/migrations/**"] },
@@ -33,8 +34,10 @@
 // whole check each time its code moves (check.js): the commands that `always` run, the ones that
 // run `when` the change `touches` a path (`{files}` in a command is replaced by the files that
 // matched and still exist), and the paths that are shared, where a change runs the `whole` check.
-// A file of the change that no rule names runs the whole check too: what nobody wrote a rule for
-// is never left unchecked. A rule with no `run` says its paths need nothing but `always`.
+// What a project names there is its tests, one rule for each kind, so that a change runs the ones
+// it wrote or edited: the quick check and its own tests close it, and the whole check runs once,
+// when it is delivered. A file of the change that no rule names asks for nothing more. A rule
+// with no `run` says its paths need nothing but `always`: the tests the quick check already runs.
 //
 // `minimumVersion` is the oldest bstack the project works with. The file travels with the
 // repository and the plugin does not: a machine left on an older bstack reads the file without

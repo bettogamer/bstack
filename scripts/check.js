@@ -15,15 +15,23 @@
 //
 // A project that says what the check of one change is (`check.change` in its .claude/bstack.json,
 // lib/config.js) gets that check and not the full one: the commands it says always run, and the
-// ones it says run when the change touches a path. What the change touches is every file that
-// differs between the point it departs from and the code as it is: --base names that point (the
-// base branch as the remote has it), and a copy made by worktree.js already knows it. The full
-// check runs all the same when nothing says the base, when nothing differs from it, when a file
-// is one the project calls shared, or when a file is named by no rule: in doubt, everything. The
-// lines `Change:`, `Ran:` and `Not run:` say what was run and why, and what was left out. Its
-// stamp closes a build and opens a walk and a pull request like the one of the full check, and
-// says the full check did not run. --full runs the full check whatever the project says: it is
-// what runs on the base branch once a change lands, and before anything is published.
+// ones it says run when the change touches a path. The paths a project names are its tests, one
+// rule for each kind (`{files}` hands a command the ones the change wrote or edited): a change
+// closes on the quick check and on its own tests, the way a person runs the tests they have just
+// written, and the whole product runs once, when the change is delivered. What the change touches
+// is every file that differs between the point it departs from and the code as it is: --base
+// names that point (the base branch as the remote has it), and a copy made by worktree.js already
+// knows it. A file no rule names asks for nothing more: a map from every folder of the product to
+// the tests that cover it sent 29 of 53 changes of the pilot project to the full check, 8 of its
+// 9 features, and missed the folders nobody added (DNexus, 2026-12-20 to 30). A file that looks
+// like a test and that no rule names is said in `Tests not run:`. The full check runs all the
+// same when nothing says the base, when nothing differs from it, or when a file is one the
+// project calls shared. The lines `Change:`, `Ran:` and `Not run:` say what was run and why, and
+// what was left out. Its stamp closes a build and opens a walk and a delivery like the one of the
+// full check, and says the full check did not run. --full runs the full check whatever the
+// project says: once for each change, when it is delivered (pr.js says when, and a local merge
+// waits for it), on the base branch to pay what landed without it, and before anything is
+// published.
 // A project that names another command (`check.command` in its .claude/bstack.json) has that one
 // check, whatever its technology: it is run through the shell at the root of the repository, and
 // --quick runs the same.
@@ -218,6 +226,16 @@ function stampCovers(root, tree, quick) {
   return { ok: true, why: 'green ' + stamp.script + ' recorded ' + String(stamp.at).slice(0, 16) + without(stamp.without) };
 }
 const some = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+// Does `tree` carry a green stamp of the full check itself? The check of a change and the quick
+// check close a change, and neither ran the whole product: a local merge waits for this one
+// (pr.js). Returns { ok, why }.
+function fullCovers(root, tree) {
+  const cover = stampCovers(root, tree, true);
+  if (!cover.ok) return cover;
+  if (cover.change) return { ok: false, why: 'what is recorded for this code is the check of the change, and the full check did not run' };
+  if (cover.quick) return { ok: false, why: 'what is recorded for this code is the quick check, and the full check did not run' };
+  return cover;
+}
 // The check of a change read what the change touches from a point of a base. Does that hold for
 // a change that departs from `ref`? null when it does (or the stamp is of another kind), or why
 // not. A point further back holds: it reads more files as touched, never fewer.
@@ -228,6 +246,10 @@ function offBase(root, ref) {
   if (from !== null && (from === stamp.mergeBase || git(root, ['merge-base', '--is-ancestor', String(stamp.mergeBase), from]) !== null)) return null;
   return 'the check of this change read what it touches from "' + stamp.base + '" (' + String(stamp.mergeBase).slice(0, 8) + '), and the change departs from "' + ref + '"' + (from ? ' at ' + from.slice(0, 8) : '') + ': run `check.js --base ' + ref + '`';
 }
+// A green full check of this very code stands: a lesser check that runs after it is green too,
+// and does not take its place. A change-check run between the full check of a delivery and its
+// merge would otherwise send the whole product to run again.
+const fullStands = (root, tree) => { const s = readStamp(root); return Boolean(s && tree && (s.full === true || s.script === FULL) && s.tree === tree); };
 // The stages a green chain did not have, because the machine lacks a tool it can work without.
 const without = (stages) => (Array.isArray(stages) && stages.length ? ', without ' + stages.join(', ') : '');
 
@@ -313,9 +335,13 @@ function differing(root, from, tree) {
 const quote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : process.platform === 'win32' ? '"' + s + '"' : "'" + s.replace(/'/g, "'\\''") + "'");
 const few = (list, n) => list.slice(0, n).join(', ') + (list.length > n ? ' and ' + (list.length - n) + ' more' : '');
 
+// A file that is a test by its name: `sales.test.ts`, `labels.spec.tsx`, `stock_test.go`.
+const TEST_NAME = /[._](test|spec)\.[^./]+$/;
+
 // What the check of this change is, as the project wrote it: null when the project says nothing,
 // { whole: <why> } when the full check runs all the same, and otherwise
-// { base, mergeBase, tree, files, ran: [{ command, why }], notRun: [command], declared: <number> }.
+// { base, mergeBase, tree, files, ran: [{ command, why }], notRun: [command], declared: <number>,
+//   unnamedTests: [file] }: the tests of the change that no rule says how to run.
 function scopeOf(root, home, opts) {
   const declared = config.checkOfChange(home);
   if (!declared) return null;
@@ -337,11 +363,10 @@ function scopeOf(root, home, opts) {
     const s = shared.find((w) => w.re.test(f.file));
     if (s) { hitShared.push(f.file + ' ("' + s.g + '")'); continue; }
     const hit = rules.filter((r) => r.touches.some((re) => re.test(f.file)));
-    if (!hit.length) unknown.push(f.file);
+    if (!hit.length && !f.gone && TEST_NAME.test(f.file)) unknown.push(f.file);
     for (const r of hit) r.files.push(f);
   }
   if (hitShared.length) return { whole: 'the change touches what ' + named + ' lists as shared under `check.change.whole`: ' + few(hitShared, 3) };
-  if (unknown.length) return { whole: some(unknown.length, 'file') + ' of the change ' + (unknown.length === 1 ? 'is' : 'are') + ' named by no rule of `check.change` in ' + named + ', so nothing says what checks ' + (unknown.length === 1 ? 'it' : 'them') + ': ' + few(unknown, 3) + '. Tell the owner: a rule for ' + (unknown.length === 1 ? 'that path' : 'those paths') + ' is theirs to write' };
   const ran = [];
   const took = new Set();
   const add = (raw, command, why) => { took.add(raw); if (!ran.some((c) => c.command === command)) ran.push({ command, why }); };
@@ -355,8 +380,11 @@ function scopeOf(root, home, opts) {
       else if (there.length) add(c, c.split(FILES).join(there.join(' ')), why);
     }
   }
+  // A check that runs nothing proves nothing: a project with no command that always runs, and a
+  // change none of its rules names.
+  if (!ran.length) return { whole: 'nothing ' + named + ' declares under `check.change` runs for the files of this change, and it names no command that always runs' };
   const all = [...new Set(declared.always.concat(...declared.when.map((r) => r.run)))];
-  return { base, mergeBase, tree, files: files.map((f) => f.file), ran, notRun: all.filter((c) => !took.has(c)), declared: all.length };
+  return { base, mergeBase, tree, files: files.map((f) => f.file), ran, notRun: all.filter((c) => !took.has(c)), declared: all.length, unnamedTests: unknown, named };
 }
 
 // The check of one change: the commands its scope names, one after another, until one fails.
@@ -375,9 +403,11 @@ function changeCheck(root, opts, scope, said, run, env) {
     out.push('Ran: `' + c.command + '` (' + seconds + ' s) - ' + c.why + '.');
   }
   if (scope.notRun.length) out.push('Not run: ' + scope.notRun.map((c) => '`' + c + '`').join(', ') + ' - nothing this change touches asks for ' + (scope.notRun.length === 1 ? 'it' : 'them') + '.');
+  const lone = scope.unnamedTests || [];
+  if (lone.length) out.push('Tests not run: ' + few(lone, 6) + ' - ' + (lone.length === 1 ? 'a test' : 'tests') + ' of this change that no rule of `check.change` in ' + scope.named + ' says how to run, so this check left ' + (lone.length === 1 ? 'it' : 'them') + ' out. The full check runs ' + (lone.length === 1 ? 'it' : 'them') + ' at the delivery. Tell the owner: a rule for that kind of test is theirs to write.');
   const seconds = Math.round((Date.now() - started) / 1000);
-  writeStamp(root, { script: CHANGE, change: true, tree: scope.tree, base: scope.base, mergeBase: scope.mergeBase, ran: scope.ran.map((c) => c.command), notRun: scope.notRun, at: new Date().toISOString(), seconds });
-  out.push('Verdict: PASS - the check of this change is green (' + seconds + ' s) for the code as it is now: ' + scope.ran.length + ' of the ' + some(scope.declared, 'command') + ' ' + said.named + ' declares under `check.change`. The full check (' + said.full + ') did not run on this code: it is owed on the base branch once the change lands, and before anything is published. When you report this check, say what was not run. Any edit after this needs a new run.');
+  if (!fullStands(root, scope.tree)) writeStamp(root, Object.assign({ script: CHANGE, change: true, tree: scope.tree, base: scope.base, mergeBase: scope.mergeBase, ran: scope.ran.map((c) => c.command), notRun: scope.notRun, at: new Date().toISOString(), seconds }, lone.length ? { unnamedTests: lone } : {}));
+  out.push('Verdict: PASS - the check of this change is green (' + seconds + ' s) for the code as it is now: ' + scope.ran.length + ' of the ' + some(scope.declared, 'command') + ' ' + said.named + ' declares under `check.change`. The full check (' + said.full + ') did not run on this code: it runs once, when the change is delivered, and not before. When you report this check, say what was not run. Any edit after this needs a new run.');
   return { code: 0, lines: out };
 }
 
@@ -467,7 +497,7 @@ function webCheck(root, opts, run, env) {
     out.push('Verdict: PASS, NOT RECORDED - "' + script + '" is green (' + seconds + ' s) but git could not describe the code, so no stamp was written. Commit the code and run the check again: the stamp names the commit it was green on.');
     return { code: 1, lines: out };
   }
-  writeStamp(root, { script, tree, at: new Date().toISOString(), seconds });
+  if (script === FULL || !fullStands(root, tree)) writeStamp(root, { script, tree, at: new Date().toISOString(), seconds });
   if (opts.quick) {
     out.push('Verdict: PASS - "' + script + '" is green (' + seconds + ' s) for the code as it is now. It is the quick check: enough to close a fix, and for nothing else. A change built from a spec needs ' + (config.checkOfChange(config.home(root)) ? 'the check of the change (`--base`, without --quick)' : '"' + FULL + '"') + '.');
     return { code: 0, lines: out };
@@ -500,4 +530,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { FULL, QUICK, CHAIN, CHANGE, check, scopeOf, offBase, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, proofScript, readStamp, writeStamp, stampCovers, stampFile, recordDirs, ignoreWork, RECORDS, WORK };
+module.exports = { FULL, QUICK, CHAIN, CHANGE, check, scopeOf, offBase, parseArgs, repoRoot, packageManager, workingTree, headTree, sameCode, notCode, proofScript, readStamp, writeStamp, stampCovers, fullCovers, stampFile, recordDirs, ignoreWork, RECORDS, WORK };

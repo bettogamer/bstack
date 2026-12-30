@@ -480,7 +480,7 @@ function close(root, o) {
   if (checks.workingTree(root) !== head) bad.push('there are changes that are not committed: every slice ends in a commit');
   const isFix = run.kind === FIX;
   const cover = head === null ? { ok: false, why: 'the branch has no commit' } : checks.stampCovers(root, head, isFix);
-  if (!cover.ok) bad.push((isFix ? 'the check is not green for this commit (`check.js --quick` is enough for a fix): ' : 'the full check is not green for this commit: ') + cover.why);
+  if (!cover.ok) bad.push((isFix ? 'the check is not green for this commit (`check.js --quick` is enough for a fix): ' : (config.checkOfChange(config.home(root)) ? 'the check of the change is not green for this commit (`check.js`, with `--base` outside a copy): ' : 'the full check is not green for this commit: ')) + cover.why);
   const size = isFix ? grown(root, run) : null;
   if (isFix && size.lines > run.limits.maxLines) {
     bad.push('it changes ' + size.lines + ' lines of product code, tests apart, and a fix is up to ' + run.limits.maxLines + '. It outgrew the short route: stop and tell the owner how big it is and why. Whether it is split or defined as a change is theirs to say');
