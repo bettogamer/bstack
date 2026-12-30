@@ -736,6 +736,21 @@ test('asked about a copy, it speaks of the change of that copy and of no other',
   for (const said of [/"templates"/, /^Also: "prices" in the worktree/m, /^Copies: 1 /m, /^Full check: owed/m, /^Notes: 1 /m]) assert.match(all, said);
 });
 
+test('a session in a product whose project is another repository is told which CLAUDE.md to read', () => {
+  const t = setup();
+  const dir = worktree(t, 'feat');
+  config.link(t.product, t.home);
+  assert.doesNotMatch(String(hook.notice(dir)), /^Read:/m, 'the project has no CLAUDE.md');
+  const rules = path.join(t.home, 'CLAUDE.md');
+  fs.writeFileSync(rules, 'x\n');
+  for (const root of [dir, t.product]) {
+    const said = hook.notice(root).split('\n').filter((l) => l.startsWith('Read:'));
+    assert.strictEqual(said.length, 1);
+    assert.ok(said[0].includes('read whole ' + rules + ','), said[0]);
+  }
+  assert.doesNotMatch(String(hook.notice(t.home)), /^Read:/m, 'Claude Code loads it there');
+});
+
 test('a copy whose project moved says so first, in every session', () => {
   const t = setup();
   const dir = worktree(t, 'feat');

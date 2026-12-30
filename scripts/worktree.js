@@ -53,6 +53,7 @@ const delivers = require('./pr.js');
 const copies = require('./lib/copies.js');
 const config = require('./lib/config.js');
 const ports = require('./lib/ports.js');
+const windows = require('./lib/window.js');
 
 const SHOWN = 8;
 
@@ -213,7 +214,9 @@ function add(root, o) {
     const ahead = Number(gitOut(main, ['rev-list', '--count', from + '..' + o.base]) || 0);
     if (ahead > 0) lines.push('Note: the local "' + o.base + '" of ' + main + ' has ' + ahead + ' commit(s) that "' + from + '" does not. They are not in this copy: a pull request carries only what departs from the remote.');
   }
+  // Read before the window is prepared: what that writes in the copy is not what the copy lacks.
   const missing = notHere(main, dir);
+  const win = linked ? windows.prepare(dir, home, o.env) : null;
   const given = portLines(dir, home, o);
   lines.push('Prepare: this copy holds only what git tracks' + (missing.length
     ? '. In the main checkout and not here: ' + missing.slice(0, SHOWN).join(', ') + (missing.length > SHOWN ? ' and ' + (missing.length - SHOWN) + ' more' : '')
@@ -225,7 +228,7 @@ function add(root, o) {
   if (here && copies.same(here, main) && copies.same(home, main)) {
     lines.push('Optional: this session goes on from here with `--repo`. When the owner prefers a session for this change alone, they open a new tab (`Claude Code: Open in New Tab`) and ask it to enter the copy: the `EnterWorktree` tool, with `path` ' + dir + '.');
   }
-  if (linked) lines.push('Optional: this session goes on from here with `--repo`. When the owner prefers a window for this change alone, they open that folder: bstack reads there the file of ' + home + ', its specs, its handoffs and its record of the client, and speaks of this change only. It is merged and its copy is removed from ' + home + '.');
+  if (linked) lines.push('Optional: this session goes on from here with `--repo`. When the owner prefers a window for this change alone, they open ' + win.file + ' (`code <that file>`): a window with the copy and the project, where Claude Code has the recipes' + (win.memory ? '' : ' and the memory') + ' of the project and is told to read its `CLAUDE.md`. bstack reads there the file of ' + home + ', its specs, its handoffs and its record of the client, and speaks of this change only.' + (win.memory ? ' The memory there is not the one of the project: ' + win.memory + '.' : '') + ' It is merged and its copy is removed from ' + home + '.');
   lines.push('Next: every script and every agent of this change takes this folder as the repository (`--repo ' + dir + '`); the session stays where it is. With another change under way, each message to the owner opens with the name of the change it is about. Its review departs from "' + from + '": `review.js start` reads that from here when no --base is given.');
   return { code: 0, lines };
 }
@@ -294,6 +297,7 @@ function removeOne(main, c, o) {
   const made = copies.read(c.dir);
   const gone = git(main, ['worktree', 'remove', c.dir]);
   if (gone.status !== 0) return stays('`git worktree remove` was refused: ' + gone.err.split('\n').pop());
+  windows.forget(c.dir);
   if (held) ports.prune(o.env);
   const freed = held ? ' Its ports are free again.' : '';
 
@@ -359,6 +363,7 @@ function removeDropped(main, c, s, o) {
   const made = copies.read(c.dir);
   const gone = git(main, ['worktree', 'remove'].concat(left.length ? ['--force'] : [], [c.dir]));
   if (gone.status !== 0) return stays('`git worktree remove` was refused: ' + gone.err.split('\n').pop());
+  windows.forget(c.dir);
   if (held) ports.prune(o.env);
 
   const free = (name) => hasBranch(main, name) && !copies.list(main).some((x) => x.branch === name);

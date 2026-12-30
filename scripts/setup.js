@@ -40,6 +40,8 @@ const checks = require('./check.js');
 const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 const ports = require('./lib/ports.js');
+const { list } = require('./lib/copies.js');
+const windows = require('./lib/window.js');
 
 const USAGE = 'usage: setup.js [--write] [--minimum-version <x.y.z>] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--worktree <never|when-needed|always>] [--land <pull-request|local-merge>] [--ports <NAME=port,...>] [--fixed-ports <name=port,...>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
 const ORDER = ['minimumVersion', 'product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'worktree', 'land', 'ports', 'models'];
@@ -510,7 +512,14 @@ function setup(o) {
   }
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, pretty(seen.file));
-  if (config.link(seen.product, seen.here)) lines.push('Copies: ' + config.mainOf(seen.product) + ' now says, in its git directory and only on this machine, that its project is this one: a session opened in it or in a copy of it reads this file.');
+  if (config.link(seen.product, seen.here)) {
+    lines.push('Copies: ' + config.mainOf(seen.product) + ' now says, in its git directory and only on this machine, that its project is this one: a session opened in it or in a copy of it reads this file.');
+    // The copies made before the product knew its project get the window the new ones are made with.
+    for (const c of list(seen.product).filter((x) => !x.main && !x.gone)) {
+      const w = windows.prepare(c.dir, seen.here, o.env);
+      lines.push('Window: ' + w.file + ' opens "' + (c.branch || c.dir) + '" with the recipes' + (w.memory ? '' : ' and the memory') + ' of this project.' + (w.memory ? ' The memory there is not the one of this project: ' + w.memory + '.' : ''));
+    }
+  }
   // The main checkout of the product holds the ports of the project from now on, in the file of
   // the machine: a copy of any other project is never given one of them.
   if (seen.file.ports) {

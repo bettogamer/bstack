@@ -532,7 +532,7 @@ test('a session opened in a copy made from the project finds its handoff, its cl
   writeJson(file, { product: t.root, client: {}, land: 'local-merge' });
   const r = go(t, 'add', '--branch', 'prices', '--base', 'main');
   assert.strictEqual(r.code, 0, text(r));
-  assert.match(text(r), /Optional: .*they open that folder.*speaks of this change only/);
+  assert.match(text(r), /Optional: .*they open .*prices\.code-workspace .*speaks of this change only/);
   const dir = copies.folderFor(t.root, 'prices');
   const run = (name, ...args) => { const x = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', name + '.js'), ...args], { cwd: dir, encoding: 'utf8' }); return x.stdout + x.stderr; };
   const note = path.join(t.project, 'docs', 'handoff', 'prices.md');
@@ -552,4 +552,47 @@ test('the file of a project written by setup.js tells the product whose it is', 
   const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'setup.js'), '--write', '--repo', t.project], { encoding: 'utf8' });
   assert.match(r.stdout, /^Copies: .* its project is this one/m, r.stdout + r.stderr);
   assert.deepStrictEqual(config.linked(t.root), { dir: t.project, why: null });
+});
+
+// DNexus, 2026-12-30: a session in the window of a copy had no recipe, no memory and no CLAUDE.md of its project.
+test('a copy made from the project opens in a window with what the project loads, and git sees none of it', () => {
+  const t = setup();
+  sh(t.project, ['init', '-q', '-b', 'main']);
+  const claude = tmp('bstack-worktree-claude-');
+  const env = Object.assign({}, process.env, { CLAUDE_CONFIG_DIR: claude });
+  const add = (branch) => worktrees.worktree(Object.assign(worktrees.parseArgs(['add', '--repo', t.root, '--project', t.project, '--branch', branch, '--base', 'main']), { cwd: t.project, env }));
+  const settings = (dir) => path.join(dir, '.claude', 'settings.local.json');
+
+  const bare = add('early');
+  const early = copies.folderFor(t.root, 'early');
+  assert.match(text(bare), /The memory there is not the one of the project: Claude Code has kept nothing of/);
+  assert.ok(!fs.existsSync(settings(early)), 'no memory is made up');
+
+  const kept = path.join(claude, 'projects', t.project.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(kept, { recursive: true });
+  const r = add('prices');
+  assert.match(text(r), /the recipes and the memory of the project/);
+  const dir = copies.folderFor(t.root, 'prices');
+  const file = dir + '.code-workspace';
+  const folders = JSON.parse(fs.readFileSync(file, 'utf8')).folders.map((f) => path.resolve(path.dirname(file), f.path));
+  assert.deepStrictEqual(folders, [dir, t.project], 'the session is born in the first folder: the copy');
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(settings(dir), 'utf8')), { autoMemoryDirectory: path.join(kept, 'memory') });
+  for (const d of [dir, t.root]) assert.strictEqual(sh(d, ['status', '--porcelain']), '');
+
+  // The copy from before gets it from setup.js, and what a person wrote in either file stays.
+  fs.mkdirSync(path.dirname(settings(early)), { recursive: true });
+  writeJson(settings(early), { model: 'opus' });
+  writeJson(file, { folders: [], settings: { mine: true } });
+  const again = () => spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'setup.js'), '--write', '--repo', t.project], { encoding: 'utf8', env }).stdout;
+  assert.match(again(), /^Window: .*early\.code-workspace opens "early" with the recipes and the memory of this project\.$/m);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(settings(early), 'utf8')), { model: 'opus', autoMemoryDirectory: path.join(kept, 'memory') });
+  assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).settings.mine, true);
+  writeJson(settings(early), { autoMemoryDirectory: '/elsewhere' });
+  assert.match(again(), /early\.code-workspace.*names another folder, and it stays/);
+
+  // The window goes with the copy.
+  writeJson(delivers.file(dir), { state: 'landed', branch: 'prices', sha: sh(dir, ['rev-parse', 'HEAD']), url: 'U', base: 'main' });
+  const gone = worktrees.worktree(Object.assign(worktrees.parseArgs(['remove', '--repo', dir]), { cwd: t.project, env }));
+  assert.strictEqual(gone.code, 0, text(gone));
+  assert.deepStrictEqual([fs.existsSync(file), fs.existsSync(early + '.code-workspace')], [false, true]);
 });
