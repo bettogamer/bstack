@@ -641,6 +641,24 @@ function setupLocal() {
 const noGh = { gh: (args) => { throw new Error('gh was called: ' + args.join(' ')); } };
 const localArgs = (t) => ['open', '--base', 'main', '--title', 'feat: export the sales of a day', '--body', t.own];
 
+// The case it was written for: a machine left on a bstack that does not know `land` reads the
+// file without it, and pushes a change the project lands by a local merge.
+test('nothing is delivered or merged from a bstack older than the one the project asks for', () => {
+  const t = setupLocal();
+  const on = (version, ...args) => delivers.deliver(Object.assign(delivers.parseArgs(['--repo', t.root].concat(args)), { version }), noGh.gh);
+  fs.writeFileSync(path.join(t.root, '.claude', 'bstack.json'), JSON.stringify({ minimumVersion: '0.35.0', land: 'local-merge' }));
+  let r = on('0.34.0', ...localArgs(t));
+  assert.strictEqual(r.code, 1);
+  assert.match(last(r), /^PR: NOT DELIVERED - .*bstack\.json asks for bstack 0\.35\.0 or newer and this machine has 0\.34\.0.*claude plugin update.*tell the owner\.$/);
+  assert.match(last(on('0.34.0', 'merge', '--asked', 'merge it')), /^PR: NOT MERGED - .*asks for bstack 0\.35\.0 or newer/);
+  assert.strictEqual(delivers.read(t.root), null);
+  // What reads and writes nothing outside is answered as before.
+  assert.match(last(on('0.34.0', '--status')), /^PR: NONE - nothing was delivered/);
+  assert.doesNotMatch(last(on('0.34.0', 'watch')), /asks for bstack/);
+  // On the bstack the project asks for, the refusal is another one or none.
+  assert.doesNotMatch(last(on('0.35.0', ...localArgs(t), '--dry-run')), /asks for bstack/);
+});
+
 test('a project that lands by a local merge delivers with nothing pushed and no pull request', () => {
   const t = setupLocal();
   assert.match(last(go(t, noGh, ...openArgs(t))), /NOT DELIVERED.*lands its changes by a local merge.*--remote has no meaning/);

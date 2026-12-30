@@ -44,6 +44,11 @@ about it: it has a usual answer. Tell the owner the other two in one line, and p
 when they choose: `always` suits a project whose pull requests wait many minutes for their
 checks, `never` one where two copies cannot run or a copy costs too much disk.
 
+The `Version:` line says the oldest bstack the project works with. Do not ask about it: a run
+that changes the file raises it to the bstack on this machine, because an older one may not read
+what this one writes. Tell the owner in one line when it was raised: their other machine needs
+that bstack before it delivers anything. `--minimum-version` is only for when they say another.
+
 The `Land:` line says how a change reaches its base branch: by a pull request, or merged on
 this machine when the owner asks. Ask the owner this one: `--land local-merge` is for one person
 who works alone, with no one to read a pull request, where every push would spend minutes of the

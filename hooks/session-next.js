@@ -4,7 +4,8 @@
 // When the session opens in a project with a change under way, or with a plan that has a phase
 // to open, it puts what the records say in
 // front of the agent: the state of each step and the one that comes next. The owner used to
-// carry that line from one session to the next by hand. It says nothing when no change is under
+// carry that line from one session to the next by hand. A project that asks for a newer bstack
+// than the one on the machine is told in every session. It says nothing else when no change is under
 // way, in a project of no technology bstack knows, or in a project that is not set up for bstack (it has no
 // `.claude/bstack.json`), so a session about something else pays nothing. What it prints
 // is added to the agent's context. Fails silent: an error of our own never stops a session.
@@ -17,7 +18,8 @@ const HEAD = 'bstack: there is work under way. This is read from its records and
 // What to add to the context of a session opened in `cwd`, or null.
 function notice(cwd) {
   const r = next({ repo: cwd });
-  if (r.code !== 0 || !r.flight || r.setUp === false) return null;
+  if (r.setUp === false) return null;
+  if (r.code !== 0 || !r.flight) return r.behind ? r.lines[0] : null;
   return [HEAD].concat(r.lines.slice(0, MAX)).join('\n');
 }
 

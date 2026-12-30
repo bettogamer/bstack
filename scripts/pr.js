@@ -712,6 +712,10 @@ function deliver(o, gh) {
     const moved = d.branch === branchOf(root) && d.sha !== headOf(root);
     return { code: d.state === 'landed' ? 0 : 1, lines: ['PR: ' + d.state.toUpperCase() + ' - ' + d.url + ', "' + d.branch + '" at ' + d.sha.slice(0, 8) + (d.ci ? ', checks ' + d.ci : '') + '.' + (moved ? ' The branch has commits that were not delivered.' : '')] };
   }
+  // An older bstack reads the file of the project without the keys it does not know: nothing
+  // leaves this machine and nothing is merged until it is the one the project asks for.
+  const old = ['open', 'merge'].includes(o.command) ? config.behind(config.home(root), o.version) : null;
+  if (old) return refused(o.command === 'open' ? 'NOT DELIVERED' : 'NOT MERGED', path.join(config.home(root), config.FILE) + ' asks for bstack ' + old.needs + ' or newer and this machine has ' + old.has + ': what the project wrote for a newer bstack is not read here, and a change could be delivered another way than the project says. ' + config.UPDATE + ' Do not deliver another way: tell the owner.');
   if (o.command === 'open') return open(root, o, gh);
   if (o.command === 'watch') return watch(root, o, gh);
   if (o.command === 'checks') return every(root, gh);

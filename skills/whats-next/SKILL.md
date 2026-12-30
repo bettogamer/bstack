@@ -20,6 +20,14 @@ not redo the steps the lines above it show as done. When it says nothing is next
 owner asks, say where the change stands in two lines and stop. When what the script says and
 what the owner asks differ, tell them what the records say before doing either.
 
+## A project that asks for a newer bstack
+
+A line starting with `Version:` says the project asks for a newer bstack than the one on this
+machine (`minimumVersion` in its `.claude/bstack.json`): what the project wrote for the newer one
+is not read here. Tell the owner first, with the commands the line gives; updating is theirs to
+do, and takes a new session. Until then `pr.js` delivers and merges nothing from this machine. Do
+not lower the key and do not deliver another way.
+
 ## A note from the session before
 
 A line starting with `Handoff:` names the note the session before left for this branch when it

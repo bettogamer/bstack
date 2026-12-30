@@ -346,6 +346,28 @@ test('a build left on another branch is named, and forgotten once that branch is
   assert.match(nextLine(at(t.home)), /^Next: build-from-spec - .*approved and nothing was built/);
 });
 
+test('a project that asks for a newer bstack than the one on the machine is told first, in every session', () => {
+  const t = setup({ minimumVersion: '0.35.0' });
+  // The bstack the project asks for, or a newer one: nothing is said.
+  for (const version of ['0.35.0', '1.2.0']) assert.ok(!nexts.next({ repo: t.home, version }).lines.some((l) => l.startsWith('Version:')));
+  const r = nexts.next({ repo: t.home, version: '0.34.0' });
+  assert.strictEqual(r.behind, true);
+  assert.match(r.lines[0], /^Version: BEHIND - .*bstack\.json asks for bstack 0\.35\.0 or newer and this machine has 0\.34\.0.*`pr\.js` delivers and merges nothing from here/);
+  assert.match(nextLine(r), /^Next: write-spec - /);
+
+  // The hook says it with nothing under way, and says nothing in a project that asks for no version.
+  const idle = repo('bstack-next-behind-', { name: 'app', scripts: { check: 'x' } });
+  writeJson(path.join(idle, '.claude', 'bstack.json'), { minimumVersion: '999.0.0' });
+  const text = hook.notice(idle);
+  assert.match(text, /^Version: BEHIND - .*asks for bstack 999\.0\.0 or newer/);
+  assert.strictEqual(text.split('\n').length, 1);
+  writeJson(path.join(idle, '.claude', 'bstack.json'), { minimumVersion: '0.1.0' });
+  assert.strictEqual(hook.notice(idle), null);
+  // With a change under way it is the first line after the head.
+  writeJson(path.join(t.home, '.claude', 'bstack.json'), { product: t.product, specs: 'docs/specs', minimumVersion: '999.0.0' });
+  assert.match(hook.notice(t.home), /^bstack: there is work under way[^\n]*\nVersion: BEHIND - /);
+});
+
 test('the hook speaks only when a change is under way, and in few lines', () => {
   const t = setup();
   const idle = repo('bstack-next-quiet-', { name: 'app', scripts: { check: 'x' } });

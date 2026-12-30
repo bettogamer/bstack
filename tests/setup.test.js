@@ -62,7 +62,7 @@ test('a project that has its file is told what it says and what is seen, with no
   const r = go(here);
   assert.strictEqual(r.code, 0, r.lines.join('\n'));
   assert.deepStrictEqual(r.file, {
-    product, specs: 'docs/specs', language: { code: 'en', screens: ['es'] },
+    minimumVersion: config.VERSION, product, specs: 'docs/specs', language: { code: 'en', screens: ['es'] },
     client: { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' },
     fix: { maxLines: 80, never: ['db/**'] }, models: { builder: 'sonnet' },
   });
@@ -87,7 +87,7 @@ test('what the file already says wins over what is seen, and a flag wins over bo
   assert.match(line(r, 'Code:'), /^Code: es \(the file says so\)\. bstack writes code in English unless the project says another: this one does, and it is noted as it is\. Nothing here proposes to move it\.$/);
   assert.match(line(r, 'Kept as written'), /no script reads it: note\./);
   r = go(here, '--code-language', 'en', '--screen-languages', 'es,en', '--specs', 'specs');
-  assert.deepStrictEqual(r.file, { specs: 'specs', language: { code: 'en', screens: ['es', 'en'] }, note: 'mine' });
+  assert.deepStrictEqual(r.file, { minimumVersion: config.VERSION, specs: 'specs', language: { code: 'en', screens: ['es', 'en'] }, note: 'mine' });
 });
 
 test('what the script cannot see it names, with the flag that answers it, and writes the rest', () => {
@@ -99,7 +99,7 @@ test('what the script cannot see it names, with the flag that answers it, and wr
   assert.match(line(r, 'Not seen'), /^Not seen \(1\): the languages of the screens: --screen-languages <code,code>\.$/);
   r = go(empty, '--write');
   assert.match(r.lines.join('\n'), /Setup: WRITTEN - .* Still not seen: the languages of the screens/);
-  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(empty, '.claude', 'bstack.json'), 'utf8')), { language: { code: 'en' } });
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(empty, '.claude', 'bstack.json'), 'utf8')), { minimumVersion: config.VERSION, language: { code: 'en' } });
   assert.strictEqual(config.setUp(empty), true);
   // Names that say nothing clearly: the sample is printed for someone to read.
   const odd = repo({ 'package.json': WEB, 'src/kiosk.ts': '', 'src/zap.ts': '' });
@@ -245,7 +245,57 @@ test('the folder of the notes of a pause is shown, and written only when it is n
   assert.match(go(root, '--handoff', '/tmp/notes').lines[0], /^Setup: NOT WRITTEN - the note of a pause travels with this repository, and "\/tmp\/notes" is not a folder of it\. Give it from the root/);
   assert.strictEqual(go(root, '--handoff', 'notes/pause', '--code-language', 'en', '--screen-languages', 'es', '--write').code, 0);
   assert.match(line(go(root), 'Handoff'), /^Handoff: notes\/pause\. /);
-  assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, config.FILE), 'utf8'))).slice(0, 2), ['handoff', 'language']);
+  assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, config.FILE), 'utf8'))).slice(0, 3), ['minimumVersion', 'handoff', 'language']);
+});
+
+// The owner, 2026-12-29: two machines, and the one left on an older bstack read the file of a
+// project without the keys it did not know.
+test('the file says the oldest bstack the project works with: a run that changes it raises it, and nothing else does', () => {
+  const on = (version, root, ...args) => setups.run(Object.assign(setups.parseArgs(['--repo', root].concat(args)), { version }));
+  const read = (root) => JSON.parse(fs.readFileSync(path.join(root, config.FILE), 'utf8'));
+  const here = repo(Object.assign({ 'package.json': WEB }, ENGLISH));
+  let r = on('0.35.0', here, '--screen-languages', 'es', '--write');
+  assert.match(line(r, 'Version:'), /^Version: bstack 0\.35\.0 or newer \(the bstack on this machine: this run writes the file/);
+  assert.deepStrictEqual(Object.keys(read(here)), ['minimumVersion', 'language']);
+  assert.strictEqual(config.minimumVersion(here), '0.35.0');
+  // A newer bstack that changes nothing leaves it; one that writes a key raises it.
+  r = on('0.40.0', here);
+  assert.match(last(r), /^Setup: nothing to write\.$/);
+  assert.match(line(r, 'Version:'), /^Version: bstack 0\.35\.0 or newer \(the file says so\)/);
+  r = on('0.40.0', here, '--land', 'local-merge', '--write');
+  assert.match(line(r, 'Version:'), /^Version: bstack 0\.40\.0 or newer \(raised from 0\.35\.0: this run writes the file/);
+  assert.strictEqual(read(here).minimumVersion, '0.40.0');
+  // An older bstack that writes never lowers it; the owner does, by the flag.
+  assert.strictEqual(on('0.36.0', here, '--worktree', 'always').file.minimumVersion, '0.40.0');
+  assert.strictEqual(on('0.40.0', here, '--minimum-version', '0.38.0', '--write').code, 0);
+  assert.strictEqual(read(here).minimumVersion, '0.38.0');
+  assert.match(last(on('0.40.0', here, '--minimum-version', 'newest')), /NOT WRITTEN - --minimum-version is a version of bstack, three numbers like 0\.40\.0, and "newest" is not one/);
+  assert.match(last(on('0.40.0', here, '--minimum-version', '0.41.0')), /NOT WRITTEN - --minimum-version 0\.41\.0 is newer than the bstack on this machine \(0\.40\.0\)/);
+  // A project set up before the key existed, with nothing to change, is left without it.
+  const old = repo(Object.assign({ 'package.json': WEB, '.claude/bstack.json': { language: { code: 'en', screens: ['es'] } } }, ENGLISH));
+  r = on('0.40.0', old);
+  assert.match(last(r), /^Setup: nothing to write\.$/);
+  assert.strictEqual(r.file.minimumVersion, undefined);
+  assert.strictEqual(on('0.40.0', old, '--minimum-version', '0.40.0').file.minimumVersion, '0.40.0');
+  // What is not a version is read as nothing, and said.
+  const odd = repo(Object.assign({ 'package.json': WEB, '.claude/bstack.json': { minimumVersion: 'latest', language: { code: 'en', screens: ['es'] } } }, ENGLISH));
+  assert.strictEqual(config.minimumVersion(odd), null);
+  assert.strictEqual(config.behind(odd, '0.1.0'), null);
+  assert.match(line(on('0.40.0', odd), 'Version:'), /Left out: "latest", which is not a version\./);
+});
+
+test('a version is older, the same or newer by its numbers, not by its letters', () => {
+  assert.ok(config.compareVersions('0.9.0', '0.10.0') < 0);
+  assert.ok(config.compareVersions('1.0.0', '0.99.99') > 0);
+  assert.strictEqual(config.compareVersions('0.35.0', '0.35.0'), 0);
+  assert.ok(config.isVersion(config.VERSION), 'the plugin says its version');
+  assert.strictEqual(config.isVersion('0.35'), false);
+  assert.strictEqual(config.isVersion('v0.35.0'), false);
+  const here = repo({ 'package.json': WEB, '.claude/bstack.json': { minimumVersion: '0.35.0' } });
+  assert.deepStrictEqual(config.behind(here, '0.34.0'), { needs: '0.35.0', has: '0.34.0' });
+  assert.strictEqual(config.behind(here, '0.35.0'), null);
+  assert.strictEqual(config.behind(here, '0.36.2'), null);
+  assert.strictEqual(config.behind(repo({ 'package.json': WEB, '.claude/bstack.json': {} }), '0.1.0'), null);
 });
 
 test('when a change gets a copy is written only when somebody chose it, and only as one of its three words', () => {

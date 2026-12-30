@@ -5,7 +5,8 @@
 // has none is not set up: the rules of the owner still run there, and the rules of a pull request
 // and the notice of a session say nothing.
 //
-//   { "product": "../shop", "specs": "docs/specs", "handoff": "docs/handoff",
+//   { "minimumVersion": "0.35.0",
+//     "product": "../shop", "specs": "docs/specs", "handoff": "docs/handoff",
 //     "language": { "code": "en", "screens": ["es"] },
 //     "client": { "evidence": "docs/client", "said": "docs/client/said.md", "questions": "docs/client/questions.md" },
 //     "check": { "command": "make check",
@@ -34,6 +35,13 @@
 // matched and still exist), and the paths that are shared, where a change runs the `whole` check.
 // A file of the change that no rule names runs the whole check too: what nobody wrote a rule for
 // is never left unchecked. A rule with no `run` says its paths need nothing but `always`.
+//
+// `minimumVersion` is the oldest bstack the project works with. The file travels with the
+// repository and the plugin does not: a machine left on an older bstack reads the file without
+// the keys it does not know, and a project that lands by a local merge is pushed and opened as a
+// pull request there. `setup.js --write` raises it to the bstack that writes the file, a session
+// that opens on an older one is told (next.js), and nothing is delivered or merged from it
+// (pr.js). A bstack from before 0.35.0 does not read the key.
 //
 // `handoff` is the folder where the note of a pause is kept (pause.js), from the root of the
 // repository the session is in: `docs/handoff` when the project names none.
@@ -76,6 +84,10 @@ const LADDER = ['fable', 'opus', 'sonnet', 'haiku'];
 const INHERIT = 'inherit';
 const SESSIONS = { spec: 'fable', build: 'opus' };
 const AGENTS_DIR = path.join(__dirname, '..', '..', 'agents');
+
+// The bstack these scripts are part of, as its plugin says it.
+const VERSION = (() => { try { return String(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8')).version || ''); } catch (_) { return ''; } })();
+const VERSION_SHAPE = /^\d+\.\d+\.\d+$/;
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const filled = (v) => typeof v === 'string' && v.trim() !== '';
@@ -149,6 +161,28 @@ function land(dir) {
   const l = project(dir).values.land;
   return LAND.includes(l) ? l : 'pull-request';
 }
+
+// Three numbers with dots between them, and nothing else: what a version of bstack looks like.
+const isVersion = (v) => typeof v === 'string' && VERSION_SHAPE.test(v.trim());
+// Less than 0, 0 or more than 0, as `a` is older than, the same as or newer than `b`.
+function compareVersions(a, b) {
+  const x = a.trim().split('.').map(Number);
+  const y = b.trim().split('.').map(Number);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+// The oldest bstack the project says it works with, or null when it names none.
+function minimumVersion(dir) {
+  const v = project(dir).values.minimumVersion;
+  return isVersion(v) ? v.trim() : null;
+}
+// { needs, has } when this bstack (`has`) is older than the one the project asks for, or null.
+function behind(dir, has = VERSION) {
+  const needs = minimumVersion(dir);
+  return needs && isVersion(has) && compareVersions(has, needs) < 0 ? { needs, has: has.trim() } : null;
+}
+// What a person does about it, in every message that says so.
+const UPDATE = 'Update it where its marketplace is cloned (`git pull`), then `claude plugin marketplace update bstack-local` and `claude plugin update bstack@bstack-local`, and open a new session.';
 
 // The ports the project says it takes: { env: { NAME: port }, fixed: { name: port } }, or null
 // when it names none. `env` are the ones a variable changes, under the name of that variable.
@@ -336,4 +370,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, mainOf, sameDir, worktree, WORKTREE, land, LAND, LOCAL_MERGE, ports, PORT_NAME, isPort };
+module.exports = { VERSION, isVersion, compareVersions, minimumVersion, behind, UPDATE, FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, mainOf, sameDir, worktree, WORKTREE, land, LAND, LOCAL_MERGE, ports, PORT_NAME, isPort };

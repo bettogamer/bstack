@@ -493,10 +493,24 @@ function said(o, r) {
   return Object.assign({}, r, { setUp: false, lines: r.lines.concat([line]) });
 }
 
+// The project asks for a newer bstack than the one on this machine: said first, in every session,
+// because the file of the project travels with the repository and the plugin does not. The
+// owner, 2026-12-29: two machines, and every line of the state ended in "the other one is behind".
+function withVersion(o, r) {
+  let place = null;
+  try { place = locate(o.repo); } catch (_) { place = null; }
+  const b = place && place.setUp ? config.behind(place.here, o.version) : null;
+  if (!b) return r;
+  const line = 'Version: BEHIND - ' + path.join(place.here, config.FILE) + ' asks for bstack ' + b.needs + ' or newer and this machine has ' + b.has + ': what the project wrote for a newer bstack is not read here. Tell the owner before anything else. ' + config.UPDATE + ' Until then `pr.js` delivers and merges nothing from here; building, reviewing and proving go on.';
+  return Object.assign({}, r, { behind: true, lines: [line].concat(r.lines) });
+}
+
 // A phase that landed and that the owner has not judged is said before anything else, whatever
 // the step that comes next: a session opened for something else ends without asking, and the
 // phase stays `built` with nobody waiting for it.
-function next(o) {
+function next(o) { return withVersion(o, steps(o)); }
+
+function steps(o) {
   const r = said(o, withOwed(o, withCopies(o, withNotes(o, withHandoff(o, route(o))))));
   if (r.code !== 0) return r;
   let plan = null;

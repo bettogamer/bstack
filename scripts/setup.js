@@ -6,6 +6,7 @@
 //   node setup.js [--repo <dir>]                       says what it sees and what it would write
 //   node setup.js --write [--repo <dir>]               writes the file
 //       [--product <dir>] [--specs <dir>] [--code-language en] [--screen-languages es,en]
+//       [--minimum-version 0.35.0]                   the oldest bstack the project works with, when it is not the one that writes the file
 //       [--client [<folder>]]                        the project has a client; the record goes in docs/client, or there
 //       [--handoff <folder>]                         where the note of a pause is kept, when it is not docs/handoff
 //       [--worktree never|when-needed|always]        when a change is built in a copy of its own (worktree.js)
@@ -23,6 +24,9 @@
 // Only the ones seen in a test or in the configuration of a test runner are written: a port of
 // development is not one the check takes. `--write` also writes them in the file of the machine
 // (lib/ports.js), and says which ones a folder of another project already holds.
+// The file says the oldest bstack the project works with (`minimumVersion`), and a run that
+// changes anything else in the file raises it to the bstack that writes it: what this one wrote,
+// an older one may not read. It is never lowered, unless `--minimum-version` says so.
 // It can be run again: what the file already says wins over what is seen, and a flag wins over both.
 // The file is the switch: with none, the rules of a pull request and the notice of a session say
 // nothing in that project (lib/config.js).
@@ -37,8 +41,8 @@ const config = require('./lib/config.js');
 const tech = require('./lib/tech.js');
 const ports = require('./lib/ports.js');
 
-const USAGE = 'usage: setup.js [--write] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--worktree <never|when-needed|always>] [--land <pull-request|local-merge>] [--ports <NAME=port,...>] [--fixed-ports <name=port,...>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
-const ORDER = ['product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'worktree', 'land', 'ports', 'models'];
+const USAGE = 'usage: setup.js [--write] [--minimum-version <x.y.z>] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--worktree <never|when-needed|always>] [--land <pull-request|local-merge>] [--ports <NAME=port,...>] [--fixed-ports <name=port,...>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
+const ORDER = ['minimumVersion', 'product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'worktree', 'land', 'ports', 'models'];
 const STEPS = ['spec', 'build', 'review', 'proof', 'pr', 'screen-review'];
 const CODE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|go|rs|java|kt|swift|lua|php|cs|sql)$/;
 const NOT_OURS = /(^|\/)(node_modules|vendor|libs|dist|build|\.claude|test-results)\//;
@@ -78,11 +82,12 @@ const refused = (why) => ({ code: 1, lines: ['Setup: NOT WRITTEN - ' + why] });
 
 function parseArgs(argv) {
   const pairs = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => [x.slice(0, x.indexOf('=')).trim(), Number(x.slice(x.indexOf('=') + 1))]);
-  const o = { command: null, repo: process.cwd(), write: false, product: null, specs: null, code: null, screens: null, client: null, handoff: null, worktree: null, land: null, ports: null, fixedPorts: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
+  const o = { command: null, repo: process.cwd(), write: false, minimum: null, product: null, specs: null, code: null, screens: null, client: null, handoff: null, worktree: null, land: null, ports: null, fixedPorts: null, proofScript: null, proofClients: null, proofDeploy: null, proofReader: null, user: false, project: false, sets: [], unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
     else if (a === '--write') o.write = true;
+    else if (a === '--minimum-version') o.minimum = argv[++i] || '';
     else if (a === '--product') o.product = argv[++i];
     else if (a === '--specs') o.specs = argv[++i];
     else if (a === '--code-language') o.code = argv[++i];
@@ -460,7 +465,31 @@ function look(o) {
 
   const ordered = {};
   for (const k of ORDER.concat(other)) if (file[k] !== undefined) ordered[k] = file[k];
-  return { code: 0, here, product, lines, file: ordered, unseen, same: own.setUp && JSON.stringify(had) === JSON.stringify(ordered) };
+
+  // The oldest bstack the project works with. A run that changes anything else in the file
+  // raises it to this one, which is the one that writes it; it is lowered only when told.
+  const has = o.version || config.VERSION;
+  const hadMinimum = config.isVersion(had.minimumVersion) ? had.minimumVersion.trim() : null;
+  const without = (v) => JSON.stringify(Object.assign({}, v, { minimumVersion: undefined }));
+  // What is there and is not a version is taken out, and that is a change too.
+  const changes = !own.setUp || without(had) !== without(ordered) || (had.minimumVersion !== undefined && !hadMinimum);
+  let minimum = hadMinimum;
+  let why = 'the file says so';
+  if (o.minimum !== null) {
+    minimum = o.minimum.trim();
+    if (!config.isVersion(minimum)) return refused('--minimum-version is a version of bstack, three numbers like ' + has + ', and "' + o.minimum + '" is not one.');
+    if (config.isVersion(has) && config.compareVersions(has, minimum) < 0) return refused('--minimum-version ' + minimum + ' is newer than the bstack on this machine (' + has + '): nothing could be delivered from here. ' + config.UPDATE);
+    why = 'told';
+  } else if (changes && config.isVersion(has) && (!hadMinimum || config.compareVersions(hadMinimum, has) < 0)) {
+    minimum = has;
+    why = (hadMinimum ? 'raised from ' + hadMinimum : 'the bstack on this machine') + ': this run writes the file, and an older bstack may not read what it says';
+  }
+  if (minimum) {
+    lines.push('Version: bstack ' + minimum + ' or newer (' + why + '). A session that opens on an older one is told, and `pr.js` delivers and merges nothing from it.' +
+      (had.minimumVersion !== undefined && !hadMinimum ? ' Left out: ' + JSON.stringify(had.minimumVersion) + ', which is not a version.' : ''));
+  }
+  const written = minimum ? Object.assign({ minimumVersion: minimum }, ordered) : ordered;
+  return { code: 0, here, product, lines, file: written, unseen, same: own.setUp && JSON.stringify(had) === JSON.stringify(written) };
 }
 
 const pretty = (v) => JSON.stringify(v, null, 2) + '\n';
