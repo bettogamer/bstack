@@ -30,6 +30,11 @@ Copy the steps to your task list.
 Run `check` and keep what it says. A record that already had things that do not agree keeps
 them: they are not yours to fix now, and at the end only the new lines are.
 
+One thing is fixed first: when `check` says a merge left its marks in the record, two copies took
+the same id and nothing can be written until it is settled. Do not pick a side and do not give a
+number by hand: run the `renumber --base <branch>` it names, then `check` again, and tell the
+owner which ids changed.
+
 ## 2. Keep what arrived, as it arrived
 
 Copy each file into the evidence folder (`docs/client/` unless `client` in `.claude/bstack.json`

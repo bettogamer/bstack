@@ -293,7 +293,7 @@ test('check names what does not agree: ids, states, missing files and citations'
   assert.strictEqual(r.code, 1);
   const lines = r.out.split('\n').slice(1).map((l) => l.trim());
   assert.deepStrictEqual(lines, [
-    'SAID-001: defined twice (docs/client/said.md and docs/client/said.md)',
+    'SAID-001: defined twice (docs/client/said.md and docs/client/said.md); when two copies took it, client.js renumber --base <the branch this change lands on, whose entries keep their ids>',
     'Q-004: the line "State:" is written twice',
     'SAID-001: comes from gone.png, which is not in docs/client/',
     'SAID-003: no words of the client (a line that starts with ">")',
@@ -356,4 +356,120 @@ test('a record whose project does not name it works as before, and check says so
   assert.strictEqual(r.code, 0);
   assert.match(r.out, /every citation holds\.\nNote: \.claude\/bstack\.json does not say this project has a client, and the record is there: everything works the same\. .*setup\.js" --write writes it down\.$/);
   assert.doesNotMatch(client(dir, 'list').out, /Note:/);
+});
+
+// Two copies of one repository, each with a question and a sentence of the client the other
+// does not know: `main` landed its own, and `change` wrote its own and a spec that cites them.
+function twoCopies() {
+  const dir = repo();
+  const git = (...args) => { const r = spawnSync(GIT, args, { cwd: dir, encoding: 'utf8' }); assert.strictEqual(r.status === 0 || args[0] === 'merge', true, args.join(' ') + '\n' + r.stderr); return r; };
+  for (const [k, v] of [['user.email', 't@t'], ['user.name', 't'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) git('config', k, v);
+  const commit = (m) => { git('add', '-A'); git('commit', '-q', '-m', m); };
+  client(dir, 'ask', 'Moneda de las facturas?', '--meanwhile', 'soles');
+  client(dir, 'said', '--from', SHOT, 'quiero ver las facturas');
+  write(dir, { 'docs/specs/old.md': 'Cites Q-001.\n' });
+  commit('base');
+  git('branch', '-M', 'main');
+  git('checkout', '-q', '-b', 'change');
+  client(dir, 'said', '--from', SHOT, 'las notas las ve Rosa');
+  client(dir, 'ask', 'Quien aprueba una nota de credito?', '--meanwhile', 'el contador', '--about', 'SAID-002');
+  client(dir, 'note', 'Q-002', 'sale de SAID-002, y Q-001 sigue igual', '--date', '2026-12-29');
+  write(dir, { 'docs/specs/b.md': 'Takes Q-002 meanwhile, from SAID-002; Q-001 too. Not XQ-002.\n' });
+  commit('change');
+  git('checkout', '-q', 'main');
+  client(dir, 'said', '--from', SHOT, 'el IGV va aparte');
+  client(dir, 'ask', 'Se factura con IGV incluido?', '--meanwhile', 'incluido');
+  write(dir, { 'docs/specs/a.md': 'Takes Q-002 meanwhile, from SAID-002.\n' });
+  commit('main');
+  return { dir, git };
+}
+const Q = 'docs/client/questions.md';
+const S = 'docs/client/said.md';
+
+test('with the marks of a merge in the record, check says what happened and nothing is written', () => {
+  const { dir, git } = twoCopies();
+  git('checkout', '-q', 'change');
+  assert.notStrictEqual(git('merge', 'main').status, 0);
+  const before = read(dir, Q);
+  assert.match(before, /^<<<<<<< /m);
+  const r = client(dir, 'check');
+  assert.strictEqual(r.code, 1);
+  assert.match(r.out, /docs\/client\/questions\.md: a merge left its marks in it/);
+  assert.match(r.out, /docs\/client\/said\.md: a merge left its marks in it/);
+  assert.match(r.out, /Do not pick a side.*client\.js renumber --base/);
+  assert.doesNotMatch(r.out, /written twice|defined twice/);
+  for (const args of [['ask', 'otra?', '--meanwhile', 'x'], ['note', 'Q-001', 'x'], ['list'], ['show', 'Q-002']]) {
+    const w = client(dir, ...args);
+    assert.strictEqual(w.code, 1, args.join(' '));
+    assert.match(w.out, /a merge left its marks in it/);
+  }
+  assert.strictEqual(read(dir, Q), before);
+});
+
+test('renumber keeps both entries, moves the ones of this copy to the next ids, and its files cite the new ones', () => {
+  const { dir, git } = twoCopies();
+  git('checkout', '-q', 'change');
+  git('merge', 'main');
+  const r = client(dir, 'renumber', '--base', 'main');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.out, /SAID-002 → SAID-003 {2}las notas las ve Rosa/);
+  assert.match(r.out, /Q-002 → Q-003 {2}Quien aprueba una nota de credito\?/);
+  assert.match(r.out, /Citations changed in: docs\/specs\/b\.md \(2\)\./);
+  assert.strictEqual(read(dir, Q),
+    '# What is still not known\n\n## Q-001\nState: open\nQuestion: Moneda de las facturas?\nMeanwhile: soles\n\n'
+    + '## Q-002\nState: open\nQuestion: Se factura con IGV incluido?\nMeanwhile: incluido\n\n'
+    + '## Q-003\nState: open\nAbout: SAID-003\nQuestion: Quien aprueba una nota de credito?\nMeanwhile: el contador\n\n- 2026-12-29: sale de SAID-003, y Q-001 sigue igual\n');
+  assert.match(read(dir, S), /## SAID-002\nFrom: .*\n> el IGV va aparte\n\n## SAID-003\nFrom: .*\n> las notas las ve Rosa\n$/);
+  assert.strictEqual(read(dir, 'docs/specs/b.md'), 'Takes Q-003 meanwhile, from SAID-003; Q-001 too. Not XQ-002.\n');
+  assert.strictEqual(read(dir, 'docs/specs/a.md'), 'Takes Q-002 meanwhile, from SAID-002.\n');
+  assert.strictEqual(read(dir, 'docs/specs/old.md'), 'Cites Q-001.\n');
+  git('add', '-A');
+  const c = client(dir, 'check');
+  assert.strictEqual(c.code, 0, c.out);
+  assert.match(client(dir, 'renumber', '--base', 'main').out, /^Nothing to renumber/);
+});
+
+test('renumber tells the copies apart by the base, whichever side of the merge it is on', () => {
+  const { dir, git } = twoCopies();
+  git('merge', 'change');
+  const r = client(dir, 'renumber', '--base', 'HEAD');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(read(dir, Q), /## Q-002\nState: open\nQuestion: Se factura con IGV incluido\?[^]*## Q-003\nState: open\nAbout: SAID-003\nQuestion: Quien aprueba/);
+  assert.strictEqual(read(dir, 'docs/specs/b.md'), 'Takes Q-003 meanwhile, from SAID-003; Q-001 too. Not XQ-002.\n');
+  assert.strictEqual(read(dir, 'docs/specs/a.md'), 'Takes Q-002 meanwhile, from SAID-002.\n');
+});
+
+test('renumber also settles two entries left by hand under one id', () => {
+  const { dir, git } = twoCopies();
+  git('checkout', '-q', 'change');
+  const mine = read(dir, Q).split('\n\n## Q-002\n')[1];
+  git('merge', 'main');
+  git('checkout', '--theirs', Q, S);
+  fs.writeFileSync(path.join(dir, Q), read(dir, Q) + '\n## Q-002\n' + mine);
+  assert.match(client(dir, 'check').out, /Q-002: defined twice .*renumber --base/);
+  const r = client(dir, 'renumber', '--base', 'main');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.out, /Q-002 → Q-003/);
+  assert.match(read(dir, Q), /## Q-002\nState: open\nQuestion: Se factura[^]*## Q-003\nState: open\nAbout: SAID-002\nQuestion: Quien aprueba/);
+  assert.match(read(dir, 'docs/specs/b.md'), /^Takes Q-003 meanwhile, from SAID-002;/);
+});
+
+test('renumber refuses one entry the two copies changed, a base that is not one, and a call without it', () => {
+  const { dir, git } = twoCopies();
+  git('checkout', '-q', '-b', 'other', 'main');
+  client(dir, 'decide', 'Q-001', 'dolares', '--date', '2026-12-29');
+  git('commit', '-q', '-am', 'other');
+  git('checkout', '-q', 'main');
+  client(dir, 'decide', 'Q-001', 'soles', '--date', '2026-12-29');
+  git('commit', '-q', '-am', 'main decides');
+  git('checkout', '-q', 'other');
+  git('merge', 'main');
+  const before = read(dir, Q);
+  const r = client(dir, 'renumber', '--base', 'main');
+  assert.strictEqual(r.code, 1);
+  assert.match(r.out, /settled by hand[^]*Nothing was written\.$/);
+  assert.strictEqual(read(dir, Q), before);
+  assert.match(client(dir, 'renumber', '--base', 'nope').out, /nope is not a branch or a commit/);
+  assert.strictEqual(client(dir, 'renumber').code, 2);
+  assert.strictEqual(client(dir, 'renumber', 'Q-002', '--base', 'main').code, 2);
 });

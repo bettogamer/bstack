@@ -8,7 +8,7 @@ bstack is one plugin with the same steps in any project:
 
 | Plugin | Scope | Status |
 |---|---|---|
-| `bstack` | The workflow, the same in any project: a short spec the owner approves, each criterion built test first, a review and a proof by agents that did not write the code, and a pull request the owner merges. Around it, the tools: a plan in phases, decision records, the reading of screens, the record of what a client said, a retrospective and a scoreboard. What a technology adds is under `tech/`: a web project (`tech/web/`) and a World of Warcraft addon (`tech/wow/`). | v0.35.0 (one hook with eleven rules, the rule about deploying before a proof in the game, a session size notice, a notice of the next step, a notice of the errors the test bench saved, seventeen skills, eight agents) |
+| `bstack` | The workflow, the same in any project: a short spec the owner approves, each criterion built test first, a review and a proof by agents that did not write the code, and a pull request the owner merges. Around it, the tools: a plan in phases, decision records, the reading of screens, the record of what a client said, a retrospective and a scoreboard. What a technology adds is under `tech/`: a web project (`tech/web/`) and a World of Warcraft addon (`tech/wow/`). | v0.36.0 (one hook with eleven rules, the rule about deploying before a proof in the game, a session size notice, a notice of the next step, a notice of the errors the test bench saved, seventeen skills, eight agents) |
 | `bstack-<platform>` | Other platforms (Flutter, iOS, Android...). | Added when a real project needs one |
 
 What a technology needs is an adapter and what it knows, under `tech/`, never a step of its own. World of Warcraft came in that way, and so did what a client says: both were plugins of their own once, and whoever still has one of those installed uninstalls it (with both installed, its rules would run twice).
@@ -85,7 +85,7 @@ The file of an addon, as `setup.js` writes it for one that is registered in Prov
 
 **Models.** Three layers, and the last one that names a model wins: the default (`fable` for the session of `write-spec`, `opus` for the session of `build-from-spec`, and the model each agent names in its own file), the file of the person (`~/.claude/bstack.json`, for all their projects) and the file of the project. `setup.js models` prints the table of who names each one; `models --user spec=opus` and `models --project builder=sonnet` write, and an empty value removes. The `Model:` line of `next.js` names a second model, the next one down of `fable`, `opus`, `sonnet`, `haiku`, for the day the first is not available: bstack cannot see a quota, so it tells the person what to change to. An agent takes `inherit` to run on the model of the session. When somebody changed the model of an agent, the `start` of its step prints a `Launch:` line and the agent that hands out the work passes that model. Only the defaults are tested: no measurement compares what a reader finds or a builder builds on another model.
 
-## The tools (v0.35.0)
+## The tools (v0.36.0)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -253,7 +253,7 @@ Two agents came with it. They carry no project context of their own: each reads 
 
 `inspect` is gone: a screen of an addon is read by `screen-reviewer`, on `opus` unless `setup.js models` names another. An addon the test bench does not know keeps the check, the two agents and `fix`; a proof in the game needs it registered in ProvingGrounds.
 
-## The steps of a change (v0.35.0)
+## The steps of a change (v0.36.0)
 
 The steps act in a git repository of a technology bstack knows (`scripts/lib/tech.js`): a web project, whose root `package.json` declares a `check` or a `check:full` script, or a World of Warcraft addon, which has a `.toc` of its own.
 
@@ -357,7 +357,8 @@ No entry is written by hand and nothing is counted by hand: `scripts/client.js` 
 | `client.js asked <id>... --in <file> [--date <day>]` | Marks the questions that went out in a file sent to the client, and the day it went. |
 | `client.js list [--open\|--decided\|--unasked\|--waiting\|--built\|--all]` | One line per question that still depends on the client, and the counts: open, never asked, decided without the client, answered. Each says how many days ago it was sent and how many of its parts were confirmed; `--waiting` gives what was sent and not answered, the longest waiting first; `--built` gives what a change that landed was built on without the client's word. |
 | `client.js show <id>...` / `find <word>...` | One entry whole, with the specs whose decisions cite it and whether each landed, or the entries that have every word, without opening the files. |
-| `client.js check [--also <dir>]` | Exit 1 when an id is defined twice, a state is not one of the three, an answer or a sentence points at a file that is not there, or a file of the repository (or of another one, with `--also`) cites an id that does not exist. |
+| `client.js check [--also <dir>]` | Exit 1 when a merge left its marks in a file of the record (it says so in one line, with the command that settles it, and reads nothing else of that file), when an id is defined twice, a state is not one of the three, an answer or a sentence points at a file that is not there, or a file of the repository (or of another one, with `--also`) cites an id that does not exist. |
+| `client.js renumber --base <branch>` | Two copies of the repository that write to the record at once take the same next id, and git cannot merge the two files: its marks make two entries look like one with two wordings, where picking a side loses an entry and a new number given by hand leaves the files that cited it pointing at the other. This keeps both: the entries `<branch>` has keep their ids, the ones of this copy take the next ids and go after them, and the files this copy changed (the ones that differ from `<branch>`, and the ones git does not know yet) cite the new ids, as the lines under its own entries do. It works with the marks in the file, on either side of a merge or a rebase, and with two entries left by hand under one id. It refuses one entry that the two copies changed, which is settled by hand. While the marks are there every other command but `check` refuses. Not read: the repositories of `--also`, and the commits a rebase has not replayed yet. |
 
 **`client-said`** is the procedure for when something arrives: a message, a capture, an audio, an answer, or what the owner heard in a call. It runs in the session, with no agent, because the owner usually tells in the conversation what the capture does not show. The file is saved as it came; each thing the client asks for, states or asks about is written in their words; what it answers is closed with its file, and what it only touches is noted; what they left unsaid becomes a question with the answer taken meanwhile. The closing message opens with every place where the client went against something: an answer different from what had been decided, a request that a decision had ruled out, or something they said before. The agent never opens the two files of the record: the script finds, shows and writes.
 

@@ -21,6 +21,9 @@
 //   client.js show <id> [<id> ...]           with the specs whose decisions cite it
 //   client.js find <word> [<word> ...]
 //   client.js check                          exit 1 when something does not agree
+//   client.js renumber --base <branch>
+//       two copies gave one id to two entries: both stay, the ones <branch> has keep their ids,
+//       the ones of this copy take the next ids, and the files this copy changed cite the new ones
 //   every command: [--repo <dir>] [--also <dir>]...
 //
 // --repo <dir> chooses the repository; --also <dir> (repeatable) adds another repository whose
@@ -36,6 +39,14 @@
 // of their decisions table that cite a question, and for their `Landed:` line: that is how an
 // answer of the client finds what was already built on what was taken meanwhile.
 //
+// Two copies of the repository that write to the record at once take the same next id, and git
+// cannot merge the two files: it leaves its marks in them, around the lines that differ, so two
+// questions look like one question with two wordings. Picking a side loses an entry, and giving
+// one a new number by hand leaves the files that cited it pointing at the other. While the marks
+// are there `check` says so and nothing is written; `renumber --base <branch>` settles it. It
+// reads the files of this repository only, not those of `--also`, and only what is in the
+// working tree: commits a rebase has not replayed yet keep the old ids.
+//
 // A question is `open` (nobody answered), `answered` (the client did, and a file proves it) or
 // `decided` (the owner closed it without the client, who may still say otherwise).
 
@@ -45,7 +56,7 @@ const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
 const config = require('./lib/config.js');
 
-const USAGE = 'usage: client.js said --from <file in the evidence folder> "<literal>"... [--note "<text>"] | correct <id> "<literal>" | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> [--date <day>] | decide <id> ["<answer>"] [--date <day>] | note <id> "<text>" [--date <day>] | confirm <id> "<part>" --source <file> [--date <day>] | asked <id>... --in <file> [--date <day>] | list [--open|--decided|--unasked|--waiting|--built|--all] [--date <today>] | show <id>... | find <word>... | check   [--repo <dir>] [--also <dir>]   (a day is YYYY-MM-DD)';
+const USAGE = 'usage: client.js said --from <file in the evidence folder> "<literal>"... [--note "<text>"] | correct <id> "<literal>" | ask "<question>" --meanwhile "<answer>" [--about <ids>] | answer <id> "<answer>" --source <file> [--date <day>] | decide <id> ["<answer>"] [--date <day>] | note <id> "<text>" [--date <day>] | confirm <id> "<part>" --source <file> [--date <day>] | asked <id>... --in <file> [--date <day>] | list [--open|--decided|--unasked|--waiting|--built|--all] [--date <today>] | show <id>... | find <word>... | check | renumber --base <branch>   [--repo <dir>] [--also <dir>]   (a day is YYYY-MM-DD)';
 const NEW_ID = { said: { prefix: 'SAID', width: 3 }, questions: { prefix: 'Q', width: 3 } };
 const TITLES = { said: '# What the client said', questions: '# What is still not known' };
 const ID = '[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\\d+[a-z]?';
@@ -54,6 +65,27 @@ const FIELDS = ['From', 'State', 'About', 'Question', 'Meanwhile', 'Answer', 'So
 const FIELD = new RegExp(`^(${FIELDS.join('|')}):\\s*(.*)$`);
 const HISTORY = /^- (\d{4}-\d\d-\d\d): (.*)$/;
 const STATES = ['open', 'answered', 'decided'];
+// The marks git leaves in a file it could not merge, and the two files they hold.
+const MARK = { ours: /^<{7}( |$)/, base: /^\|{7}( |$)/, middle: /^={7}$/, theirs: /^>{7}( |$)/ };
+const linesOf = (text) => text.replace(/\r\n/g, '\n').split('\n');
+const marked = (text) => { const l = linesOf(text); return l.some((x) => MARK.ours.test(x)) && l.some((x) => MARK.theirs.test(x)); };
+function sides(text) {
+  const out = [[], []];
+  let at = null;
+  for (const line of linesOf(text)) {
+    if (at === null && MARK.ours.test(line)) at = 'ours';
+    else if (at === 'ours' && MARK.base.test(line)) at = 'base';
+    else if ((at === 'ours' || at === 'base') && MARK.middle.test(line)) at = 'theirs';
+    else if (at === 'theirs' && MARK.theirs.test(line)) at = null;
+    else {
+      if (at === null || at === 'ours') out[0].push(line);
+      if (at === null || at === 'theirs') out[1].push(line);
+    }
+  }
+  return out.map((l) => l.join('\n'));
+}
+const RENUMBER = 'client.js renumber --base <the branch this change lands on, whose entries keep their ids>';
+const MARKS = (rel) => `${rel}: a merge left its marks in it (<<<<<<<, =======, >>>>>>>). Two copies gave one id to two entries: both stay, and the one that has not landed takes the next id. Do not pick a side, the other entry would be lost: ${RENUMBER}`;
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const CONFIRMED = 'confirmed by the client: ';
 const CITE = new RegExp(`(?<![A-Za-z0-9-])${ID}(?![A-Za-z0-9])`, 'g');
@@ -101,7 +133,8 @@ function read(repo) {
   for (const kind of ['said', 'questions']) {
     const file = path.join(repo, cfg[kind]);
     const exists = fs.existsSync(file);
-    book[kind] = { file, rel: cfg[kind], exists, ...parse(exists ? fs.readFileSync(file, 'utf8') : '') };
+    const text = exists ? fs.readFileSync(file, 'utf8') : '';
+    book[kind] = { file, rel: cfg[kind], exists, text, marks: marked(text), ...parse(text) };
   }
   return book;
 }
@@ -170,19 +203,23 @@ function citations(repo, prefixes) {
 function problems(book, also) {
   const list = [];
   const defined = new Map();
+  // A file with the marks of a merge says that and nothing else: what is read between them is
+  // two entries taken for one.
+  const sound = (kind) => (book[kind].marks ? [] : book[kind].blocks);
   for (const kind of ['said', 'questions']) {
+    if (book[kind].marks) list.push(MARKS(book[kind].rel));
     for (const b of book[kind].blocks) {
-      if (defined.has(b.id)) list.push(`${b.id}: defined twice (${defined.get(b.id)} and ${book[kind].rel})`);
-      else defined.set(b.id, book[kind].rel);
-      for (const k of b.twice) list.push(`${b.id}: the line "${k}:" is written twice`);
+      if (!defined.has(b.id)) defined.set(b.id, book[kind].rel);
+      else if (!book[kind].marks) list.push(`${b.id}: defined twice (${defined.get(b.id)} and ${book[kind].rel})${defined.get(b.id) === book[kind].rel ? `; when two copies took it, ${RENUMBER}` : ''}`);
+      if (!book[kind].marks) for (const k of b.twice) list.push(`${b.id}: the line "${k}:" is written twice`);
     }
   }
-  for (const b of book.said.blocks) {
+  for (const b of sound('said')) {
     if (!b.quote.some((q) => q.trim())) list.push(`${b.id}: no words of the client (a line that starts with ">")`);
     if (!b.fields.From) list.push(`${b.id}: no "From:", the file the words come from`);
     else if (!evidence(book, b.fields.From)) list.push(`${b.id}: comes from ${b.fields.From}, which is not in ${book.cfg.evidence}/`);
   }
-  for (const b of book.questions.blocks) {
+  for (const b of sound('questions')) {
     const f = b.fields;
     if (!f.Question) list.push(`${b.id}: no "Question:"`);
     if (!STATES.includes(f.State)) { list.push(`${b.id}: the state is "${f.State || ''}", not one of ${STATES.join(', ')}`); continue; }
@@ -260,7 +297,7 @@ function parseArgs(argv) {
   const opts = { words: [], also: [], repo: process.cwd(), flags: new Set() };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (['--repo', '--also', '--from', '--note', '--meanwhile', '--about', '--source', '--date', '--in'].includes(a)) {
+    if (['--repo', '--also', '--from', '--note', '--meanwhile', '--about', '--source', '--date', '--in', '--base'].includes(a)) {
       const v = argv[++i];
       if (v === undefined) throw new Error(`${a} needs a value`);
       if (a === '--also') opts.also.push(path.resolve(v)); else opts[a.slice(2)] = v;
@@ -505,7 +542,105 @@ function cmdCheck(opts, book) {
   return { code: 1, out: [`Client record: ${size}; ${list.length} ${list.length === 1 ? 'thing does' : 'things do'} not agree.`, ...list.map((l) => '  ' + l)].join('\n') };
 }
 
-const COMMANDS = { said: cmdSaid, correct: cmdCorrect, ask: cmdAsk, answer: cmdAnswer, decide: cmdDecide, note: cmdNote, confirm: cmdConfirm, asked: cmdAsked, list: cmdList, show: cmdShow, find: cmdFind, check: cmdCheck };
+// Is `b` the entry `l`, and not another one with its id? A question is its wording, and what the
+// client said is its words, also the ones `correct` took out and kept under the entry.
+const wording = (kind, b) => (kind === 'questions' ? one(b.fields.Question) : b.quote.map(one).filter(Boolean).join(' / '));
+const was = (b) => b.history.map((h) => (h.text.match(/^copied wrong from the file, it was: «(.*)»$/) || [])[1]).filter((x) => x !== undefined);
+const sameEntry = (kind, b, l) => b.id === l.id && (wording(kind, b) === wording(kind, l) || (kind === 'said' && (was(b).includes(wording(kind, l)) || was(l).includes(wording(kind, b)))));
+
+// What becomes of one file of the record: the entries that keep their place and their id, the
+// ones of this copy that go after them, and which of those take a new id.
+function settle(kind, f, landed, base) {
+  const has = (blocks, b) => blocks.some((x) => sameEntry(kind, x, b));
+  if (f.marks) {
+    const two = sides(f.text).map(parse);
+    const holds = two.map((s) => landed.every((l) => has(s.blocks, l)));
+    if (holds[0] && holds[1]) return { error: `${f.rel}: both sides of its marks have every entry of ${base} under its own id, so this is not one id for two entries: the two copies changed the same entry. That one is settled by hand.` };
+    if (!holds[0] && !holds[1]) return { error: `${f.rel}: neither side of its marks has the entries of ${base}. --base is the branch this change lands on, the one being merged with it.` };
+    const [keep, other] = holds[0] ? two : [two[1], two[0]];
+    for (const b of other.blocks) {
+      const twin = keep.blocks.find((x) => sameEntry(kind, x, b));
+      if (twin && render(twin) !== render(b)) return { error: `${f.rel}: ${b.id} is one entry that the two copies changed. That one is settled by hand; then run this again.` };
+    }
+    const add = other.blocks.filter((b) => !has(keep.blocks, b));
+    return { head: keep.head, keep: keep.blocks, add, moving: add.filter((b) => keep.blocks.some((x) => x.id === b.id)) };
+  }
+  const keep = [];
+  const moving = [];
+  for (const id of new Set(f.blocks.map((b) => b.id))) {
+    const twins = f.blocks.filter((b) => b.id === id);
+    if (twins.length < 2 || !landed.some((l) => l.id === id)) continue;
+    const theirs = twins.filter((b) => has(landed, b));
+    if (theirs.length !== 1) return { error: `${f.rel}: ${id} is there ${twins.length} times and ${theirs.length ? 'more than one is' : 'none is'} the entry ${base} has under that id. Nothing says which one moves.` };
+    moving.push(...twins.filter((b) => b !== theirs[0]));
+  }
+  for (const b of f.blocks) if (!moving.includes(b)) keep.push(b);
+  return { head: f.head, keep, add: moving, moving };
+}
+
+function cmdRenumber(opts, book) {
+  const base = opts.base;
+  if (opts.words.length > 1 || !base) return { code: 2, out: 'renumber takes --base: the branch this change lands on, whose entries keep their ids.\n' + USAGE };
+  const git = (...args) => spawnSync(bin('git'), args, { cwd: book.repo, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (git('rev-parse', '--verify', '--quiet', `${base}^{commit}`).status !== 0) return { code: 1, out: `${base} is not a branch or a commit of this repository. Nothing was written.` };
+  const plan = {};
+  for (const kind of ['said', 'questions']) {
+    const shown = git('show', `${base}:./${book[kind].rel}`);
+    const landed = parse(shown.status === 0 ? shown.stdout : '').blocks;
+    plan[kind] = { landed, ...settle(kind, book[kind], landed, base) };
+    if (plan[kind].error) return { code: 1, out: plan[kind].error + '\nNothing was written.' };
+  }
+  const ids = new Map();
+  const out = [];
+  for (const kind of ['said', 'questions']) {
+    const next = nextId([...plan[kind].keep, ...plan[kind].add], kind);
+    plan[kind].moving.forEach((b, i) => ids.set(b.id, next(i)));
+  }
+  const changed = ['said', 'questions'].filter((kind) => book[kind].marks || plan[kind].moving.length);
+  if (!changed.length) return { code: 0, out: `Nothing to renumber: no id of this record is on two entries, one of them the one ${base} has.` };
+  const swap = (text) => String(text).replace(CITE, (id) => ids.get(id) || id);
+  for (const kind of ['said', 'questions']) {
+    const p = plan[kind];
+    // What this copy wrote names its own entries: the lines that cite them follow the new ids.
+    const own = [...p.add, ...p.keep.filter((b) => !p.landed.some((l) => sameEntry(kind, b, l)))];
+    for (const b of own) {
+      if (b.fields.About) b.fields.About = swap(b.fields.About);
+      b.notes = b.notes.map(swap);
+      b.history = b.history.map((h) => ({ date: h.date, text: swap(h.text) }));
+    }
+    for (const b of p.moving) {
+      out.push(`${b.id} → ${ids.get(b.id)}  ${short(wording(kind, b), 120)}`);
+      b.id = ids.get(b.id);
+    }
+  }
+  for (const kind of changed) {
+    Object.assign(book[kind], { head: plan[kind].head, blocks: [...plan[kind].keep, ...plan[kind].add.filter((b) => !plan[kind].moving.includes(b)), ...plan[kind].moving], marks: false });
+    write(book, kind);
+  }
+  // The files this copy changed are the ones that differ from the base, and the ones git does
+  // not know yet. A file of the base that cites the id means the entry of the base.
+  const record = new Set([book.said.rel, book.questions.rel]);
+  const names = [git('diff', '--name-only', '--relative', '-z', base, '--', '.'), git('ls-files', '--others', '--exclude-standard', '-z', '--', '.')].flatMap((r) => (r.stdout || '').split('\0')).filter(Boolean);
+  const cited = [];
+  for (const name of ids.size ? [...new Set(names)].sort() : []) {
+    const file = path.join(book.repo, name);
+    if (record.has(name) || !fs.existsSync(file) || !fs.statSync(file).isFile()) continue;
+    const raw = fs.readFileSync(file);
+    if (raw.includes(0)) continue;
+    let n = 0;
+    const text = raw.toString('utf8').replace(CITE, (id) => (ids.has(id) ? (n++, ids.get(id)) : id));
+    if (!n) continue;
+    fs.writeFileSync(file, text);
+    cited.push(`${name} (${n})`);
+  }
+  if (!out.length) out.push(`No id was on two entries; the marks are gone and every entry of both copies is there.`);
+  else out.push(`The entries ${base} has keep their ids. ${cited.length ? 'Citations changed in: ' + cited.join(', ') + '.' : 'No file this copy changed cited the old ones.'}`);
+  out.push(`Written in ${changed.map((k) => book[k].rel).join(' and ')}. Run check, read the files it changed, and tell git they are settled (git add).`);
+  if (ids.size) out.push('An old id that already went out in a message, a file sent to the client or another repository now names the other entry: say so to the owner.');
+  return { code: 0, out: out.join('\n') };
+}
+
+const COMMANDS = { said: cmdSaid, correct: cmdCorrect, ask: cmdAsk, answer: cmdAnswer, decide: cmdDecide, note: cmdNote, confirm: cmdConfirm, asked: cmdAsked, list: cmdList, show: cmdShow, find: cmdFind, check: cmdCheck, renumber: cmdRenumber };
 
 function run(argv) {
   let opts;
@@ -514,6 +649,8 @@ function run(argv) {
   if (!cmd) return { code: 2, out: USAGE };
   if (['list', 'check'].includes(opts.words[0]) && opts.words.length > 1) return { code: 2, out: USAGE };
   const book = read(opts.repo);
+  const torn = ['said', 'questions'].filter((kind) => book[kind].marks);
+  if (torn.length && !['check', 'renumber'].includes(opts.words[0])) return { code: 1, out: [...torn.map((kind) => MARKS(book[kind].rel)), 'Nothing was read or written.'].join('\n') };
   const r = cmd(opts, book);
   if (opts.words[0] === 'check' && !named(book) && kept(book)) r.out += '\n' + NOT_NAMED(book);
   return r;
