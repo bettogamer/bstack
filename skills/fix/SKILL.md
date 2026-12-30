@@ -46,6 +46,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" fix --asked "<the owner's words>" 
 - Say to the owner, in one line, what you wrote in `--expect`, and go on without waiting for
   an answer.
 - `fix` prints a `Knowledge:` line: the file of what this technology adds to a fix. Read it now.
+- `fix` prints `Learned:` lines: what this change and the others found that the recipes do not
+  say yet. Read those files after the recipe. What you find the recipe lacks goes in the first
+  one, one line under the name of its recipe, and not in the recipe.
 - If what must happen is a choice (an error or a fallback, which of two texts), ask the owner
   that one question before opening. If their answer changes what users were promised and not
   only what was broken, it is a change: say so, and it goes through `write-spec`.

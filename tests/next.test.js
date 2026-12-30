@@ -905,6 +905,24 @@ test('the notes nobody answered are said whatever the step, and stop being said 
   assert.ok(!at(t.home).lines.some((l) => l.startsWith('Notes:')));
 });
 
+// What a change found that the recipes lack (lib/learned.js) waits in a file of its own until the
+// change lands. With its branch gone and the file still there, nobody passed it to the recipes.
+test('what a change found that the recipes lack is said once its branch is gone, in the folder that is never a copy', () => {
+  const t = setup();
+  sh(t.product, ['checkout', '-q', '-b', 'feat/export']);
+  const dir = path.join(t.home, 'docs', 'learned');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'feat-export.md'), '## build-shop\n\n- the export is read with `node:fs`\n');
+  assert.ok(!at(t.home).lines.some((l) => l.startsWith('Learned:')), 'its change is under way: the starts of its steps name it');
+  sh(t.product, ['checkout', '-q', 'main']);
+  sh(t.product, ['branch', '-q', '-D', 'feat/export']);
+  const said = at(t.home).lines.filter((l) => l.startsWith('Learned:'));
+  assert.strictEqual(said.length, 1);
+  assert.match(said[0], /^Learned: docs\/learned\/feat-export\.md - what a change whose branch no longer exists found that the recipes lack or have wrong\. Pass it to the recipes in .*What only describes the code of this change stays out.*delete the file, and commit the recipes and the deletion together\.$/);
+  fs.rmSync(path.join(dir, 'feat-export.md'));
+  assert.ok(!at(t.home).lines.some((l) => l.startsWith('Learned:')));
+});
+
 // The note a session left when it stopped (pause.js): the next one is told where it is, right
 // after the step, and of the ones nobody will pick up.
 test('the note of a pause is said after the step with its date, and one whose branch is gone is said apart', () => {

@@ -154,6 +154,14 @@ tell the owner what is left on their side, clean the branch. After a one-way doo
 recipe says to read it (the rows a migration rewrote: how many, and two of them by eye), and
 tell the owner what you saw.
 
+When `landed` printed a `Learned:` line, the change wrote down what it found that the recipes
+lack or have wrong, and now is when the recipes get it, in the folder the line names: there one
+change lands at a time, so nobody else is writing them. Read the file and each recipe it has a
+heading for. A line that serves any change goes into its recipe, in the part that speaks of the
+matter and not at the end. A line that only describes the code of this change stays out (the
+spec and the code hold it), and so does one the recipe says already. Tell the owner, in one line
+each, what stayed out. Delete the file, and commit the recipes and the deletion together.
+
 When `landed` printed a `Copy:` line, the change was built in a copy of its own. Once its lines
 are committed and what you started in it is stopped, remove it, from another folder:
 

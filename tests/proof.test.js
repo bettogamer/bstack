@@ -105,6 +105,8 @@ test('start lists the criteria and leaves a report to fill, with one evidence sl
   const opened = go(root, { command: 'start', criteria: criteriaFile() });
   assert.strictEqual(opened.code, 0);
   assert.match(opened.lines.join('\n'), /C1 {2}the button downloads a file\n {2}C2 {2}a seller does not see the button/);
+  // Whoever walks is told where this change keeps what it found that the recipe lacks.
+  assert.ok(opened.lines.some((l) => /^Learned: .*docs.learned.[\w.-]+\.md \(not written yet\) - what this change found/.test(l)), opened.lines.join('\n'));
   const r = run(root);
   assert.deepStrictEqual(r.viewports, ['phone', 'desktop']);
   const report = JSON.parse(fs.readFileSync(r.report, 'utf8'));

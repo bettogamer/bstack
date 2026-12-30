@@ -13,11 +13,14 @@ that criterion works, the rest of the application still does, and there is one c
 
 The product repository, the recipe (`build-<app>`), the spec file, the ID of your criterion,
 the path of the `build.js` script, and the commits already made for this change. If one is missing, say which and stop.
-You may also be given a `Standards:` line, a `Language:` line and a `Conventions:` line.
+You may also be given a `Standards:` line, a `Language:` line, a `Conventions:` line and
+`Learned:` lines.
 
 ## The slice
 
-1. Read the recipe whole and the spec whole. Read the commits before yours with `git show`: the
+1. Read the recipe whole and the spec whole. Then the files the `Learned:` lines name, when they
+   are there: what this change and others found that the recipe does not say yet. A file of
+   another change may name code this copy does not have. Read the commits before yours with `git show`: the
    names and shapes they chose are now the ones to use. Read the code you will touch, by search.
    Read the file the `Standards:` line names, whole. Before you write, put the question of each
    rule to what you are about to build. A rule of the recipe wins over one of that file.

@@ -86,7 +86,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/review.js" close --repo <product repository>
 
 To the owner, axis by axis and never as one list: the closing line; what is theirs to answer,
 each with your recommendation; what was fixed; what was declined and why; what each reviewer
-left unread. If a reviewer named gaps in the recipe, fix the recipe now and say so. If the same
+left unread. If a reviewer named gaps in the recipe, write them now in the file the first
+`Learned:` line of `start` names, one line each under `## review-<app>`, commit it alone and say
+so: the recipe is edited when the change lands (the `open-pr` skill). If the same
 kind of finding came up that tooling could catch, say which lint rule or check would end it.
 
 ## When there is no recipe

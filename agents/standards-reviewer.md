@@ -20,6 +20,8 @@ folder with `diff.patch`, `files.txt` and `commits.txt`, and the path of your re
 1. Read the recipe whole, then the standards files it names, then the file the `Standards:`
    line of `start` names: the default standards. List each one you read in `"read"`. If the
    project documents no standards of its own, write that in `"read"`: the default ones still hold.
+   Read also the files the `Learned:` lines of `start` name, when they are there: what this
+   change and others found that the recipe does not say yet.
 2. Run the command the recipe gives for what tooling enforces, once. Report its result in your
    final message and do not repeat by hand what it checks.
 3. Read the whole change: `diff.patch`, and each file `files.txt` marks as new. Start with what

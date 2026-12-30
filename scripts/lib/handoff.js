@@ -41,17 +41,18 @@ function writtenAt(here, note) {
   return fs.statSync(note.file).mtime.toISOString().slice(0, 10) + (at ? ', changed since its commit' : ', not committed');
 }
 
-// The notes kept in `here` whose branch the product no longer has, here or in a remote.
-function orphans(here, product) {
+// The notes kept in `here` whose branch the product no longer has, here or in a remote. `folder`
+// is where they are kept, from the root of `here`: the one of the notes of a pause unless told.
+function orphans(here, product, folder = config.handoff(here)) {
   let names = [];
-  try { names = fs.readdirSync(path.join(here, config.handoff(here))).filter((n) => n.endsWith('.md')).sort(); } catch (_) { return []; }
+  try { names = fs.readdirSync(path.join(here, folder)).filter((n) => n.endsWith('.md')).sort(); } catch (_) { return []; }
   if (!names.length) return [];
   const refs = (git(product, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']) || '').split('\n').filter(Boolean);
   const alive = new Set();
   for (const r of refs) {
     alive.add(fileName(r.replace(/^refs\/heads\//, '').replace(/^refs\/remotes\/[^/]+\//, '')));
   }
-  return names.filter((n) => !alive.has(n)).map((n) => unix(path.join(config.handoff(here), n)));
+  return names.filter((n) => !alive.has(n)).map((n) => unix(path.join(folder, n)));
 }
 
 module.exports = { fileName, branchOf, dirty, of, writtenAt, orphans };

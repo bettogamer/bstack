@@ -70,6 +70,7 @@ const phases = require('./phase.js');
 const config = require('./lib/config.js');
 const client = require('./client.js');
 const copies = require('./lib/copies.js');
+const learned = require('./lib/learned.js');
 
 const NEVER = ['main', 'master', 'production', 'prod', 'release', 'HEAD'];
 const MAX_OWN = 25;
@@ -653,6 +654,9 @@ function landed(root, o, gh) {
       ? t.said + ' Its `merge` is refused until it holds them: merge "' + baseRef + '" into its branch, then the check and a new walk, and it is delivered again.'
       : 'Stacked: ' + t.k.url + ' ("' + t.k.branch + '", in ' + folder(t.dir) + ') was opened against this branch and waited for it. Its `merge` moves it to "' + d.base + '" now, when the owner asks.');
   }
+  // What the change found that the recipes lack goes to them now, and not before.
+  const found = learned.after(root, config.home(root), d.branch, 'landed');
+  if (found) lines.push(found);
   if (!copies.isMain(root)) lines.push('Copy: once the lines above are committed where they live, `worktree.js remove --repo ' + folder(root) + '` removes this copy and its branch and keeps its records. Stop first what you started in it (a server, a watcher).');
   lines.push(d.local
     ? 'Next: what the recipe says comes after a merge. Nothing was pushed: "' + d.base + '" of this machine holds the change and its remote does not, until the owner asks for the push.'

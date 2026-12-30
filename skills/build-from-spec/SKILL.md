@@ -74,8 +74,8 @@ path of `build.js` (`${CLAUDE_PLUGIN_ROOT}/scripts/build.js`, resolved), and the
 `git log --oneline <base>..HEAD`. Nothing else: no code pasted, no summary of the
 design. What the earlier slices decided is in their commits.
 When `start` printed a `Launch:` line, launch the builder on the model it names. Give the
-builder the `Standards:` line too, as it is, and the `Language:` and `Conventions:` lines when
-`start` printed them.
+builder the `Standards:` line too, as it is, and the `Language:`, `Conventions:` and `Learned:`
+lines when `start` printed them.
 
 When it comes back, read its report and `git show --stat HEAD`, and run `--status`:
 
@@ -100,7 +100,11 @@ last one here: read it, record it, and stop before the next launch, even with cr
 The build stays open and its record says which ones; the `pause-safely` skill leaves the note
 for the session that goes on, which starts with the `whats-next` skill.
 
-A recipe gap a builder names is fixed in the recipe now, before the next slice reads it.
+A recipe gap a builder names is written now, before the next slice reads it, in the file the
+first `Learned:` line of `start` names: one line, under the name of its recipe
+(`## build-<app>`). Not in the recipe: another change may be writing there, and what this one
+found reaches the recipes when it lands (the `open-pr` skill). Commit the file alone, where it
+lives.
 
 ## 5. One browser test, at the end
 

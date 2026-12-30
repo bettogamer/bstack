@@ -46,6 +46,7 @@ const tech = require('./lib/tech.js');
 const handoffs = require('./lib/handoff.js');
 const copies = require('./lib/copies.js');
 const owed = require('./lib/owed.js');
+const learned = require('./lib/learned.js');
 
 const ALSO = 2;
 // Briefly, 2026-12-20: the `Model:` line came out in 0 of 13 sessions, because the project had no
@@ -414,11 +415,13 @@ function withNotes(o, r) {
 
 // The note the session before left for the change of this branch (pause.js): where it is and
 // when it was written, right after the step, so that it is read before the step is opened. And
-// the notes whose branch is gone, which nobody will pick up.
+// the notes whose branch is gone, which nobody will pick up. The same for what a change found
+// that the recipes lack (lib/learned.js): with its branch gone, nobody passed it to them.
 function withHandoff(o, r) {
   if (r.code !== 0) return r;
   let line = null;
   let gone = null;
+  let found = null;
   try {
     const place = locate(o.repo);
     if (!place || !place.product) return r;
@@ -431,17 +434,18 @@ function withHandoff(o, r) {
     if (at) line = 'Handoff: ' + (keeper === place.here && !place.apart ? note.shown : note.file) + ' (' + at + ') - the session before left it for "' + branch + '". Read it before the step: what the owner said that no file holds, what waits for their answer, what was not verified and what to know before touching.';
     const left = place.copy ? [] : handoffs.orphans(place.here, place.product);
     if (left.length) gone = 'Handoff: ' + left.join(', ') + ' - the note' + (left.length === 1 ? '' : 's') + ' of ' + (left.length === 1 ? 'a branch' : 'branches') + ' that no longer exist' + (left.length === 1 ? 's' : '') + '. Read what still waits for the owner, then delete the file in a commit: git keeps it.';
+    found = place.copy ? null : learned.left(place.here, place.product);
   } catch (_) { return r; }
-  if (!line && !gone) return r;
+  if (!line && !gone && !found) return r;
   const lines = r.lines.slice();
   if (line) {
     let at = -1;
     lines.forEach((l, i) => { if (l.startsWith('Next:') || l.startsWith('Model:')) at = i; });
     lines.splice(at + 1, 0, line);
   }
-  if (gone) {
+  for (const said of [gone, found].filter(Boolean)) {
     const i = lines.findIndex((l) => l.startsWith('Also:'));
-    lines.splice(i === -1 ? lines.length : i, 0, gone);
+    lines.splice(i === -1 ? lines.length : i, 0, said);
   }
   return Object.assign({}, r, { lines });
 }

@@ -136,7 +136,9 @@ To the owner, in this order: the verdict line; decisions that are theirs (the `d
 findings), each with your recommendation; the other notes, with their IDs, those of earlier
 proofs included; what was not run; the screens read only in the code, or that nobody read them
 for design and why; the evidence folder. If the acceptance-tester named gaps in the recipe,
-fix the recipe now and say so.
+write them now in the file the first `Learned:` line of `start` names, one line each under
+`## proof-<app>`, commit it alone and say so: the recipe is edited when the change lands (the
+`open-pr` skill).
 
 ## When the owner judged a phase of a plan
 

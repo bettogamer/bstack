@@ -325,6 +325,7 @@ test('it merges only the commit it delivered, with green checks, and lands when 
   assert.match(done.lines[0], /LANDED - .*is in "fork\/main"/);
   assert.match(done.lines[1], /^Spec: .* now carries a `Landed:` line/);
   assert.match(done.lines[2], /Mirror: "client\/main" is up to date/);
+  assert.ok(!done.lines.some((l) => l.startsWith('Learned:')), 'the change wrote down nothing it found');
   assert.strictEqual(go(t, fake, '--status').code, 0);
   assert.match(last(go(t, fake, 'merge')), /MERGED - .*was already merged/);
 });
@@ -712,8 +713,12 @@ test('a project that lands by a local merge delivers with nothing pushed and no 
   assert.strictEqual(sh(t.root, ['rev-parse', '--abbrev-ref', 'HEAD']), 'feat');
   assert.match(last(go(t, noGh, 'merge')), /already merged/);
 
+  // What the change found that the recipes lack goes to them when it lands, and not before.
+  fs.mkdirSync(path.join(t.root, 'docs', 'learned'), { recursive: true });
+  fs.writeFileSync(path.join(t.root, 'docs', 'learned', 'feat.md'), '## build-shop\n\n- the export is read with `node:fs`\n');
   const l = go(t, noGh, 'landed', '--mirror', 'fork');
   assert.strictEqual(l.code, 0, l.lines.join('\n'));
+  assert.match(l.lines.join('\n'), /\nLearned: .*docs.learned.feat\.md - what "feat" found that the recipes lack or have wrong\. The change landed\. Pass it to the recipes in .*each line that serves any change.*delete the file, and commit the recipes and the deletion together\.\n/);
   assert.match(l.lines[0], /PR: LANDED - local merge [0-9a-f]{8} of "feat" is in "main"/);
   assert.match(l.lines.join('\n'), /Mirror: "fork\/main" is 3 commit\(s\) behind/);
   assert.match(last(l), /Nothing was pushed/);

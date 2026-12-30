@@ -16,7 +16,9 @@ missing, say which and stop.
 
 ## The walk
 
-1. Read the recipe whole. Run its doctor. If the instance is not fit to drive and the recipe
+1. Read the recipe whole. Then the files the `Learned:` lines of `start` name, when they are there:
+   what this change and others found that the recipe does not say yet. A file of another change
+   may name code this copy does not have. Run its doctor. If the instance is not fit to drive and the recipe
    does not say how to make it so, write the reason in `"blocked"` of the report and stop: a
    broken environment is neither a pass nor a fail.
 2. Walk every criterion on every viewport through the path a user takes. No internal setters,

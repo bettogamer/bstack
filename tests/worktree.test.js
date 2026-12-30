@@ -363,8 +363,12 @@ test('a fix the owner says to drop leaves its copy with what was never committed
   assert.match(last(drop(a)), /NOT DROPPED.*needs --asked.*only when they ask/);
   assert.strictEqual(fs.existsSync(builds.file(a)), true, 'a refusal moves nothing');
 
-  const r = drop(a, '--asked', 'olvídalo, ese fallo no existe');
+  // What it found that the recipes lack is in the project, and is not lost with the change.
+  fs.mkdirSync(path.join(t.project, 'docs', 'learned'), { recursive: true });
+  fs.writeFileSync(path.join(t.project, 'docs', 'learned', 'fix-a.md'), '## build-shop\n\n- the totals are in cents\n');
+  const r = drop(a, '--project', t.project, '--asked', 'olvídalo, ese fallo no existe');
   assert.strictEqual(r.code, 0, text(r));
+  assert.match(text(r), /Learned: .*docs.learned.fix-a\.md - what "fix-a" found that the recipes lack or have wrong\. The change was dropped, and what it found may still hold\. Pass it to the recipes in /);
   const kept = path.join(t.root, '.git', 'bstack', 'dropped', 'fix-a-2026-12-24');
   assert.match(r.lines[0], /^Build: DROPPED - the change of "fix-a" in .*at the owner's request: "olvídalo, ese fallo no existe"\. Its records are kept in .*dropped.fix-a-2026-12-24, and no script counts it as under way/);
   assert.match(text(r), /Kept: 2 file\(s\) that were never committed, as .*uncommitted\.patch.*: package\.json, total\.test\.js\. They are still in /);

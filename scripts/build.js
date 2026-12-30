@@ -75,6 +75,7 @@ const tech = require('./lib/tech.js');
 const standards = require('./lib/standards.js');
 const copies = require('./lib/copies.js');
 const ports = require('./lib/ports.js');
+const learned = require('./lib/learned.js');
 // A file that is a test or belongs to one: it does not count towards the size of a fix.
 // What each technology adds to a fix, read by whoever makes one.
 const knowledge = (kind) => path.join(__dirname, '..', 'tech', kind, 'fix.md');
@@ -234,6 +235,8 @@ function start(root, o) {
   if (conventions) lines.push(conventions);
   // Briefly, 2026-12-19: the first builder chose Spanish for the code, the others followed its
   // commits, and nobody had a rule to cite. Moving it to English took two phases.
+  // What this change and the others found that the recipe does not say yet.
+  lines.push.apply(lines, learned.lines(root, config.home(root, o.project)));
   lines.push.apply(lines, config.forWork(config.home(root, o.project), ['builder']));
   return { code: 0, lines };
 }
@@ -338,6 +341,7 @@ function fix(root, o) {
     : 'No criterion names a test, so nothing here will be seen failing: the ' + (inGame ? 'owner in the game' : 'walk') + ' is the only proof. Say so if a test could reproduce it.');
   const kind = tech.of(root);
   if (kind && fs.existsSync(knowledge(kind))) lines.push('Knowledge: ' + knowledge(kind) + ' - what ' + tech.WORDS[kind] + ' adds to a fix. Read it before the reproduction.');
+  lines.push.apply(lines, learned.lines(root, config.home(root, o.project)));
   lines.push.apply(lines, config.forWork(config.home(root, o.project), []));
   return { code: 0, lines };
 }
@@ -618,6 +622,10 @@ function drop(root, o) {
   const built = on.map((c) => c.dir + ' ("' + c.branch + '")').join(' and ');
   if (on.length) lines.push('Stacked: ' + built + ' build' + (on.length === 1 ? 's' : '') + ' on this change, and cannot land while it does not. Tell the owner: whether ' + (on.length === 1 ? 'it' : 'each') + ' is dropped too or made again from the base is theirs to say.');
   if (run && run.kind !== FIX) lines.push('Spec: ' + run.specFile + ' is still approved, so `next.js` offers it again as a change to build. If the owner dropped what it asks for and not only this attempt, ask what becomes of the spec.');
+
+  // What it found that the recipes lack is not lost with it.
+  const found = learned.after(root, config.home(root, o.project), branch, 'dropped');
+  if (found) lines.push(found);
 
   const holder = exists ? all.find((c) => c.branch === branch && !c.gone) : null;
   const lost = exists ? wouldLose(onlyOn(root, branch)) : null;

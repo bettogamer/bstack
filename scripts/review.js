@@ -33,6 +33,7 @@ const builds = require('./build.js');
 const config = require('./lib/config.js');
 const standards = require('./lib/standards.js');
 const copies = require('./lib/copies.js');
+const learned = require('./lib/learned.js');
 
 const KINDS = ['violation', 'judgement'];
 const STATES = ['implemented', 'partial', 'wrong', 'missing'];
@@ -203,6 +204,7 @@ function start(root, o) {
   if (specKind && specKind.kind === 'none') lines.push('Note: ' + specKind.why + '.');
   const readers = [axes.includes('standards') && 'standards-reviewer', criteria && 'spec-reviewer', axes.includes('bugs') && 'bug-hunter'].filter(Boolean);
   if (axes.includes('standards')) lines.push(standards.line());
+  lines.push.apply(lines, learned.lines(root, config.home(root, o.project)));
   lines.push.apply(lines, config.forWork(config.home(root, o.project), readers));
   return { code: 0, lines };
 }

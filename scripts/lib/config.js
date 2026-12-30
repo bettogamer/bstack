@@ -6,7 +6,7 @@
 // and the notice of a session say nothing.
 //
 //   { "minimumVersion": "0.35.0",
-//     "product": "../shop", "specs": "docs/specs", "handoff": "docs/handoff",
+//     "product": "../shop", "specs": "docs/specs", "handoff": "docs/handoff", "learned": "docs/learned",
 //     "language": { "code": "en", "screens": ["es"] },
 //     "client": { "evidence": "docs/client", "said": "docs/client/said.md", "questions": "docs/client/questions.md" },
 //     "check": { "command": "make check",
@@ -45,6 +45,10 @@
 //
 // `handoff` is the folder where the note of a pause is kept (pause.js), from the root of the
 // repository the session is in: `docs/handoff` when the project names none.
+//
+// `learned` is the folder where each change keeps what it found that the recipes of the project
+// lack or have wrong, in a file of its own, until it lands (lib/learned.js): `docs/learned` when
+// the project names none. It is kept where the note of a pause is.
 //
 // `worktree` says when a change is built in a copy of the product made with `git worktree`
 // (worktree.js): `never`, one change at a time in the main checkout; `when-needed`, only while
@@ -85,6 +89,7 @@ const path = require('path');
 // Written with `/` on every system: these names are printed, and `path.join(dir, FILE)` takes them as they are.
 const FILE = '.claude/bstack.json';
 const HANDOFF = 'docs/handoff';
+const LEARNED = 'docs/learned';
 const CLIENT = { evidence: 'docs/client', said: 'docs/client/said.md', questions: 'docs/client/questions.md' };
 // From the most capable to the least. The second model of a session is the next one down.
 const LADDER = ['fable', 'opus', 'sonnet', 'haiku'];
@@ -133,6 +138,13 @@ function client(dir) {
 function handoff(dir) {
   const h = project(dir).values.handoff;
   return filled(h) ? h.trim().replace(/\\/g, '/').replace(/\/+$/, '') : HANDOFF;
+}
+
+// The folder where a change keeps what it found that the recipes lack, from the root of the
+// repository that keeps the note of a pause.
+function learned(dir) {
+  const l = project(dir).values.learned;
+  return filled(l) ? l.trim().replace(/\\/g, '/').replace(/\/+$/, '') : LEARNED;
 }
 
 // { code, screens } as the project wrote them, or null when it says nothing about languages.
@@ -423,4 +435,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { VERSION, isVersion, compareVersions, minimumVersion, behind, UPDATE, FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, homeOf, link, linked, desk, inCopy, mainOf, sameDir, worktree, WORKTREE, land, LAND, LOCAL_MERGE, ports, PORT_NAME, isPort };
+module.exports = { VERSION, isVersion, compareVersions, minimumVersion, behind, UPDATE, FILE, CLIENT, HANDOFF, handoff, LEARNED, learned, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, homeOf, link, linked, desk, inCopy, mainOf, sameDir, worktree, WORKTREE, land, LAND, LOCAL_MERGE, ports, PORT_NAME, isPort };

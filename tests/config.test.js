@@ -173,6 +173,12 @@ test('the note of a pause goes in docs/handoff unless the project names another 
   assert.strictEqual(config.handoff(project({ '.claude/bstack.json': { handoff: ['x'] } })), 'docs/handoff');
 });
 
+test('what a change found that the recipes lack goes in docs/learned unless the project names another folder', () => {
+  assert.strictEqual(config.learned(project()), 'docs/learned');
+  assert.strictEqual(config.learned(project({ '.claude/bstack.json': { learned: ' notes/found/ ' } })), 'notes/found');
+  assert.strictEqual(config.learned(project({ '.claude/bstack.json': { learned: ['x'] } })), 'docs/learned');
+});
+
 test('the check of one change is read as the project wrote it, and is nothing when it names nothing to run', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-config-change-'));
   const write = (value) => { fs.mkdirSync(path.join(dir, '.claude'), { recursive: true }); fs.writeFileSync(path.join(dir, '.claude', 'bstack.json'), JSON.stringify(value)); };

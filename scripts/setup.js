@@ -44,7 +44,7 @@ const { list } = require('./lib/copies.js');
 const windows = require('./lib/window.js');
 
 const USAGE = 'usage: setup.js [--write] [--minimum-version <x.y.z>] [--product <dir>] [--specs <dir>] [--code-language <code>] [--screen-languages <code,code>] [--client [<folder>]] [--handoff <folder>] [--worktree <never|when-needed|always>] [--land <pull-request|local-merge>] [--ports <NAME=port,...>] [--fixed-ports <name=port,...>] [--proof-script <file>] [--proof-clients <name,name>] [--proof-deploy <command>] [--proof-reader <command>] [--repo <dir>] | setup.js models [--user|--project] [<name>=<model> ...] [--repo <dir>]';
-const ORDER = ['minimumVersion', 'product', 'specs', 'handoff', 'language', 'client', 'check', 'proof', 'fix', 'design', 'worktree', 'land', 'ports', 'models'];
+const ORDER = ['minimumVersion', 'product', 'specs', 'handoff', 'learned', 'language', 'client', 'check', 'proof', 'fix', 'design', 'worktree', 'land', 'ports', 'models'];
 const STEPS = ['spec', 'build', 'review', 'proof', 'pr', 'screen-review'];
 const CODE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|go|rs|java|kt|swift|lua|php|cs|sql)$/;
 const NOT_OURS = /(^|\/)(node_modules|vendor|libs|dist|build|\.claude|test-results)\//;

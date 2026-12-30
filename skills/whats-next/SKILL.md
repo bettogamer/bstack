@@ -36,6 +36,10 @@ record does. What it says waits for the owner, ask them first. When the line say
 a note no longer exists, read what in it still waits for the owner, tell them, and delete the
 file in a commit.
 
+A line starting with `Learned:` names what a change whose branch is gone found that the recipes
+lack, and that nobody passed to them. Do it now, as the `open-pr` skill says in what comes after
+a merge.
+
 ## Notes of the walks nobody answered
 
 A line starting with `Notes:` counts what the walks saw that did not stop a change and that
@@ -104,6 +108,8 @@ change as under way. Tell the owner what it printed, in one message:
 - `Stacked:` a change built on this one. Ask what becomes of it.
 - `Spec:` the spec is still approved and will be offered again. Ask whether they dropped what it
   asks for or only this attempt.
+- `Learned:` what the change found that the recipes lack may still hold. Pass it to them as the
+  `open-pr` skill says in what comes after a merge.
 
 Then do what its `Next:` line says: remove the copy (`worktree.js remove --repo <the copy>`, from
 another folder), or switch the main checkout to the branch new work starts from. To get a change
