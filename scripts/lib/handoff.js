@@ -35,7 +35,7 @@ function of(here, branch) {
 // When the note was last committed, or last written when it was not. null when there is none.
 function writtenAt(here, note) {
   if (!fs.existsSync(note.file)) return null;
-  const at = git(here, ['log', '-1', '--format=%cs', '--', note.shown]);
+  const at = git(here, ['log', '-1', '--format=%cs', '--', unix(path.relative(here, note.file))]);
   const changed = dirty(here).some((f) => path.resolve(here, f) === path.resolve(note.file));
   if (at && !changed) return at;
   return fs.statSync(note.file).mtime.toISOString().slice(0, 10) + (at ? ', changed since its commit' : ', not committed');

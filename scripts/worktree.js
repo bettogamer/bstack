@@ -33,6 +33,8 @@
 // A project that lists its ports (`ports` in .claude/bstack.json) has each copy given its own
 // (lib/ports.js): `add` says which, `--status` says them again to whoever starts the application
 // by hand, and `remove` gives them back.
+// `add` run from a project that names the product also writes in the git directory of the product which
+// project it is of (lib/config.js), so a session opened in the copy finds it.
 // Every command takes --repo <dir>: the copy, or any copy of the product. Without it, the product
 // is the repository the command runs in, or the one the file of that repository names as its
 // product (`product` in .claude/bstack.json): the copies asked about from the repository of a
@@ -196,6 +198,8 @@ function add(root, o) {
     : git(main, ['worktree', 'add', '--quiet', '--no-track', '-b', o.branch, dir, from]);
   if (made.status !== 0) return { code: 1, lines: made.err.split('\n').slice(-6).map((l) => '  | ' + l).concat(['Worktree: ' + what + ' - `git worktree add` was refused.']) };
   const now = o.now || new Date();
+  const home = config.home(main, o.project, o.cwd || undefined);
+  const linked = config.link(main, home);
   copies.write(dir, { branch: o.branch, from, remote: o.remote || null, base: o.base || null, on: o.on || null, at: now.toISOString() });
 
   const at = String(gitOut(dir, ['rev-parse', 'HEAD'])).slice(0, 8);
@@ -210,7 +214,7 @@ function add(root, o) {
     if (ahead > 0) lines.push('Note: the local "' + o.base + '" of ' + main + ' has ' + ahead + ' commit(s) that "' + from + '" does not. They are not in this copy: a pull request carries only what departs from the remote.');
   }
   const missing = notHere(main, dir);
-  const given = portLines(dir, config.home(main, o.project, o.cwd || undefined), o);
+  const given = portLines(dir, home, o);
   lines.push('Prepare: this copy holds only what git tracks' + (missing.length
     ? '. In the main checkout and not here: ' + missing.slice(0, SHOWN).join(', ') + (missing.length > SHOWN ? ' and ' + (missing.length - SHOWN) + ' more' : '')
     : '') + '. The recipe `build-<app>` of the project says how a copy is made ready (the install, the files git ignores' + (given.length ? ').' : ', its own ports).'));
@@ -218,9 +222,10 @@ function add(root, o) {
   // Only a session of the product itself can enter the copy: the tool takes the worktrees of its
   // own repository and no other (2026-12-23).
   const here = config.repoOf(o.cwd || process.cwd());
-  if (here && copies.same(here, main) && copies.same(config.home(main, o.project), main)) {
+  if (here && copies.same(here, main) && copies.same(home, main)) {
     lines.push('Optional: this session goes on from here with `--repo`. When the owner prefers a session for this change alone, they open a new tab (`Claude Code: Open in New Tab`) and ask it to enter the copy: the `EnterWorktree` tool, with `path` ' + dir + '.');
   }
+  if (linked) lines.push('Optional: this session goes on from here with `--repo`. When the owner prefers a window for this change alone, they open that folder: bstack reads there the file of ' + home + ', its specs, its handoffs and its record of the client, and speaks of this change only. It is merged and its copy is removed from ' + home + '.');
   lines.push('Next: every script and every agent of this change takes this folder as the repository (`--repo ' + dir + '`); the session stays where it is. With another change under way, each message to the owner opens with the name of the change it is about. Its review departs from "' + from + '": `review.js start` reads that from here when no --base is given.');
   return { code: 0, lines };
 }

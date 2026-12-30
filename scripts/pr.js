@@ -49,6 +49,9 @@
 // The base is left ahead of its remote: the push is the owner's to ask for.
 // The record of what the client said (client.js) is read before `open` and `merge`: with the marks
 // of a merge in it, or one id on two entries, nothing is delivered until it is settled there.
+// `merge` is refused from inside a copy: a change is delivered from its own copy, and merged from the
+// folder that is never one (the project, or the main checkout), where every change under way is
+// seen. So is any delivery of a product whose project is no longer where it says.
 // Every command takes --repo <dir>. Exit code: 0 when the command did what it was asked.
 
 const fs = require('fs');
@@ -96,7 +99,7 @@ const branchOf = (root) => gitOut(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
 const headOf = (root) => gitOut(root, ['rev-parse', 'HEAD']);
 
 function parseArgs(argv) {
-  const o = { command: null, repo: process.cwd(), remote: null, base: null, title: null, body: null, mirror: null, method: 'merge', dryRun: false, rerun: false, once: false, status: false, now: null };
+  const o = { command: null, repo: process.cwd(), remote: null, base: null, title: null, body: null, mirror: null, method: 'merge', dryRun: false, rerun: false, once: false, status: false, now: null, cwd: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') o.repo = argv[++i];
@@ -246,6 +249,8 @@ function prOf(root, gh, repo, branch) {
 }
 
 // The route the project of `root` wrote down: true when its changes land by a local merge.
+// Where a change delivered from inside its copy is merged, as a sentence, or nothing.
+const mergedFrom = (root, o) => (config.inCopy(root, o.cwd || undefined) ? ' It is merged from ' + folder(config.desk(root, o.cwd || undefined)) + ', not from this copy: say so to the owner.' : '');
 const landsHere = (root) => config.land(config.home(root)) === config.LOCAL_MERGE;
 const localName = (branch, base) => 'the local merge of "' + branch + '" into "' + base + '"';
 const tipOf = (root, branch) => gitOut(root, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + branch + '^{commit}']);
@@ -292,7 +297,7 @@ function openLocal(root, o) {
     checked: g.check.change ? checks.CHANGE : g.check.quick ? QUICK : 'full', at: now.toISOString(), reruns: 0 });
   const lines = ['PR: READY - ' + name + ' in ' + folder(root) + ' waits for the owner. Nothing was pushed and no pull request was opened: this project lands its changes by a local merge. The page is ' + bodyFile + '.'];
   if (behind > 0) lines.push('Note: "' + o.base + '" is ' + behind + ' commit(s) ahead of where this branch started. It merges without conflicts, and no check ran on the merged code: the full check is owed once it lands.');
-  lines.push('Next: tell the owner, in one message: the title, and the "For you" part of the page. The merge is theirs to ask for; there is nothing to watch. Another change can start now, in a copy of its own (`worktree.js add`).');
+  lines.push('Next: tell the owner, in one message: the title, and the "For you" part of the page. The merge is theirs to ask for; there is nothing to watch.' + mergedFrom(root, o) + ' Another change can start now, in a copy of its own (`worktree.js add`).');
   return { code: 0, lines };
 }
 
@@ -405,7 +410,7 @@ function open(root, o, gh) {
   if (g.on) lines.push('Stacked: it is opened against the branch of ' + g.on.url + ', which has not landed, so its page and its checks are of this change alone. It cannot merge before that one: `merge` moves it to "' + o.base + '" once that one has landed.');
   lines.push.apply(lines, onTop(root, branch, headOf(root)).filter((t) => t.moved).map((t) => t.said + ' Before it can merge, that change brings them in: merge "' + branch + '" into its branch, then the check and a new walk, and it is delivered again.'));
   if (behind > 0) lines.push('Note: "' + o.remote + '/' + o.base + '" is ' + behind + ' commit(s) ahead of where this branch started. It merges without conflicts; the checks of the pull request run on the merged code.');
-  lines.push('Next: `watch`, in the background. Do not tell the owner it is ready before its checks are green. Nothing else waits for them: another change can start now, in a copy of its own (`worktree.js add`).');
+  lines.push('Next: `watch`, in the background. Do not tell the owner it is ready before its checks are green.' + mergedFrom(root, o) + ' Nothing else waits for them: another change can start now, in a copy of its own (`worktree.js add`).');
   return { code: 0, lines };
 }
 
@@ -715,6 +720,14 @@ function deliver(o, gh) {
     const moved = d.branch === branchOf(root) && d.sha !== headOf(root);
     return { code: d.state === 'landed' ? 0 : 1, lines: ['PR: ' + d.state.toUpperCase() + ' - ' + d.url + ', "' + d.branch + '" at ' + d.sha.slice(0, 8) + (d.ci ? ', checks ' + d.ci : '') + '.' + (moved ? ' The branch has commits that were not delivered.' : '')] };
   }
+  // A change is merged from the folder that sees them all. The owner, 2026-12-30.
+  if (o.command === 'merge' && config.inCopy(root, o.cwd || undefined)) {
+    const desk = folder(config.desk(root, o.cwd || undefined));
+    return refused('NOT MERGED', 'this runs from inside a copy, and a change is merged from ' + desk + ', where every change under way is seen. A session that was opened there goes back to that folder and runs this again with `--repo ' + folder(root) + '`. A session that was opened in the copy does not merge: tell the owner to ask for it in ' + desk + '.');
+  }
+  // The project of this product moved, or no longer names it: how its changes land cannot be read.
+  const link = ['open', 'merge'].includes(o.command) && !config.setUp(config.home(root, null, o.cwd || undefined)) ? config.linked(root) : null;
+  if (link) return refused(o.command === 'open' ? 'NOT DELIVERED' : 'NOT MERGED', 'this product says its project is ' + link.dir + ', and ' + link.why + ': how its changes land cannot be read. Run `setup.js --write` in the project where it is now, and this again. Do not deliver another way: tell the owner.');
   // An older bstack reads the file of the project without the keys it does not know: nothing
   // leaves this machine and nothing is merged until it is the one the project asks for.
   const old = ['open', 'merge'].includes(o.command) ? config.behind(config.home(root), o.version) : null;

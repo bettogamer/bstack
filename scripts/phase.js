@@ -36,6 +36,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { bin } = require('./lib/bin.js');
+const config = require('./lib/config.js');
 
 const STATES = ['planned', 'built', 'verified', 'waived'];
 const VERDICTS = ['pass', 'fail', 'waived'];
@@ -303,7 +304,12 @@ function run(argv) {
   if (!['status', 'check', 'sign', 'open', 'set', 'verdict'].includes(cmd)) return { code: 2, out: USAGE };
 
   let file;
-  try { file = findPlan(opts.repo, opts.plan); } catch (e) { return { code: 1, out: e.message }; }
+  // From a copy of the product, the plan is the one of its project, unless only the product has one.
+  const asked = opts.repo;
+  opts.repo = config.homeOf(path.resolve(asked));
+  try { file = findPlan(opts.repo, opts.plan); } catch (e) {
+    try { if (opts.repo === path.resolve(asked)) throw e; opts.repo = asked; file = findPlan(asked, opts.plan); } catch (_) { return { code: 1, out: e.message }; }
+  }
   const plan = parsePlan(fs.readFileSync(file, 'utf8'));
   const planName = path.relative(opts.repo, file).replace(/\\/g, '/');
   const write = (lines) => fs.writeFileSync(file, lines.join(plan.eol));

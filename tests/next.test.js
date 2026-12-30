@@ -15,6 +15,9 @@ const walks = require('../scripts/proof.js');
 const delivers = require('../scripts/pr.js');
 const nexts = require('../scripts/next.js');
 const hook = require('../hooks/session-next.js');
+const notes = require('../scripts/notes.js');
+const owed = require('../scripts/lib/owed.js');
+const config = require('../scripts/lib/config.js');
 
 const ROOT = path.join(__dirname, '..');
 const SPEC = path.join(ROOT, 'scripts', 'spec.js');
@@ -681,9 +684,65 @@ test('asked about a copy from the repository that names the product, the project
   approve(t.spec);
   const dir = worktree(t, 'feat');
   const cli = (cwd) => spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'next.js'), '--repo', dir], { cwd, encoding: 'utf8' }).stdout;
-  assert.match(cli(t.home), /Next: build-from-spec - .*01-export\.md is approved[\s\S]*runs on sonnet/);
-  assert.doesNotMatch(cli(t.home), /^Setup:/m);
+  assert.match(cli(t.home), /Approved and built by nobody: .*01-export\.md\./);
+  assert.doesNotMatch(cli(t.home), /^Setup:|^Project:/m);
   assert.match(cli(os.tmpdir()), /^Setup: /m, 'from anywhere else nobody says whose product it is');
+  build(dir, 'start', '--spec', t.spec);
+  sh(dir, ['checkout', '-q', '-b', 'other']);
+  assert.match(cli(t.home), /Next: build-from-spec - switch to "feat"[\s\S]*runs on sonnet/);
+});
+
+// DNexus, 2026-12-30: a session opened for the six prices, in a copy with no record yet, was told
+// the step of the templates, which were being built in the main checkout.
+test('asked about a copy, it speaks of the change of that copy and of no other', () => {
+  const t = setup();
+  approve(t.spec);
+  sh(t.product, ['checkout', '-q', '-b', 'templates']);
+  assert.strictEqual(build(t.product, 'start', '--spec', t.spec).code, 0);
+  notes.keep(t.product, [{ class: 'design', text: 'of the templates' }], 'w1', '2026-12-30T10:00:00.000Z');
+  const second = path.join(t.home, 'docs', 'specs', '02-prices.md');
+  fs.writeFileSync(second, TEXT);
+  approve(second);
+  const landed = worktree(t, 'old');
+  writeJson(delivers.file(landed), { state: 'landed', branch: 'old', sha: sh(landed, ['rev-parse', 'HEAD']), url: 'U', landedAt: '2026-12-29T10:00:00.000Z' });
+  owed.add(t.product, { commit: 'abc', base: 'main', url: 'U', branch: 'old', on: 'quick', at: '2026-12-29T10:00:00.000Z' });
+  const dir = worktree(t, 'prices');
+  assert.strictEqual(config.link(t.product, t.home), true);
+  const quiet = (r) => { assert.ok(!r.lines.some((l) => /templates|^(Also|Copies|Full check|Notes|Worktree|Plan|First|Setup):/.test(l)), r.lines.join('\n')); };
+
+  let r = at(dir);
+  assert.match(r.lines[0], /^Change: "prices" in .*, with nothing recorded yet\.$/);
+  assert.match(nextLine(r), /^Next: NONE - nothing was opened in this copy\..*Approved and built by nobody: [^,]*02-prices\.md\.$/);
+  assert.ok(r.lines.some((l) => l.startsWith('Project: ' + t.home + ' - ')));
+  quiet(r);
+  assert.match(hook.notice(dir), /"prices"/, 'the session is told where it is');
+
+  assert.strictEqual(build(dir, 'start', '--spec', second).code, 0);
+  const note = path.join(t.home, 'docs', 'handoff', 'prices.md');
+  fs.mkdirSync(path.dirname(note), { recursive: true });
+  fs.writeFileSync(note, 'x\n');
+  fs.writeFileSync(path.join(path.dirname(note), 'gone.md'), 'x\n');
+  r = at(dir);
+  assert.match(r.lines[0], /^Change: "prices" in .*02-prices\.md/);
+  assert.match(nextLine(r), /^Next: build-from-spec \(step 4\)/);
+  assert.deepStrictEqual(r.lines.filter((l) => l.startsWith('Handoff:')).map((l) => l.startsWith('Handoff: ' + note + ' (')), [true], r.lines.join('\n'));
+  quiet(r);
+
+  writeJson(delivers.file(dir), { state: 'open', local: true, branch: 'prices', sha: sh(dir, ['rev-parse', 'HEAD']), url: 'the merge', base: 'main' });
+  assert.ok(nextLine(at(dir)).endsWith(' It is merged from ' + t.home + ', not from this copy.'), nextLine(at(dir)));
+  assert.match(nextLine(at(landed)), /^Next: nothing here - the change of this copy landed\. Its copy is removed from /);
+  // The project sees them all, as before.
+  const all = at(t.home).lines.join('\n');
+  for (const said of [/"templates"/, /^Also: "prices" in the worktree/m, /^Copies: 1 /m, /^Full check: owed/m, /^Notes: 1 /m]) assert.match(all, said);
+});
+
+test('a copy whose project moved says so first, in every session', () => {
+  const t = setup();
+  const dir = worktree(t, 'feat');
+  config.link(t.product, t.home);
+  fs.renameSync(t.home, t.home + '-moved');
+  assert.match(at(dir).lines[0], /^Project: LOST - .* there is no \.claude\/bstack\.json there now.*`setup\.js --write`/);
+  assert.match(hook.notice(dir), /Project: LOST/);
 });
 
 // DNexus, 2026-12-23: 11 of its 12 copies were of changes that had landed.

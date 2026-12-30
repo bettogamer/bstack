@@ -313,7 +313,8 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else opts.words.push(a);
   }
-  opts.repo = path.resolve(opts.repo);
+  // From a copy of the product, the record is the one of its project.
+  opts.repo = config.homeOf(path.resolve(opts.repo));
   if (opts.date !== undefined && !DAY.test(opts.date)) throw new Error('--date is a day, as YYYY-MM-DD');
   return opts;
 }

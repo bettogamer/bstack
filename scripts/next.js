@@ -20,6 +20,9 @@
 // ones of every copy, so a change built in a worktree is seen from the main checkout. A build
 // left on another branch waits when the signed plan puts a phase that is still planned before
 // the phase it builds: the order of the plan is what comes next, not the record.
+// Asked about a copy, it speaks of the change of that copy and of no other: what the other copies
+// hold, the specs that wait, the plan and what is owed are said from the folder that is never a
+// copy. DNexus, 2026-12-30: a session opened for one change was told the step of another.
 // When the project has a milestone plan (the `plan-milestone` skill writes it and `phase.js` keeps
 // its states), a phase is a change: its spec carries `Phase: P3`. This script reads the plan to
 // say how far it is and which phase comes next. It never writes in it.
@@ -80,6 +83,10 @@ function locate(dir) {
     config: own.named,
     product: named ? checks.repoRoot(expand(c.product, here)) : here,
     productNamed: named ? expand(c.product, here) : null,
+    // The session is in a repository that is not the one of the project.
+    apart: here !== asked && !samePath(here, config.repoOf(process.cwd()) || ''),
+    // Asked about one copy of the product, and not about the product.
+    copy: here === asked && named ? false : !copies.isMain(asked),
     specsDir: typeof c.specs === 'string' && c.specs.trim() !== '' ? expand(c.specs, here) : null,
     models: config.models(here),
   };
@@ -302,8 +309,8 @@ function fixChain(product, run, delivery, head, lines, say, next) {
 function delivered(d, branch) {
   const where = d.url + ', "' + d.branch + '" at ' + String(d.sha).slice(0, 8) + (d.branch === branch ? '' : ' (this is "' + branch + '")');
   if (d.state === 'merged') return { line: row('pr', 'MERGED - ' + where), next: 'Next: open-pr (step 6) - it is merged: `pr.js landed`, then look at the deploy as the recipe says.' };
-  if (d.local) return { line: row('pr', 'READY - ' + where + ', nothing pushed'), next: 'Next: nothing until the owner asks - the change waits to be merged on this machine and the merge is theirs. When they ask for it: open-pr (step 5).' };
-  if (d.ci === 'green') return { line: row('pr', 'READY - ' + where + ', checks green'), next: 'Next: nothing until the owner asks - the pull request is green and the merge is theirs. When they ask for it, or say they merged it: deliver (step 5 or 6).' };
+  if (d.local) return { line: row('pr', 'READY - ' + where + ', nothing pushed'), waits: true, next: 'Next: nothing until the owner asks - the change waits to be merged on this machine and the merge is theirs. When they ask for it: open-pr (step 5).' };
+  if (d.ci === 'green') return { line: row('pr', 'READY - ' + where + ', checks green'), waits: true, next: 'Next: nothing until the owner asks - the pull request is green and the merge is theirs. When they ask for it, or say they merged it: deliver (step 5 or 6).' };
   if (d.ci === 'red') return { line: row('pr', 'RED - ' + where + ', checks failed at the last look'), next: 'Next: open-pr (step 4) - read the failed check. A failure the change caused goes back to build as a slice.' };
   return { line: row('pr', 'OPEN - ' + where + ', checks not seen green yet'), next: 'Next: open-pr (step 4) - `pr.js watch`, in the background.' };
 }
@@ -321,7 +328,7 @@ function underWay(product) {
   const pending = Boolean(d && d.state !== 'landed');
   if (pending && (d.branch === branch ? !(d.sha !== sha && d.state === 'open') : !buildHere)) {
     const s = delivered(d, branch);
-    return { branch: d.branch, lines: ['Change: "' + d.branch + '" in ' + product + (d.specFile ? ', spec ' + d.specFile : ''), s.line], next: s.next, specFile: d.specFile, also: [] };
+    return { branch: d.branch, lines: ['Change: "' + d.branch + '" in ' + product + (d.specFile ? ', spec ' + d.specFile : ''), s.line], next: s.next, waits: s.waits, specFile: d.specFile, also: [] };
   }
   const landedHere = d && d.state === 'landed' && d.branch === branch && d.sha === sha;
   if (!buildHere || landedHere) return null;
@@ -393,7 +400,9 @@ function withNotes(o, r) {
   let said = null;
   try {
     const place = locate(o.repo);
-    const left = place && place.product ? notes.open(notes.read(place.product)) : [];
+    const all = place && place.product ? notes.read(place.product) : [];
+    // The list is one for every copy: from a copy, the ones of its branch.
+    const left = place && place.copy ? notes.open(all, notes.branchOf(place.product)) : notes.open(all);
     if (left.length) said = 'Notes: ' + left.length + ' of the walks without an answer (' + ids(left) + '). `notes.js` lists them; each one is fixed or the owner says it stays.';
   } catch (e) { said = 'Notes: UNKNOWN - ' + e.message; }
   if (!said) return r;
@@ -419,8 +428,8 @@ function withHandoff(o, r) {
     const keeper = r.copy && samePath(place.here, place.product) ? r.copy.dir : place.here;
     const note = branch ? handoffs.of(keeper, branch) : null;
     const at = note ? handoffs.writtenAt(keeper, note) : null;
-    if (at) line = 'Handoff: ' + (keeper === place.here ? note.shown : note.file) + ' (' + at + ') - the session before left it for "' + branch + '". Read it before the step: what the owner said that no file holds, what waits for their answer, what was not verified and what to know before touching.';
-    const left = handoffs.orphans(place.here, place.product);
+    if (at) line = 'Handoff: ' + (keeper === place.here && !place.apart ? note.shown : note.file) + ' (' + at + ') - the session before left it for "' + branch + '". Read it before the step: what the owner said that no file holds, what waits for their answer, what was not verified and what to know before touching.';
+    const left = place.copy ? [] : handoffs.orphans(place.here, place.product);
     if (left.length) gone = 'Handoff: ' + left.join(', ') + ' - the note' + (left.length === 1 ? '' : 's') + ' of ' + (left.length === 1 ? 'a branch' : 'branches') + ' that no longer exist' + (left.length === 1 ? 's' : '') + '. Read what still waits for the owner, then delete the file in a commit: git keeps it.';
   } catch (_) { return r; }
   if (!line && !gone) return r;
@@ -450,7 +459,7 @@ function withOwed(o, r) {
   let line = null;
   try {
     const place = locate(o.repo);
-    if (!place || !place.product) return r;
+    if (!place || !place.product || place.copy) return r;
     const debts = owed.read(place.product);
     if (!debts.length) return r;
     const since = debts.map((d) => String(d.at || '').slice(0, 10)).filter(Boolean).sort()[0];
@@ -466,7 +475,7 @@ function withCopies(o, r) {
   let line = null;
   try {
     const place = locate(o.repo);
-    if (!place || !place.product) return r;
+    if (!place || !place.product || place.copy) return r;
     const idle = copies.list(place.product).filter((c) => !c.main && !c.gone && !underWay(c.dir));
     const left = idle.filter((c) => { const d = delivers.read(c.dir); return Boolean(d && d.state === 'landed'); });
     const gone = idle.filter((c) => { const g = builds.dropped(c.dir); return !left.includes(c) && Boolean(g && g.branch === c.branch); });
@@ -488,7 +497,11 @@ function said(o, r) {
   let place = null;
   try { place = locate(o.repo); } catch (_) { place = null; }
   if (!place) return r;
+  if (place.setUp && place.apart) return Object.assign({}, r, { setUp: true, lines: r.lines.concat(['Project: ' + place.here + ' - this repository is its product. The specs, the handoffs and the record of the client are there, and what is written in them is committed there.']) });
   if (place.setUp) return Object.assign({}, r, { setUp: true });
+  // Said first and in every session, as a version that is behind is: nothing is delivered until it is settled.
+  const link = config.linked(place.here);
+  if (link) return Object.assign({}, r, { behind: true, lines: ['Project: LOST - ' + place.here + ' says its project is ' + link.dir + ', and ' + link.why + ': nothing the project wrote is read here. Tell the owner before anything else. `setup.js --write`, run in the project where it is now, settles it. Until then `pr.js` delivers and merges nothing from here.'].concat(r.lines) });
   const line = 'Setup: ' + place.here + ' has no ' + config.FILE + ', so bstack says nothing when a session opens here and holds no pull request of it to a check, a review and a proof. `/bstack:setup-project` writes the file.';
   return Object.assign({}, r, { setUp: false, lines: r.lines.concat([line]) });
 }
@@ -514,12 +527,42 @@ function steps(o) {
   const r = said(o, withOwed(o, withCopies(o, withNotes(o, withHandoff(o, route(o))))));
   if (r.code !== 0) return r;
   let plan = null;
-  try { const place = locate(o.repo); plan = place && place.product ? planOf(place, place.product) : null; } catch (_) { plan = null; }
+  try { const place = locate(o.repo); plan = place && place.product && !place.copy ? planOf(place, place.product) : null; } catch (_) { plan = null; }
   if (!plan || plan.problem) return r;
   const built = waitingVerdict(plan);
   if (!built.length || r.lines.some((l) => l.startsWith('Next: nothing until the owner says how it went'))) return r;
   const first = 'First: ' + ids(built) + ' landed and the owner has not said how it went. Whatever this session is for, ask for the verdict at the end of your first answer, with the steps of its test; the `prove-it-works` skill (its section on a phase of a plan) records it.';
   return Object.assign({}, r, { flight: true, lines: [first].concat(r.lines) });
+}
+
+// What a copy says: the change on its branch, and no other. With none recorded, what the copy was
+// made for is in the note of its branch or is the owner's to say: a spec that waits in the project
+// may be of any change, so none is taken for the one of this copy.
+function ofCopy(place, branch, run, d) {
+  const product = place.product;
+  const desk = config.desk(product);
+  const say = (lines, nextLine, rest) => ({ code: 0, flight: true, lines: lines.concat([nextLine], model(place, nextLine), rest || []) });
+  const live = underWay(product);
+  if (live) return say(live.lines, live.next + (live.waits ? ' It is merged from ' + desk + ', not from this copy.' : ''), live.also);
+  const head = 'Change: "' + branch + '" in ' + product;
+  const leave = ' Its copy is removed from ' + desk + ' (`worktree.js remove --repo ' + product + '`), where new work starts.';
+  if (d && d.state === 'landed' && d.branch === branch) return say([head + ', landed (' + d.url + ').'], 'Next: nothing here - the change of this copy landed.' + leave);
+  const gone = builds.dropped(product);
+  if (gone && gone.branch === branch) return say([head + ', dropped on ' + String(gone.at).slice(0, 10) + ' at the owner\'s request.'], 'Next: nothing here - the change of this copy was dropped. Its records are in ' + gone.kept + '.' + leave);
+  if (run && run.branch !== branch && hasBranch(product, run.branch)) {
+    const isFix = run.kind === builds.FIX;
+    return say([head + '; the records of this copy are of "' + run.branch + '"' + (isFix ? ', a fix: "' + run.asked + '"' : ', spec ' + run.specFile) + '.'], 'Next: ' + (isFix ? 'fix' : 'build-from-spec') + ' - switch to "' + run.branch + '" and run this again: the records are of that branch.');
+  }
+  const elsewhere = otherCopies(product).map(underWay).map((c) => c && c.specFile).filter(Boolean);
+  const specsWaiting = waiting(place, product, elsewhere);
+  const own = ownCommits(product, branch);
+  // A spec committed on the branch of this copy is the one of its change.
+  const mine = specsWaiting.find((w) => own.files.includes(w.file));
+  if (mine) return say([head + ', with nothing built yet.', row('spec', mine.kind.toUpperCase() + ' - ' + mine.file)], nextForSpec(mine));
+  if (own.count) return say([head + ', with nothing recorded.'], 'Next: nothing until the owner says what this branch is - "' + branch + '" carries ' + own.count + ' commit(s) that are in no main branch, and no record of this copy says what built them.');
+  const approved = specsWaiting.filter((w) => w.kind === 'approved').map((w) => w.file);
+  return say([head + ', with nothing recorded yet.'], 'Next: NONE - nothing was opened in this copy. The note of its branch says what it is for, or the owner does: ask when there is no note, and take no other change here. Then `build-from-spec` when it has an approved spec, or `fix`.'
+    + (approved.length ? ' Approved and built by nobody: ' + approved.slice(0, ALSO + 1).join(', ') + (approved.length > ALSO + 1 ? ' and ' + (approved.length - ALSO - 1) + ' more' : '') + '.' : ''));
 }
 
 // { code, lines, flight }: `flight` is true when a change is under way and a step is waiting.
@@ -540,6 +583,7 @@ function route(o) {
     const known = (run && run.specFile) || (d && d.specFile);
     if (known && fs.existsSync(path.dirname(known))) place.specsDir = path.dirname(known);
   }
+  if (place.copy) return ofCopy(place, branch, run, d);
   const plan = planOf(place, product);
   const planLines = plan ? [planLine(plan)] : [];
   const out = (lines, nextLine, building) => {

@@ -67,6 +67,13 @@
 // `client` says the project has a client, and where the record of what they said is kept
 // (client.js). Without it nothing is asked about a client, unless there is a record already.
 //
+// The file names the product, and the product says nothing of the project: the client reads that
+// repository. What a session opened in a copy of the product needs to find the project is kept in
+// the git directory all the copies share (`.git/bstack/project.json`: `link`, `linked`), written by
+// worktree.js and setup.js when they run from the project, on each machine, and never committed.
+// DNexus, 2026-12-30: a session opened in the window of a copy read no rule of the project, wrote
+// its handoff inside the product, and would have pushed a change that lands by a local merge.
+//
 // Models come in three layers and the last one that names a model wins: the default (of a
 // session, here; of an agent, the `model:` of its own file), the file of the person
 // (`~/.claude/bstack.json`, for all their projects) and the file of the project.
@@ -324,17 +331,44 @@ function mainOf(root) {
 // `root` as its product. A copy of the product made with `git worktree` is the product: DNexus,
 // 2026-12-23, 12 copies whose pull requests no rule of a pull request looked at.
 function covers(root, sessions) {
-  if (setUp(root)) return true;
-  const main = mainOf(root);
-  for (const dir of sessions) {
-    if (!dir) continue;
-    const p = project(dir);
-    if (!p.setUp) continue;
-    if (path.resolve(dir) === path.resolve(root)) return true;
-    if (filled(p.values.product) && [root, main].some((r) => sameDir(expand(p.values.product, dir), r))) return true;
-  }
-  return false;
+  if (setUp(root) || linkedHome(root)) return true;
+  return sessions.some((dir) => Boolean(dir) && names(dir, root));
 }
+
+// Does the file of the project in `dir` name `root`, or the repository `root` is a copy of, as its product?
+function names(dir, root) {
+  const named = product(dir);
+  return named !== null && [root, mainOf(root)].some((r) => sameDir(named, r));
+}
+
+// Where the product keeps which project it is of: in the git directory of its main checkout,
+// which every copy shares. null when that is not a folder (a submodule).
+function linkFile(root) {
+  const dir = path.join(mainOf(root), '.git');
+  try { return fs.statSync(dir).isDirectory() ? path.join(dir, 'bstack', 'project.json') : null; } catch (_) { return null; }
+}
+// Writes in the product `root` that its project is `dir`. false when the file of `dir` does not
+// name that product, or when the project and the product are one repository: nothing to write.
+function link(root, dir) {
+  const file = linkFile(root);
+  if (!file || sameDir(mainOf(root), mainOf(dir)) || !names(dir, root)) return false;
+  const value = JSON.stringify({ project: path.resolve(dir) }, null, 2) + '\n';
+  try { if (fs.readFileSync(file, 'utf8') === value) return true; } catch (_) { /* not written yet */ }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, value);
+  return true;
+}
+// The project the product `root` says it is of: { dir, why }, or null when it says none. `why` is
+// what no longer holds of it (the folder moved, or its file names another product), or null.
+function linked(root) {
+  const file = linkFile(root);
+  const own = file ? readJson(file).value : null;
+  if (!isObject(own) || !filled(own.project)) return null;
+  const dir = own.project;
+  const why = !setUp(dir) ? 'there is no ' + FILE + ' there now' : !names(dir, root) ? 'its ' + FILE + ' does not name this product' : null;
+  return { dir, why };
+}
+const linkedHome = (root) => { const l = linked(root); return l && !l.why ? l.dir : null; };
 
 // The folder the file of the repository `dir` names as its product, as a full path, or null when
 // it names none: the product is then that repository itself.
@@ -356,12 +390,31 @@ function repoOf(dir) {
 
 // The repository that holds what the project wrote down, for a script working on `root`: the
 // one it was told (`--project`), `root` when it has a file, the one the command runs in when
-// its file names `root` as the product, and `root` otherwise.
+// its file names `root` as the product, the one the product says it is of, and `root` otherwise.
+// A session in a copy says that copy as its `--project`: the project of the copy is the answer.
 function home(root, named, cwd = process.cwd()) {
-  if (named) return path.resolve(named);
+  if (named) { const dir = path.resolve(named); return setUp(dir) ? dir : linkedHome(repoOf(dir) || dir) || dir; }
   if (setUp(root)) return root;
   const here = repoOf(cwd);
-  return here && covers(root, [here]) ? here : root;
+  return here && names(here, root) ? here : linkedHome(root) || root;
+}
+// Where a record of the project is (its client, its plan, its decisions) for a command told `dir`:
+// the project of that product, and `dir` as it is when it is of none or has a file of its own.
+function homeOf(dir) {
+  const root = repoOf(dir);
+  return !root || setUp(root) ? dir : linkedHome(root) || dir;
+}
+
+// The folder that is never a copy, where every change under way is seen and merged: the project
+// when it is a repository apart, or the main checkout.
+function desk(root, cwd = process.cwd()) {
+  const at = home(root, null, cwd);
+  return sameDir(mainOf(at), mainOf(root)) ? mainOf(root) : at;
+}
+// Does a command run in `cwd` run from inside a copy of the repository of `root`, and not from its main checkout?
+function inCopy(root, cwd = process.cwd()) {
+  const here = repoOf(cwd);
+  return Boolean(here) && !sameDir(mainOf(here), here) && sameDir(mainOf(here), mainOf(root));
 }
 
 const expand = (p, base) => path.resolve(base, p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
@@ -370,4 +423,4 @@ function sameDir(a, b) {
   return real(a) === real(b);
 }
 
-module.exports = { VERSION, isVersion, compareVersions, minimumVersion, behind, UPDATE, FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, mainOf, sameDir, worktree, WORKTREE, land, LAND, LOCAL_MERGE, ports, PORT_NAME, isPort };
+module.exports = { VERSION, isVersion, compareVersions, minimumVersion, behind, UPDATE, FILE, CLIENT, HANDOFF, handoff, LADDER, INHERIT, SESSIONS, readJson, project, setUp, hasClient, client, checkCommand, checkOfChange, proof, language, languageLine, userFile, userFileNamed, agentModels, modelProblem, second, models, launchLines, forWork, covers, expand, product, repoOf, home, homeOf, link, linked, desk, inCopy, mainOf, sameDir, worktree, WORKTREE, land, LAND, LOCAL_MERGE, ports, PORT_NAME, isPort };

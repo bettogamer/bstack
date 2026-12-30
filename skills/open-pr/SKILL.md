@@ -111,6 +111,9 @@ The merge is the owner's second gate. When their message asks for it by name:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" merge --method <as the recipe says> --repo <product repository>
 ```
 
+It is refused from inside a copy. In a session opened in the copy of the change, tell the owner to
+ask for the merge in the folder the refusal names, where every change under way is seen, and stop.
+
 An answer to
 something the page asked ("take the shop's time zone") is not a merge: that is a change, and it
 goes through `build-from-spec` first. If the owner merged it themselves, skip this step. With

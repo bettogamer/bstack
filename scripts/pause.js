@@ -75,7 +75,10 @@ function place(o) {
   if (gone && gone.branch === branch && !(run && run.branch === branch)) {
     return { error: folder(at.product) + ' is on "' + branch + '", the branch of a change that was dropped on ' + String(gone.at).slice(0, 10) + ' at the owner\'s request: a note named after it would be handed on as that change. Switch it to the branch new work starts from, then run this again.' };
   }
-  return Object.assign({ here: at.here, product: at.product, branch }, handoffs.of(at.here, branch));
+  const note = handoffs.of(at.here, branch);
+  // From a session opened in a copy, the note is in another repository: it is named by its whole path.
+  if (at.apart) note.shown = slashed(note.file);
+  return Object.assign({ here: at.here, product: at.product, branch, apart: at.apart }, note);
 }
 
 // The first line of the note: the step the next session opens and, when the project says it,
@@ -182,7 +185,7 @@ function check(o) {
   const bad = holes(text, first, files);
   if (bad.length) return { code: 1, lines: bad.map((b) => '  - ' + b).concat(['Handoff: NOT READY - ' + bad.length + ' thing(s) to fix in ' + p.shown + ', then `check` again.']) };
   const committed = !dirty(p.here).some((f) => path.resolve(p.here, f) === note);
-  return { code: 0, lines: ['Handoff: READY - ' + p.shown + ', ' + text.replace(/\s+$/, '').split('\n').length + ' lines.' + (committed ? '' : ' Commit it, alone (`docs: handoff of ' + p.branch + '`): a note that is not committed stays on this machine.'),
+  return { code: 0, lines: ['Handoff: READY - ' + p.shown + ', ' + text.replace(/\s+$/, '').split('\n').length + ' lines.' + (committed ? '' : ' Commit it' + (p.apart ? ' in ' + folder(p.here) : '') + ', alone (`docs: handoff of ' + p.branch + '`): a note that is not committed stays on this machine.'),
     'The last line of your answer, in the owner\'s language and with nothing after it: "' + first + '. Handoff: ' + p.shown + '".'] };
 }
 

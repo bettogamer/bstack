@@ -261,6 +261,8 @@ function look(o) {
   if (!here) return refused(path.resolve(o.repo) + ' is not inside a git repository. Run it in the repository sessions open in.');
   if (o.unknown.length) return refused('"' + o.unknown.join(' ') + '" is not something this script takes. ' + USAGE);
   const own = config.project(here);
+  const of = own.setUp ? null : config.linked(here);
+  if (of && !of.why) return refused(here + ' is the product of the project in ' + of.dir + ', whose ' + config.FILE + ' says everything bstack reads here. Run this with --repo ' + of.dir + ': a file written here would be in the repository of the product.');
   if (own.error) return refused(path.join(here, own.named) + ' cannot be read (' + own.error + '). Fix the file, or delete it and run this again: nothing is written over a file that cannot be read.');
   const had = own.values;
   const lines = ['Project: ' + here + (own.setUp ? ' - set up, from ' + config.FILE : ' - not set up: it has no ' + config.FILE)];
@@ -508,6 +510,7 @@ function setup(o) {
   }
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, pretty(seen.file));
+  if (config.link(seen.product, seen.here)) lines.push('Copies: ' + config.mainOf(seen.product) + ' now says, in its git directory and only on this machine, that its project is this one: a session opened in it or in a copy of it reads this file.');
   // The main checkout of the product holds the ports of the project from now on, in the file of
   // the machine: a copy of any other project is never given one of them.
   if (seen.file.ports) {
@@ -543,7 +546,8 @@ function table(here, env) {
 }
 
 function models(o, env = process.env) {
-  const here = checks.repoRoot(path.resolve(o.repo));
+  const at = checks.repoRoot(path.resolve(o.repo));
+  const here = at && config.homeOf(at);
   if (o.unknown.length) return refused('"' + o.unknown.join(' ') + '" is not something this script takes. ' + USAGE);
   if (!o.sets.length) {
     if (!here) return refused(path.resolve(o.repo) + ' is not inside a git repository.');

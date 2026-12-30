@@ -2,6 +2,7 @@
 require('./lib/no-user-file.js');
 const test = require('node:test');
 const assert = require('node:assert');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -118,6 +119,32 @@ test('the file of a project is looked for where the script was told, in the prod
   fs.writeFileSync(path.join(product, config.FILE), '{}');
   assert.strictEqual(config.home(product, null, home), product);
   assert.strictEqual(config.covers(product, []), true);
+});
+
+test('a product and its copies say which project they are of, and only while it still names them', () => {
+  const git = (cwd, ...args) => assert.strictEqual(spawnSync(require('../scripts/lib/bin.js').bin('git'), ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd }).status, 0);
+  const product = project();
+  git(product, 'init', '-q', '-b', 'main');
+  git(product, 'commit', '-q', '--allow-empty', '-m', 'one');
+  const copy = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bstack-config-copy-'))), 'a');
+  git(product, 'worktree', 'add', '-q', copy, '-b', 'a');
+  const home = project({ '.claude/bstack.json': { product, land: 'local-merge' } });
+  const other = project({ '.claude/bstack.json': { product: '../somewhere-else' } });
+  const away = os.tmpdir();
+  assert.strictEqual(config.home(copy, null, away), copy);
+  assert.strictEqual(config.link(copy, other), false, 'a project that names another product is not written');
+  assert.strictEqual(config.linked(copy), null);
+  assert.strictEqual(config.link(copy, home), true);
+  for (const root of [product, copy]) assert.strictEqual(config.home(root, null, away), home);
+  assert.strictEqual(config.home(product, copy, away), home, 'a session says its copy as its --project');
+  assert.strictEqual(config.homeOf(copy), home);
+  assert.strictEqual(config.covers(copy, []), true, 'the rules of a pull request run in the copy');
+  assert.strictEqual(spawnSync('git', ['status', '--porcelain'], { cwd: product, encoding: 'utf8' }).stdout, '', 'nothing is left in the repository');
+  assert.deepStrictEqual([config.desk(copy, copy), config.inCopy(copy, copy), config.inCopy(copy, product), config.inCopy(copy, home)], [home, true, false, false]);
+  fs.writeFileSync(path.join(home, config.FILE), JSON.stringify({ product: '../moved' }));
+  assert.strictEqual(config.home(copy, null, away), copy);
+  assert.match(config.linked(copy).why, /does not name this product/);
+  assert.strictEqual(config.covers(copy, []), false);
 });
 
 test('the file of the person is the one of the environment, then the folder of Claude Code', () => {

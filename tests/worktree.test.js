@@ -523,3 +523,33 @@ test('with no --repo, the copies asked about are the ones of the product the rep
   const nowhere = tmp('bstack-worktree-nowhere-');
   assert.strictEqual(last(here(nowhere, 'list')), 'Worktree: ' + nowhere + ' is not inside a git repository.');
 });
+
+// Each script run as a person's session runs it, from inside the copy, with nothing said of the project.
+test('a session opened in a copy made from the project finds its handoff, its client, its decisions and its file', () => {
+  const t = setup();
+  sh(t.project, ['init', '-q', '-b', 'main']);
+  const file = path.join(t.project, '.claude', 'bstack.json');
+  writeJson(file, { product: t.root, client: {}, land: 'local-merge' });
+  const r = go(t, 'add', '--branch', 'prices', '--base', 'main');
+  assert.strictEqual(r.code, 0, text(r));
+  assert.match(text(r), /Optional: .*they open that folder.*speaks of this change only/);
+  const dir = copies.folderFor(t.root, 'prices');
+  const run = (name, ...args) => { const x = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', name + '.js'), ...args], { cwd: dir, encoding: 'utf8' }); return x.stdout + x.stderr; };
+  const note = path.join(t.project, 'docs', 'handoff', 'prices.md');
+  assert.ok(slashes(run('pause', 'start')).startsWith('Handoff: ' + slashes(note) + ' in '), run('pause', 'start'));
+  const asked = run('client', 'ask', 'Six prices or five?', '--meanwhile', 'six');
+  assert.ok(fs.existsSync(path.join(t.project, 'docs', 'client', 'questions.md')), asked);
+  run('adr', 'new', 'Six prices');
+  assert.ok(fs.existsSync(path.join(t.project, 'docs')) && !fs.existsSync(path.join(dir, 'docs')), 'nothing of the project is written in the product');
+  assert.match(run('setup', '--write'), /NOT WRITTEN - .* is the product of the project in /);
+  assert.strictEqual(sh(dir, ['status', '--porcelain']), '');
+  assert.match(run('phase', 'status'), /plan/i);
+});
+
+test('the file of a project written by setup.js tells the product whose it is', () => {
+  const t = setup();
+  sh(t.project, ['init', '-q', '-b', 'main']);
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'setup.js'), '--write', '--repo', t.project], { encoding: 'utf8' });
+  assert.match(r.stdout, /^Copies: .* its project is this one/m, r.stdout + r.stderr);
+  assert.deepStrictEqual(config.linked(t.root), { dir: t.project, why: null });
+});

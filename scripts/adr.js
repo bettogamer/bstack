@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { bin } = require('./lib/bin.js');
+const config = require('./lib/config.js');
 
 const USAGE = 'usage: adr.js list | new "<title>" [--by <who>] [--from <where>] [--date <YYYY-MM-DD>] | supersede <old> --by <new> | check   [--repo <dir>] [--also <dir>]';
 const FOLDERS = ['docs/adr', 'docs/adrs', 'docs/decisions', 'doc/adr', 'adr'];
@@ -160,6 +161,8 @@ function parseArgs(argv) {
     else opts.words.push(a);
   }
   opts.repo = path.resolve(opts.repo);
+  // From a copy of the product, the decisions are the ones of its project, unless the product keeps its own.
+  if (!findDir(opts.repo).exists) opts.repo = config.homeOf(opts.repo);
   return opts;
 }
 

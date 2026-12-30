@@ -12,6 +12,7 @@ const builds = require('../scripts/build.js');
 const reviews = require('../scripts/review.js');
 const walks = require('../scripts/proof.js');
 const delivers = require('../scripts/pr.js');
+const config = require('../scripts/lib/config.js');
 const owed = require('../scripts/lib/owed.js');
 const gate = require('./lib/gate.js');
 
@@ -787,4 +788,37 @@ test('a local merge is refused when the base no longer merges, and when the bran
   sh(u.root, ['commit', '-q', '--allow-empty', '-m', 'feat: one more']);
   assert.match(last(go(u, noGh, 'merge')), /NOT MERGED.*Nobody verified the code that would be merged/);
   assert.match(last(go(u, noGh, 'watch')), /NOT WATCHED.*commits since it was delivered/);
+});
+
+// DNexus, 2026-12-30: from the window of a copy, the delivery would have pushed the branch and
+// opened a pull request in a project that lands by a local merge. The owner: delivered from the
+// copy, merged from the folder that sees every change.
+test('a change is delivered from inside its copy as its project says, and merged only from the project', () => {
+  const t = setup(false);
+  const home = tmp('bstack-deliver-home-');
+  sh(home, ['init', '-q', '-b', 'main']);
+  writeJson(path.join(home, '.claude', 'bstack.json'), { product: t.root, land: 'local-merge' });
+  sh(t.root, ['checkout', '-q', 'main']);
+  sh(t.root, ['branch', '-D', 'feat']);
+  const copy = path.join(tmp('bstack-deliver-copy-'), 'feat');
+  sh(t.root, ['worktree', 'add', '-q', copy, '-b', 'feat']);
+  assert.strictEqual(config.link(t.root, home), true);
+  const c = Object.assign({}, t, { root: copy });
+  green(c);
+  const on = (cwd, ...args) => delivers.deliver(Object.assign(delivers.parseArgs(['--repo', copy].concat(args)), { cwd }), noGh.gh);
+  const r = on(copy, ...localArgs(c));
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.match(r.lines[0], /^PR: READY - the local merge.*Nothing was pushed/);
+  assert.ok(last(r).includes('It is merged from ' + home + ', not from this copy'), last(r));
+  const tip = sh(t.root, ['rev-parse', 'main']);
+  const no = on(copy, 'merge');
+  assert.strictEqual(no.code, 1);
+  assert.match(last(no), /^PR: NOT MERGED - this runs from inside a copy.*tell the owner to ask for it in /);
+  assert.strictEqual(sh(t.root, ['rev-parse', 'main']), tip);
+  assert.match(last(on(home, 'merge')), /^PR: MERGED/);
+  assert.notStrictEqual(sh(t.root, ['rev-parse', 'main']), tip);
+
+  // The project moved: how a change lands cannot be read, and nothing is pushed on a guess.
+  fs.renameSync(home, home + '-moved');
+  assert.match(last(on(copy, ...openArgs(c))), /^PR: NOT DELIVERED - this product says its project is .*Do not deliver another way/);
 });

@@ -52,6 +52,12 @@ them all. A line starting with `Worktree:` says the change it names is in anothe
 folder is `<product repository>` in every command of the step (`--repo`) and in what you give
 each agent. The session does not move.
 
+In a session opened in a copy, the script speaks of the change of that copy and of no other. Work
+on nothing else there: a new change, the merge and the removal of a copy are for a session in the
+folder its lines name. A `Project:` line says where the specs, the handoffs and the record of the
+client are; what you write in them is committed there. When it says `Next: NONE` and there is no
+`Handoff:` line, ask the owner what the copy is for: a spec that waits may be of another change.
+
 One session can carry two changes. Then:
 
 - Every message about one of them opens with its name, so the owner never has to guess which.

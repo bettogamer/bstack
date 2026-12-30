@@ -86,10 +86,10 @@ function notice(context, big, said, doing = ON_PROMPT, setUp = true) {
 }
 
 // Does the session run in a project that is set up for bstack? The file is in the repository
-// the session is in.
+// the session is in, or in the project that repository is the product of.
 function usesBstack(cwd) {
   const here = typeof cwd === 'string' && cwd ? config.repoOf(cwd) : null;
-  return Boolean(here && config.setUp(here));
+  return Boolean(here && config.setUp(config.home(here, null, here)));
 }
 
 // The line the owner sees, apart from the agent's answer. Briefly, 2026-12-20: the agent put the
