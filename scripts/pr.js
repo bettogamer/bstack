@@ -47,6 +47,8 @@
 // less than the full check owes it, and so does one whose base moved meanwhile: the merged code
 // was never checked. It is paid by `check.js --full` on the base, before anything is published.
 // The base is left ahead of its remote: the push is the owner's to ask for.
+// The record of what the client said (client.js) is read before `open` and `merge`: with the marks
+// of a merge in it, or one id on two entries, nothing is delivered until it is settled there.
 // Every command takes --repo <dir>. Exit code: 0 when the command did what it was asked.
 
 const fs = require('fs');
@@ -63,6 +65,7 @@ const walks = require('./proof.js');
 const notes = require('./notes.js');
 const phases = require('./phase.js');
 const config = require('./lib/config.js');
+const client = require('./client.js');
 const copies = require('./lib/copies.js');
 
 const NEVER = ['main', 'master', 'production', 'prod', 'release', 'HEAD'];
@@ -716,6 +719,11 @@ function deliver(o, gh) {
   // leaves this machine and nothing is merged until it is the one the project asks for.
   const old = ['open', 'merge'].includes(o.command) ? config.behind(config.home(root), o.version) : null;
   if (old) return refused(o.command === 'open' ? 'NOT DELIVERED' : 'NOT MERGED', path.join(config.home(root), config.FILE) + ' asks for bstack ' + old.needs + ' or newer and this machine has ' + old.has + ': what the project wrote for a newer bstack is not read here, and a change could be delivered another way than the project says. ' + config.UPDATE + ' Do not deliver another way: tell the owner.');
+  // Two copies that wrote to the record of the client at once leave one id on two entries, or
+  // the marks of a merge: what this change cites would name two things. The other things `check`
+  // says of a record are older than this change and do not hold it.
+  const torn = ['open', 'merge'].includes(o.command) ? client.torn(client.read(config.home(root))) : [];
+  if (torn.length) return refused(o.command === 'open' ? 'NOT DELIVERED' : 'NOT MERGED', 'the record of the client in ' + config.home(root) + ' has one id on two entries, so what a change cites there names two things: ' + torn.join(' | ') + ' Settle it there first, run `client.js check`, and deliver again. Do not deliver another way: tell the owner.');
   if (o.command === 'open') return open(root, o, gh);
   if (o.command === 'watch') return watch(root, o, gh);
   if (o.command === 'checks') return every(root, gh);

@@ -659,6 +659,27 @@ test('nothing is delivered or merged from a bstack older than the one the projec
   assert.doesNotMatch(last(on('0.35.0', ...localArgs(t), '--dry-run')), /asks for bstack/);
 });
 
+// Two copies took the same next id; the merge was settled by hand with both entries under it, or
+// its marks were left in the file. `check` says more things of a record, and those are older.
+test('nothing is delivered or merged while the record of the client has one id on two entries', () => {
+  const t = setupLocal();
+  const on = (...args) => delivers.deliver(delivers.parseArgs(['--repo', t.root].concat(args)), noGh.gh);
+  const record = (text) => { fs.mkdirSync(path.join(t.root, 'docs', 'client'), { recursive: true }); fs.writeFileSync(path.join(t.root, 'docs', 'client', 'questions.md'), text); };
+  const entry = (id, q) => '## ' + id + '\nState: open\nQuestion: ' + q + '\nMeanwhile: x\n';
+  record('# What is still not known\n\n' + entry('Q-001', 'a?') + '\n' + entry('Q-002', 'b?') + '\n' + entry('Q-002', 'c?'));
+  let r = on(...localArgs(t));
+  assert.strictEqual(r.code, 1);
+  assert.match(last(r), /^PR: NOT DELIVERED - the record of the client in .* has one id on two entries.*Q-002: defined twice.*client\.js renumber --base.*tell the owner\.$/);
+  assert.match(last(on('merge', '--asked', 'merge it')), /^PR: NOT MERGED - the record of the client/);
+  assert.strictEqual(delivers.read(t.root), null);
+  record('# What is still not known\n\n' + entry('Q-001', 'a?') + '\n## Q-002\nState: open\n<<<<<<< HEAD\nQuestion: b?\n=======\nQuestion: c?\n>>>>>>> change\nMeanwhile: x\n');
+  assert.match(last(on(...localArgs(t))), /^PR: NOT DELIVERED - .*a merge left its marks in it/);
+  assert.doesNotMatch(last(on('watch')), /record of the client/);
+  // What else `check` says of a record does not hold a delivery: a state that is not one, here.
+  record('# What is still not known\n\n' + entry('Q-001', 'a?') + '\n## Q-002\nState: abierta\nQuestion: b?\n');
+  assert.doesNotMatch(last(on(...localArgs(t), '--dry-run')), /record of the client/);
+});
+
 test('a project that lands by a local merge delivers with nothing pushed and no pull request', () => {
   const t = setupLocal();
   assert.match(last(go(t, noGh, ...openArgs(t))), /NOT DELIVERED.*lands its changes by a local merge.*--remote has no meaning/);

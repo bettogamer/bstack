@@ -200,20 +200,28 @@ function citations(repo, prefixes) {
   return out;
 }
 
-function problems(book, also) {
+// What two copies that wrote at once leave in the record: the marks of a merge, and one id on
+// two entries. While it is there an id names two things, so nothing that cites the record is
+// delivered (pr.js asks this, and reads only the two files: no git, no citations).
+function torn(book, defined = new Map()) {
   const list = [];
-  const defined = new Map();
-  // A file with the marks of a merge says that and nothing else: what is read between them is
-  // two entries taken for one.
-  const sound = (kind) => (book[kind].marks ? [] : book[kind].blocks);
   for (const kind of ['said', 'questions']) {
     if (book[kind].marks) list.push(MARKS(book[kind].rel));
     for (const b of book[kind].blocks) {
       if (!defined.has(b.id)) defined.set(b.id, book[kind].rel);
       else if (!book[kind].marks) list.push(`${b.id}: defined twice (${defined.get(b.id)} and ${book[kind].rel})${defined.get(b.id) === book[kind].rel ? `; when two copies took it, ${RENUMBER}` : ''}`);
-      if (!book[kind].marks) for (const k of b.twice) list.push(`${b.id}: the line "${k}:" is written twice`);
     }
   }
+  return list;
+}
+
+function problems(book, also) {
+  const defined = new Map();
+  const list = torn(book, defined);
+  // A file with the marks of a merge says that and nothing else: what is read between them is
+  // two entries taken for one.
+  const sound = (kind) => (book[kind].marks ? [] : book[kind].blocks);
+  for (const kind of ['said', 'questions']) for (const b of sound(kind)) for (const k of b.twice) list.push(`${b.id}: the line "${k}:" is written twice`);
   for (const b of sound('said')) {
     if (!b.quote.some((q) => q.trim())) list.push(`${b.id}: no words of the client (a line that starts with ">")`);
     if (!b.fields.From) list.push(`${b.id}: no "From:", the file the words come from`);
@@ -663,4 +671,4 @@ if (require.main === module) {
   process.exit(code);
 }
 
-module.exports = { run, parse, render, read, nextId, problems, STATES, CITE };
+module.exports = { run, parse, render, read, nextId, problems, torn, STATES, CITE };
