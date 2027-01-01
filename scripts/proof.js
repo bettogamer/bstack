@@ -210,7 +210,7 @@ function start(root, o) {
       ? 'It was started from this copy: make sure it runs the code as it is now before you walk it.'
       : 'It is not this copy: what answers there is not the code of this change. Do not walk it, and do not stop it: wait for it to end, or tell the owner which program it is.'));
   }
-  lines.push.apply(lines, learned.lines(root, home));
+  lines.push.apply(lines, learned.lines(root, home, 'proof'));
   lines.push.apply(lines, config.forWork(config.home(root, o.project), ['acceptance-tester'].concat(reads.agents), { language: false }));
   return { code: 0, lines };
 }

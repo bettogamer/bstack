@@ -85,7 +85,7 @@ test('start pins the change, uncommitted and new files included, and leaves one 
   const opened = go(root, { command: 'start', base: 'main', criteria: criteriaFile() });
   assert.strictEqual(opened.code, 0);
   // Every reader is told where this change keeps what it found that the recipe lacks.
-  assert.ok(opened.lines.some((l) => l.startsWith('Learned: ' + path.join(root, 'docs', 'learned', 'feat.md') + ' (not written yet) - ')), opened.lines.join('\n'));
+  assert.ok(opened.lines.some((l) => l.startsWith('Learned: ' + path.join(root, 'docs', 'learned', 'feat.md') + ' (not written yet) - ') && l.includes('(`## review-<app>`)')), opened.lines.join('\n'));
   const r = run(root);
   assert.deepStrictEqual(r.files, ['app.test.ts', 'app.ts', 'new.ts']);
   assert.strictEqual(r.branch, 'feat');

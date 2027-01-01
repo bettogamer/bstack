@@ -19,8 +19,7 @@ You may also be given a `Standards:` line, a `Language:` line, a `Conventions:` 
 ## The slice
 
 1. Read the recipe whole and the spec whole. Then the files the `Learned:` lines name, when they
-   are there: what this change and others found that the recipe does not say yet. A file of
-   another change may name code this copy does not have. Read the commits before yours with `git show`: the
+   are there. Read the commits before yours with `git show`: the
    names and shapes they chose are now the ones to use. Read the code you will touch, by search.
    Read the file the `Standards:` line names, whole. Before you write, put the question of each
    rule to what you are about to build. A rule of the recipe wins over one of that file.

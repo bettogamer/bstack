@@ -281,7 +281,7 @@ test('start says the languages of the project and the model of the builder when 
   // The one line that differs is where the change keeps what it finds: in the project, when it is apart.
   const but = (all) => all.filter((l) => !l.startsWith('Learned:'));
   assert.deepStrictEqual(but(lines.slice(0, plain.length)), but(plain));
-  assert.ok(plain.some((l) => l.startsWith('Learned: ' + path.join(root, 'docs', 'learned', 'feat.md') + ' (not written yet) - what this change found that the recipes lack or have wrong.')), plain.join('\n'));
+  assert.ok(plain.some((l) => l.startsWith('Learned: ' + path.join(root, 'docs', 'learned', 'feat.md') + ' (not written yet) - what this change found that the recipes lack or have wrong.') && l.includes('(`## build-<app>`)')), plain.join('\n'));
   assert.ok(lines.some((l) => l.startsWith('Learned: ' + path.join(home, 'docs', 'learned', 'feat.md') + ' (not written yet)')), lines.join('\n'));
 });
 

@@ -60,11 +60,16 @@ function others(root, home) {
   return [...found.keys()].filter((n) => n !== own).sort().map((n) => found.get(n));
 }
 
-// What a `start` prints for whoever builds, reviews or walks the change of `root`.
-function lines(root, home) {
+// What a `start` prints for whoever builds, reviews or walks the change of `root`. `step` is the
+// recipe that start reads: build, review or proof.
+//
+// The line is read twice: by the session, when `start` prints it, and by each agent the session
+// gives it to. So it says who writes a gap, and not "write it": an agent that wrote the file
+// would leave it in the commit of its slice, or uncommitted under the walk.
+function lines(root, home, step) {
   const own = of(root, home);
   if (!own) return [];
-  const out = ['Learned: ' + own + (fs.existsSync(own) ? '' : ' (not written yet)') + ' - what this change ' + WHAT + '. It is read after the recipe. A gap an agent reports is written there, in one line under the name of its recipe (`## build-<app>`), and not in the recipe: a recipe is edited when a change lands.'];
+  const out = ['Learned: ' + own + (fs.existsSync(own) ? '' : ' (not written yet)') + ' - what this change ' + WHAT + '. Read it after the recipe. A gap of the recipe that an agent names in its report, or that the session finds, is written there at once, before the next agent reads it, by the session and never by an agent: one line under the name of its recipe (`## ' + (step || 'build') + '-<app>`), and the file committed alone, in the repository it is in. Not in the recipe: another change may be writing there, and a recipe is edited when a change lands. The owner is told in the report.'];
   const rest = others(root, home);
   if (rest.length) out.push('Learned: ' + rest.join(', ') + ' - what ' + (rest.length === 1 ? 'another change' : 'other changes') + ' found and the recipes do not say yet. Read ' + (rest.length === 1 ? 'it' : 'them') + ' too: ' + (rest.length === 1 ? 'it' : 'they') + ' may name code this copy does not have.');
   return out;

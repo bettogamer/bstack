@@ -43,9 +43,12 @@ test('with the project apart, each change keeps what it found in a file of the p
   const own = path.join(home, 'docs', 'learned', 'feat-export.md');
   assert.strictEqual(learned.of(a, home), own);
   assert.deepStrictEqual(learned.others(a, home), []);
-  let lines = learned.lines(a, home);
+  let lines = learned.lines(a, home, 'build');
   assert.strictEqual(lines.length, 1);
-  assert.strictEqual(lines[0], 'Learned: ' + own + ' (not written yet) - what this change found that the recipes lack or have wrong. It is read after the recipe. A gap an agent reports is written there, in one line under the name of its recipe (`## build-<app>`), and not in the recipe: a recipe is edited when a change lands.');
+  assert.strictEqual(lines[0], 'Learned: ' + own + ' (not written yet) - what this change found that the recipes lack or have wrong. Read it after the recipe. A gap of the recipe that an agent names in its report, or that the session finds, is written there at once, before the next agent reads it, by the session and never by an agent: one line under the name of its recipe (`## build-<app>`), and the file committed alone, in the repository it is in. Not in the recipe: another change may be writing there, and a recipe is edited when a change lands. The owner is told in the report.');
+  // The heading is the one of the recipe the step reads.
+  assert.ok(learned.lines(a, home, 'review')[0].includes('(`## review-<app>`)'));
+  assert.ok(learned.lines(a, home, 'proof')[0].includes('(`## proof-<app>`)'));
   put(own, FOUND);
   put(path.join(home, 'docs', 'learned', 'fix-prices.md'), FOUND);
   put(path.join(home, 'docs', 'learned', 'gone.md'), FOUND);
@@ -127,4 +130,26 @@ test('a file whose branch is gone is said in the folder that is never a copy, un
   assert.match(learned.left(home, product), /^Learned: docs\/learned\/feat-old\.md - what a change whose branch no longer exists found that the recipes lack or have wrong\. Pass it to the recipes in .*, delete the file, and commit the recipes and the deletion together\.$/);
   sh(product, ['branch', '-q', '-D', 'feat-a']);
   assert.match(learned.left(home, product), /^Learned: docs\/learned\/feat-a\.md, docs\/learned\/feat-old\.md - what changes whose branches no longer exist found/);
+});
+
+// The line of a `start` is in front of the session when it opens the step, and the session gives
+// it to each agent: what the file is, when it is read, and who writes a gap in it and how is in
+// the line. Four skills and five agents said it again each time they were loaded (docs/research
+// 68, H1). An agent keeps the one thing the line cannot tell it: that it reads those files.
+test('the skills and the agents do not say again what the `Learned:` line of a start says of itself', () => {
+  const read = (...at) => fs.readFileSync(path.join(__dirname, '..', ...at), 'utf8').replace(/\r\n/g, '\n');
+  const said = /do(?:es)?\s+not\s+say\s+yet|code\s+this\s+copy\s+does\s+not\s+have|under\s+the\s+name\s+of\s+its\s+recipe|`## \w+-<app>`|not\s+in\s+the\s+recipe|commit\s+(?:it|the\s+file)\s+alone|edited\s+when\s+(?:a|the)\s+change\s+lands/i;
+  const names = { 'build-from-spec': 2, 'code-review': 1, 'prove-it-works': 1, fix: 0 };
+  for (const [name, times] of Object.entries(names)) {
+    const skill = read('skills', name, 'SKILL.md');
+    assert.doesNotMatch(skill, said, name);
+    assert.strictEqual(skill.split('`Learned:`').length - 1, times, name + ' names the line ' + times + ' time(s): where an agent is given it, and where the report of an agent is read');
+    if (times) assert.match(skill, /What to do with (?:a|the) recipe gaps? [^.]*, the first `Learned:` line of\s+`start` says\./, name);
+  }
+  for (const name of ['builder', 'acceptance-tester', 'bug-hunter', 'spec-reviewer', 'standards-reviewer']) {
+    const agent = read('agents', name + '.md');
+    assert.doesNotMatch(agent, said, name);
+    assert.match(agent, /the\s+files\s+the\s+`Learned:`\s+lines(?:\s+of\s+`start`)?\s+name,\s+when\s+they\s+are\s+there\./, name + ' is told to read the files the lines name');
+    assert.match(agent, /\*\*recipe\s+gaps\*\*/, name + ' names the gaps of the recipe in its report: the session writes them');
+  }
 });

@@ -236,7 +236,7 @@ function start(root, o) {
   // Briefly, 2026-12-19: the first builder chose Spanish for the code, the others followed its
   // commits, and nobody had a rule to cite. Moving it to English took two phases.
   // What this change and the others found that the recipe does not say yet.
-  lines.push.apply(lines, learned.lines(root, config.home(root, o.project)));
+  lines.push.apply(lines, learned.lines(root, config.home(root, o.project), 'build'));
   lines.push.apply(lines, config.forWork(config.home(root, o.project), ['builder']));
   return { code: 0, lines };
 }
@@ -341,7 +341,7 @@ function fix(root, o) {
     : 'No criterion names a test, so nothing here will be seen failing: the ' + (inGame ? 'owner in the game' : 'walk') + ' is the only proof. Say so if a test could reproduce it.');
   const kind = tech.of(root);
   if (kind && fs.existsSync(knowledge(kind))) lines.push('Knowledge: ' + knowledge(kind) + ' - what ' + tech.WORDS[kind] + ' adds to a fix. Read it before the reproduction.');
-  lines.push.apply(lines, learned.lines(root, config.home(root, o.project)));
+  lines.push.apply(lines, learned.lines(root, config.home(root, o.project), 'build'));
   lines.push.apply(lines, config.forWork(config.home(root, o.project), []));
   return { code: 0, lines };
 }

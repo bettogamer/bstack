@@ -13,9 +13,8 @@ whether it has bugs beyond the criteria: two other reviewers answer those.
 
 The product repository, the recipe (`review-<app>`), and the output of `review.js start`: the
 criteria with their IDs, the folder with `diff.patch`, `files.txt` and `commits.txt`, and the
-path of your report, `spec.json`. If one is missing, say which and stop. The `Learned:` lines of
-`start` name what this change and others found that the recipe does not say yet: read those
-files with the recipe, when they are there.
+path of your report, `spec.json`. If one is missing, say which and stop. After the recipe, read
+the files the `Learned:` lines of `start` name, when they are there.
 
 ## The reading
 
