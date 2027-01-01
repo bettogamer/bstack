@@ -93,33 +93,13 @@ meanwhile, in a copy of its own. When it ends:
   failure is the owner's to hear about, with the log.
 - **WAITING**: run `watch` again.
 
-An `Apart:` line comes when another change is under way. If this session is in the middle of that
-one, what `watch` said is one message to the owner that opens with the name of the change it is
-about, and you go back to the step you were in. A RED is told the same way and not taken up: ask
-whether it goes now or when this step closes.
-
-**Where the change lands by a local merge** there is no pull request, and this step is the full
-check. A change closes on the quick check and the tests it wrote or edited, so this run is where a
-test of another part that the change broke is seen: the place the checks of a pull request had.
-When `open` prints `Full check: not green on this code yet`, start it in the background and give
-the owner the page meanwhile:
+**Where the change lands by a local merge** this step is the full check, and the `Full check:`
+line of `open` says when it starts and what a green one and a red one ask for. You may start it
+before that line, as soon as the walk closes: it is green for the code, whenever it ran.
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/check.js" --full --repo <product repository>
 ```
-
-You may start it as soon as the walk closes, before you write your part of the page: it is green
-for the code, whenever it ran. One at a time on the machine: when another copy is running its
-own, wait for that one to end. When it ends:
-
-- **Green**: one line to the owner. The merge is theirs to ask for.
-- **Red, and the change caused it** (a test of this change, or a test of another part it left
-  wrong): it goes back to `build-from-spec` as a slice, then the check of the change, the walk
-  and `open` again. The full check runs again on the new code.
-- **Red, in something the change does not touch** (a test that fails some of the time, a machine
-  that slept or was loaded): run it once more. A second failure is the owner's to hear about,
-  with the name of what failed. They may ask for the merge all the same, and only then:
-  `merge --owing-the-full-check "<their words>"` lands it and writes down that it is owed.
 
 When the owner asks how their pull requests stand, read them all once, without waiting:
 
@@ -153,54 +133,16 @@ in, runs the check and a new walk, and is delivered again.
 node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" landed --repo <product repository>
 ```
 
-A `Full check:` line says the change landed without the whole product checked with it in: a
-pull request delivered on the check of the change alone, or a fix on the quick check. It is
-written down as owed. Before the session ends, read it:
-
-```
-node "${CLAUDE_PLUGIN_ROOT}/scripts/pr.js" full-check --repo <product repository>
-```
-
-A change that landed by a local merge owes the full check when the owner asked for the merge
-before it was green, or when its base had moved: no run of GitHub pays it. `check.js --full` on
-the base pays it, once for every change that owes it, before anything is published. Say it is
-owed; do not run it after each change unless the owner asks or the recipe says to.
-
-A red one goes to the owner at once, with the name of what failed. One that has not ended, or
-that no run pays, is said to the owner as still owed; the `whats-next` skill brings it back.
-
-It writes a `Landed:` line into the spec. Commit that line where the spec lives, alone, now:
-it is the only thing that tells another copy of the project (another machine, a new clone)
-that this change is in. Never write the line by hand.
+Every line it prints says what it is about, what to do with it, and what to tell the owner and when:
+do that.
 
 Then what the recipe says comes after a merge: look at the deploy until the new code answers,
 tell the owner what is left on their side, clean the branch. After a one-way door, also look at what it changed where it is deployed, the way the
 recipe says to read it (the rows a migration rewrote: how many, and two of them by eye), and
 tell the owner what you saw.
 
-When `landed` printed a `Learned:` line, the change wrote down what it found that the recipes
-lack or have wrong, and now is when the recipes get it, in the folder the line names: there one
-change lands at a time, so nobody else is writing them. Read the file and each recipe it has a
-heading for. A line that serves any change goes into its recipe, in the part that speaks of the
-matter and not at the end. A line that only describes the code of this change stays out (the
-spec and the code hold it), and so does one the recipe says already. Tell the owner, in one line
-each, what stayed out. Delete the file, and commit the recipes and the deletion together.
-
-When `landed` printed a `Copy:` line, the change was built in a copy of its own. Once its lines
-are committed and what you started in it is stopped, remove it, from another folder:
-
-```
-node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree.js" remove --repo <the copy>
-```
-
-It keeps the records, and deletes the branch when no commit of it would be lost. When it says the
-copy stays, tell the owner why; never force it. A `Stacked:` line names the pull request that
-waited for this one: tell the owner it can merge now.
-
-When `landed` printed a `Plan:` line, the owner proved this phase in the game before the
-merge and its verdict is written: commit the plan, and skip the rest of this section.
-
-Otherwise, when the spec carries a `Phase:` line, the phase is built now and not before:
+When the spec carries a `Phase:` line and `landed` printed no `Plan:` line, the phase is built
+now and not before:
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" set <ID> built

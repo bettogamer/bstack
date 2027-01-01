@@ -520,7 +520,7 @@ function merged(stampOf) {
 test('a change the owner proved in the game lands with its phase verified: nobody asks them to look again', () => {
   const t = merged((tree) => ({ verdict: 'pass', tree, at: '2026-12-22T21:05:00.000Z', driver: 'pg', clients: ['forever'], script: { id: ID, title: 'P1: add a quest' }, met: ['C1'], notMet: [], na: [] }));
   assert.strictEqual(t.r.code, 0, t.r.lines.join('\n'));
-  assert.ok(t.r.lines.some((l) => /^Plan: P1 is verified in .*plan\.md\. The owner proved it in the game on forever before the merge, .* do not ask them to look at this phase again\.$/.test(l)), t.r.lines.join('\n'));
+  assert.ok(t.r.lines.some((l) => /^Plan: P1 is verified in .*plan\.md\. The owner proved it in the game on forever before the merge, .* commit the plan, do not set the phase to built, and do not ask them to look at this phase again\.$/.test(l)), t.r.lines.join('\n'));
   const plan = t.plan();
   assert.deepStrictEqual(plan.phases.map((p) => p.state), ['verified', 'planned']);
   assert.deepStrictEqual(plan.verdicts, [{ date: '2026-12-22', phase: 'P1', client: 'forever', verdict: 'pass - proven in the game before the merge (' + ID + ')', commit: t.sha.slice(0, 7) }]);

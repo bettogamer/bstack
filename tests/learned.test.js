@@ -98,7 +98,7 @@ test('a change that landed or was dropped says where what it found goes, and one
   assert.strictEqual(learned.after(a, home, 'feat/export', 'landed'), null);
   const file = path.join(home, 'docs', 'learned', 'feat-export.md');
   put(file, FOUND);
-  const fold = 'Pass it to the recipes in ' + home + ', where one change at a time does it: each line that serves any change goes into the recipe its heading names, where that recipe speaks of the matter. What only describes the code of this change stays out (the spec and the code hold it), and so does what the recipe says already. Tell the owner in one line what stayed out';
+  const fold = 'Pass it to the recipes in ' + home + ', where one change at a time does it: each line that serves any change goes into the recipe its heading names, where that recipe speaks of the matter and not at its end. What only describes the code of this change stays out (the spec and the code hold it), and so does what the recipe says already. Tell the owner, in one line each, what stayed out';
   assert.strictEqual(learned.after(a, home, 'feat/export', 'landed'), 'Learned: ' + file + ' - what "feat/export" found that the recipes lack or have wrong. The change landed. ' + fold + ', delete the file, and commit the recipes and the deletion together.');
   assert.strictEqual(learned.after(a, home, 'feat/export', 'dropped'), 'Learned: ' + file + ' - what "feat/export" found that the recipes lack or have wrong. The change was dropped, and what it found may still hold. ' + fold + ', delete the file, and commit the recipes and the deletion together.');
 

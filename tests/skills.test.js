@@ -58,7 +58,7 @@ const CEILING = {
   'fix': 8200,
   'investigate': 3800,
   'learn-from-mistakes': 3800,
-  'open-pr': 11600,
+  'open-pr': 7900,
   'pause-safely': 3800,
   'plan-milestone': 4200,
   'prove-it-works': 9200,

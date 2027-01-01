@@ -323,7 +323,7 @@ test('it merges only the commit it delivered, with green checks, and lands when 
   const done = go(t, fake, 'landed', '--mirror', 'client');
   assert.strictEqual(done.code, 0, done.lines.join('\n'));
   assert.match(done.lines[0], /LANDED - .*is in "fork\/main"/);
-  assert.match(done.lines[1], /^Spec: .* now carries a `Landed:` line/);
+  assert.match(done.lines[1], /^Spec: .* now carries a `Landed:` line\. Commit it where the spec lives, alone and now: .*\(another machine, a new clone\) knows this change is in\. Never write it by hand\.$/);
   assert.match(done.lines[2], /Mirror: "client\/main" is up to date/);
   assert.ok(!done.lines.some((l) => l.startsWith('Learned:')), 'the change wrote down nothing it found');
   assert.strictEqual(go(t, fake, '--status').code, 0);
@@ -476,8 +476,8 @@ test('`landed` names the pull request that waited for this one, and the copy to 
   fake.s.pr = { number: 7, state: 'MERGED', url: 'https://github.com/acme/shop/pull/7', headRefOid: sha, mergeCommit: { oid: sha } };
   const r = delivers.deliver(delivers.parseArgs(['--repo', dir, 'landed']), fake.gh);
   assert.strictEqual(r.code, 0, r.lines.join('\n'));
-  assert.ok(r.lines.some((l) => l.startsWith('Stacked: https://github.com/acme/shop/pull/8 ("labels", in ' + up + ') was opened against this branch')), r.lines.join('\n'));
-  assert.ok(r.lines.some((l) => l.startsWith('Copy: ') && l.includes('`worktree.js remove --repo ' + dir + '`')), r.lines.join('\n'));
+  assert.ok(r.lines.some((l) => l.startsWith('Stacked: https://github.com/acme/shop/pull/8 ("labels", in ' + up + ') was opened against this branch and waited for it: tell the owner it can merge now. Its `merge` moves it to "main" when they ask.')), r.lines.join('\n'));
+  assert.ok(r.lines.some((l) => l.startsWith('Copy: ') && l.includes('`worktree.js remove --repo ' + dir + '`, run from another folder,') && l.endsWith('When it says the copy stays, tell the owner why, and never force it.')), r.lines.join('\n'));
 });
 
 // Audit of 2026-12-23: nothing kept the commit the pull request below was at when the one on top
@@ -718,7 +718,7 @@ test('a project that lands by a local merge delivers with nothing pushed and no 
   fs.writeFileSync(path.join(t.root, 'docs', 'learned', 'feat.md'), '## build-shop\n\n- the export is read with `node:fs`\n');
   const l = go(t, noGh, 'landed', '--mirror', 'fork');
   assert.strictEqual(l.code, 0, l.lines.join('\n'));
-  assert.match(l.lines.join('\n'), /\nLearned: .*docs.learned.feat\.md - what "feat" found that the recipes lack or have wrong\. The change landed\. Pass it to the recipes in .*each line that serves any change.*delete the file, and commit the recipes and the deletion together\.\n/);
+  assert.match(l.lines.join('\n'), /\nLearned: .*docs.learned.feat\.md - what "feat" found that the recipes lack or have wrong\. The change landed\. Pass it to the recipes in .*each line that serves any change.*where that recipe speaks of the matter and not at its end\..*Tell the owner, in one line each, what stayed out, delete the file, and commit the recipes and the deletion together\.\n/);
   assert.match(l.lines[0], /PR: LANDED - local merge [0-9a-f]{8} of "feat" is in "main"/);
   assert.match(l.lines.join('\n'), /Mirror: "fork\/main" is 3 commit\(s\) behind/);
   assert.match(last(l), /Nothing was pushed/);
@@ -783,7 +783,7 @@ test('a change delivered by a local merge on its own tests is merged once the fu
   changeStamp(t);
   const r = go(t, noGh, ...localArgs(t));
   assert.strictEqual(r.code, 0, r.lines.join('\n'));
-  assert.match(r.lines[1], /^Full check: not green on this code yet: what is recorded for this code is the check of the change, and the full check did not run\. Every change gets one run of the whole product, at its delivery: start `check\.js --full --repo .*` in the background now, and go on\. `merge` is refused until it is green on this code\./);
+  assert.match(r.lines[1], /^Full check: not green on this code yet: what is recorded for this code is the check of the change, and the full check did not run\. Every change gets one run of the whole product, at its delivery: start `check\.js --full --repo .*` in the background now, unless this session already started one that has not ended, and go on\. One at a time on the machine: when another copy is running its own, wait for that one to end\. `merge` is refused until it is green on this code\. When it ends green, say so to the owner in one line: the merge is theirs to ask for\. Red for something the change caused \(a test of its own, or one of another part it left wrong\): it goes back to `build-from-spec` as a slice, and it is delivered again\. Red for something it does not touch \(.*\): run it once more; a second failure is told to the owner, with the name of what failed, and only if they ask for the merge all the same does `merge --owing-the-full-check "<their words>"` land it\.$/);
   assert.strictEqual(delivers.read(t.root).checked, 'change');
   assert.match(fs.readFileSync(path.join(path.dirname(delivers.file(t.root)), 'pr-body.md'), 'utf8'), /\n- Check: green check of the change recorded .*\n- Full check: it had not run on this code when this page was written\. It runs once for each change, at its delivery, and the merge waits for it\.\n/);
 
@@ -903,4 +903,17 @@ test('a change of which no criterion is seen in the application is delivered wit
   assert.match(r.lines.join('\n'), /- Proof: none\. No criterion of this change is seen in the application: the approved spec says a test proves every one\./);
   const started = walks.walk(walks.parseArgs(['start', '--criteria', t.spec, '--repo', t.root]));
   assert.match(started.lines.join('\n'), /BLOCKED - no criterion of .* is proven by a walk: every one names a test, so there is nothing to walk and this change needs no walk/);
+});
+
+// The lines of the script are in front of the session when what they speak of happens, with the
+// skill open or closed: what to do with a line and what to tell the owner is in the line. The
+// skill explained eight of them again, 59 of its 215 lines, each time it opened (docs/research
+// 68, H1).
+test('the open-pr skill does not say again what a line of the script says of itself', () => {
+  const skill = fs.readFileSync(path.join(__dirname, '..', 'skills', 'open-pr', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  for (const name of ['Copy', 'Learned', 'Apart', 'Spec', 'Landed', 'Mirror', 'Note']) assert.ok(!skill.includes('`' + name + ':`'), name);
+  assert.doesNotMatch(skill, /`landed` printed a|A `Full check:` line|`Full check: |full-check|\*\*Green\*\*|\*\*Red, /);
+  assert.strictEqual(skill.split('`Full check:`').length - 1, 1, 'the skill names the line once, where it says who says it');
+  assert.match(skill, /the `Full check:`\s+line of `open` says when it starts and what a green one and a red one ask for\./);
+  assert.match(skill, /\nEvery line it prints says what it is about, what to do with it, and what to tell the owner and when:\ndo that\.\n/);
 });

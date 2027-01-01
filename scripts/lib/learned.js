@@ -71,7 +71,7 @@ function lines(root, home) {
 }
 
 // How what a change found reaches the recipes. `deletes` says the file is in `at` and goes in the same commit.
-const fold = (at, deletes) => 'Pass it to the recipes in ' + at + ', where one change at a time does it: each line that serves any change goes into the recipe its heading names, where that recipe speaks of the matter. What only describes the code of this change stays out (the spec and the code hold it), and so does what the recipe says already. Tell the owner in one line what stayed out' +
+const fold = (at, deletes) => 'Pass it to the recipes in ' + at + ', where one change at a time does it: each line that serves any change goes into the recipe its heading names, where that recipe speaks of the matter and not at its end. What only describes the code of this change stays out (the spec and the code hold it), and so does what the recipe says already. Tell the owner, in one line each, what stayed out' +
   (deletes ? ', delete the file, and commit the recipes and the deletion together.' : ', and commit the recipes.');
 
 // The line for the change of `branch`, built in `root`, once it landed (pr.js) or was dropped

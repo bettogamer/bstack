@@ -88,7 +88,7 @@ The file of an addon, as `setup.js` writes it for one that is registered in Prov
 
 **Models.** Three layers, and the last one that names a model wins: the default (`fable` for the session of `write-spec`, `opus` for the session of `build-from-spec`, and the model each agent names in its own file), the file of the person (`~/.claude/bstack.json`, for all their projects) and the file of the project. `setup.js models` prints the table of who names each one; `models --user spec=opus` and `models --project builder=sonnet` write, and an empty value removes. The `Model:` line of `next.js` names a second model, the next one down of `fable`, `opus`, `sonnet`, `haiku`, for the day the first is not available: bstack cannot see a quota, so it tells the person what to change to. An agent takes `inherit` to run on the model of the session. When somebody changed the model of an agent, the `start` of its step prints a `Launch:` line and the agent that hands out the work passes that model. Only the defaults are tested: no measurement compares what a reader finds or a builder builds on another model.
 
-## The tools (v0.42.4)
+## The tools (v0.42.5)
 
 | Piece | Kind | What it does |
 |---|---|---|
@@ -256,7 +256,7 @@ Two agents came with it. They carry no project context of their own: each reads 
 
 `inspect` is gone: a screen of an addon is read by `screen-reviewer`, on `opus` unless `setup.js models` names another. An addon the test bench does not know keeps the check, the two agents and `fix`; a proof in the game needs it registered in ProvingGrounds.
 
-## The steps of a change (v0.42.4)
+## The steps of a change (v0.42.5)
 
 The steps act in a git repository of a technology bstack knows (`scripts/lib/tech.js`): a web project, whose root `package.json` declares a `check` or a `check:full` script, or a World of Warcraft addon, which has a `.toc` of its own.
 

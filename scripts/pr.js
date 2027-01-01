@@ -307,7 +307,7 @@ function openLocal(root, o) {
   const lines = ['PR: READY - ' + name + ' in ' + folder(root) + ' waits for the owner. Nothing was pushed and no pull request was opened: this project lands its changes by a local merge. The page is ' + bodyFile + '.'];
   lines.push(whole.ok
     ? 'Full check: green on this code (' + whole.why + '). `merge` asks for nothing more.'
-    : 'Full check: not green on this code yet: ' + whole.why + '. Every change gets one run of the whole product, at its delivery: start `check.js --full --repo ' + folder(root) + '` in the background now, and go on. `merge` is refused until it is green on this code. A red one the change caused goes back to be fixed with a test that fails first; one it did not cause is told to the owner, with what failed.');
+    : 'Full check: not green on this code yet: ' + whole.why + '. Every change gets one run of the whole product, at its delivery: start `check.js --full --repo ' + folder(root) + '` in the background now, unless this session already started one that has not ended, and go on. One at a time on the machine: when another copy is running its own, wait for that one to end. `merge` is refused until it is green on this code. When it ends green, say so to the owner in one line: the merge is theirs to ask for. Red for something the change caused (a test of its own, or one of another part it left wrong): ' + (g.fix ? 'it goes back to `fix`, with a test that fails first' : 'it goes back to `build-from-spec` as a slice') + ', and it is delivered again. Red for something it does not touch (a test that fails some of the time, a machine that slept or was loaded): run it once more; a second failure is told to the owner, with the name of what failed, and only if they ask for the merge all the same does `merge --owing-the-full-check "<their words>"` land it.');
   if (behind > 0) lines.push('Note: "' + o.base + '" is ' + behind + ' commit(s) ahead of where this branch started. It merges without conflicts, and no check ran on the merged code: the full check is owed once it lands.');
   lines.push('Next: tell the owner, in one message: the title, and the "For you" part of the page. The merge is theirs to ask for; there is nothing to watch.' + mergedFrom(root, o) + ' Another change can start now, in a copy of its own (`worktree.js add`).');
   return { code: 0, lines };
@@ -616,7 +616,7 @@ function phaseVerdict(root, d, now) {
     const date = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
     const row = { date, phase: id, client: on, verdict: 'pass - proven in the game before the merge (' + stamp.script.id + ')', commit: String(d.sha).slice(0, 7) };
     fs.writeFileSync(file, phases.withVerdictRow(plan, phases.withState(plan, id, 'verified'), row).join(plan.eol));
-    return 'Plan: ' + id + ' is verified in ' + file + '. The owner proved it in the game on ' + on + ' before the merge, on the code that landed, and that proof is its verdict: commit the plan, and do not ask them to look at this phase again.';
+    return 'Plan: ' + id + ' is verified in ' + file + '. The owner proved it in the game on ' + on + ' before the merge, on the code that landed, and that proof is its verdict: commit the plan, do not set the phase to built, and do not ask them to look at this phase again.';
   }
   return null;
 }
@@ -650,7 +650,7 @@ function landed(root, o, gh) {
   write(root, d);
   const marked = d.specFile ? specs.markLanded(d.specFile, d.landedAt.slice(0, 10), d.url) : false;
   const lines = ['PR: LANDED - ' + d.url + ' is in "' + baseRef + '" as ' + commit.slice(0, 8) + '.'];
-  if (marked) lines.push('Spec: ' + d.specFile + ' now carries a `Landed:` line. Commit it where the spec lives: that line is how every other copy of the project knows this change is in.');
+  if (marked) lines.push('Spec: ' + d.specFile + ' now carries a `Landed:` line. Commit it where the spec lives, alone and now: that line is how every other copy of the project (another machine, a new clone) knows this change is in. Never write it by hand.');
   // The whole product was never checked with this change in it: somebody has to look, now.
   if (d.local && (d.checked === checks.CHANGE || d.checked === QUICK || d.moved)) {
     const on = d.checked === checks.CHANGE || d.checked === QUICK ? d.checked : 'moved';
@@ -671,12 +671,12 @@ function landed(root, o, gh) {
   for (const t of onTop(root, d.branch, d.sha)) {
     lines.push(t.moved
       ? t.said + ' Its `merge` is refused until it holds them: merge "' + baseRef + '" into its branch, then the check and a new walk, and it is delivered again.'
-      : 'Stacked: ' + t.k.url + ' ("' + t.k.branch + '", in ' + folder(t.dir) + ') was opened against this branch and waited for it. Its `merge` moves it to "' + d.base + '" now, when the owner asks.');
+      : 'Stacked: ' + t.k.url + ' ("' + t.k.branch + '", in ' + folder(t.dir) + ') was opened against this branch and waited for it: tell the owner it can merge now. Its `merge` moves it to "' + d.base + '" when they ask.');
   }
   // What the change found that the recipes lack goes to them now, and not before.
   const found = learned.after(root, config.home(root), d.branch, 'landed');
   if (found) lines.push(found);
-  if (!copies.isMain(root)) lines.push('Copy: once the lines above are committed where they live, `worktree.js remove --repo ' + folder(root) + '` removes this copy and its branch and keeps its records. Stop first what you started in it (a server, a watcher).');
+  if (!copies.isMain(root)) lines.push('Copy: once the lines above are committed where they live, `worktree.js remove --repo ' + folder(root) + '`, run from another folder, removes this copy and its branch and keeps its records. Stop first what you started in it (a server, a watcher). When it says the copy stays, tell the owner why, and never force it.');
   lines.push(d.local
     ? 'Next: what the recipe says comes after a merge. Nothing was pushed: "' + d.base + '" of this machine holds the change and its remote does not, until the owner asks for the push.'
     : 'Next: what the recipe says comes after a merge (the deploy to look at, the branch to clean). The merged code is deployed code only when you have seen it answer.');

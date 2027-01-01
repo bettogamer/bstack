@@ -196,6 +196,25 @@ test('a fix is delivered on its quick check and one reader, and the page opens w
   assert.match(page, /- Proof: none\./);
 });
 
+// The line of `open` says where a red full check goes back to: for a fix, to this route and not
+// to a slice of a spec it never had.
+test('a fix that lands by a local merge is told that a red full check it caused goes back to the fix route', () => {
+  const root = setup();
+  writeJson(path.join(root, '.claude', 'bstack.json'), { land: 'local-merge' });
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'chore: land by a local merge']);
+  open(root);
+  fixed(root);
+  stamp(root, checks.QUICK);
+  assert.strictEqual(go(root, 'close').code, 0);
+  oneReader(root);
+  const own = path.join(tmp('bstack-fix-own-'), 'own.md');
+  fs.writeFileSync(own, OWN);
+  const r = delivers.deliver(delivers.parseArgs(['open', '--repo', root, '--base', 'main', '--title', 'fix: refuse a big sheet', '--body', own]), () => { throw new Error('gh was called'); });
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.match(r.lines[1], /^Full check: not green on this code yet: .*Red for something the change caused \(.*\): it goes back to `fix`, with a test that fails first, and it is delivered again\. Red for something it does not touch/);
+});
+
 test('next reads a fix in progress and names the step', () => {
   const root = setup();
   const at = () => nexts.next({ repo: root }).lines;
