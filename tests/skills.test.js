@@ -27,6 +27,21 @@ test('a description says when the skill is used before anything else', () => {
   for (const s of skills) assert.match(s.description, /^Use when\b/, s.name + ' starts with what opens it');
 });
 
+// The list cut three of them again on 2027-01-01, at character 177: what `record-decision` is not
+// for was lost, and half of what was left in each said again what the skill is (docs/research
+// 68, H3). In those three the sentence that says when fits before the cut, with nothing after it
+// but what the skill is not for.
+const CUT_AT = 175;
+test('a description the list of skills cut says when it is used before the cut, and then only what it is not for', () => {
+  for (const name of ['plan-milestone', 'record-decision', 'run-checks']) {
+    const [when, ...rest] = skills.find((s) => s.name === name).description.split(/(?<=\.) /);
+    assert.ok(when.length <= CUT_AT, name + ' says when it is used in ' + when.length + ' characters, and a list cuts it near ' + CUT_AT + ': shorten that sentence, do not raise the number');
+    for (const s of rest) assert.match(s, /^Not for\b/, name + ': after when it is used, a description says only what the skill is not for; what it is, its first paragraph says');
+  }
+  const first = skills.find((s) => s.name === 'record-decision').description.split(/(?<=\.) /).slice(0, 2).join(' ');
+  assert.ok(first.length <= CUT_AT, 'record-decision says when and the first thing it is not for in ' + first.length + ' characters');
+});
+
 test('a skill only the owner opens says so, and the others can be opened by the model', () => {
   const byName = skills.filter((s) => /^disable-model-invocation: true$/m.test(s.front)).map((s) => s.name).sort();
   assert.deepStrictEqual(byName, ['learn-from-mistakes', 'setup-project']);
@@ -45,10 +60,10 @@ const CEILING = {
   'learn-from-mistakes': 3800,
   'open-pr': 11600,
   'pause-safely': 3800,
-  'plan-milestone': 4400,
+  'plan-milestone': 4200,
   'prove-it-works': 9200,
-  'record-decision': 3800,
-  'run-checks': 4200,
+  'record-decision': 3500,
+  'run-checks': 4100,
   'screen-review': 4600,
   'setup-project': 4400,
   'whats-next': 10000,

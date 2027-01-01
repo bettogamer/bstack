@@ -1,6 +1,6 @@
 ---
 name: plan-milestone
-description: Use when the owner wants to think about what to build next, brings an idea or a feature that needs more than one session, asks to plan or scope a milestone, or when an existing plan must be re-cut or changed after it was signed. The procedure for turning an idea into a signed milestone plan, cut into phases the owner can watch working.
+description: Use when the owner wants to think about what to build next, brings an idea or feature too big for one session, asks to plan a milestone, or a signed plan must change.
 ---
 
 # Plan

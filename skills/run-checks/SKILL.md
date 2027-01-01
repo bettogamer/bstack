@@ -1,6 +1,6 @@
 ---
 name: run-checks
-description: Use when code was edited and before a commit, a review, a proof or a pull request, or when the owner says "check", "corre los checks", "pasa la cadena", "run the checks" or "ready check". Runs the check of the project with one script, whatever its technology, and records which code passed it.
+description: Use when code was edited and before a commit, a review, a proof or a pull request, or the owner says "check", "corre los checks", "pasa la cadena" or "ready check".
 ---
 
 # Run the checks
