@@ -444,7 +444,7 @@ function withHandoff(o, r) {
     const keeper = r.copy && samePath(place.here, place.product) ? r.copy.dir : place.here;
     const note = branch ? handoffs.of(keeper, branch) : null;
     const at = note ? handoffs.writtenAt(keeper, note) : null;
-    if (at) line = 'Handoff: ' + (keeper === place.here && !place.apart ? note.shown : note.file) + ' (' + at + ') - the session before left it for "' + branch + '". Read it before the step: what the owner said that no file holds, what waits for their answer, what was not verified and what to know before touching.';
+    if (at) line = 'Handoff: ' + (keeper === place.here && !place.apart ? note.shown : note.file) + ' (' + at + ') - the session before left it for "' + branch + '". Read it before the step: what the owner said that no file holds, what waits for their answer (ask it first), what was not verified and what to know before touching.';
     // No record holds work the owner agreed to and nobody opened: the note names it (pause.js).
     const agreed = at && r.lines.some((l) => l.startsWith('Next: NONE')) ? handoffs.agreedIn(handoffs.firstLineOf(note)) : null;
     if (agreed && handoffs.isSkill(agreed.step, place.here)) {
@@ -452,7 +452,7 @@ function withHandoff(o, r) {
         + (handoffs.movedSince(keeper, note, place.product) ? '; "' + branch + '" got commits after the note was written, so see first that it was not done since.' : '.');
     }
     const left = place.copy ? [] : handoffs.orphans(place.here, place.product);
-    if (left.length) gone = 'Handoff: ' + left.join(', ') + ' - the note' + (left.length === 1 ? '' : 's') + ' of ' + (left.length === 1 ? 'a branch' : 'branches') + ' that no longer exist' + (left.length === 1 ? 's' : '') + '. Read what still waits for the owner, then delete the file in a commit: git keeps it.';
+    if (left.length) gone = 'Handoff: ' + left.join(', ') + ' - the note' + (left.length === 1 ? '' : 's') + ' of ' + (left.length === 1 ? 'a branch' : 'branches') + ' that no longer exist' + (left.length === 1 ? 's' : '') + '. Read what still waits for the owner and tell them, then delete the file in a commit: git keeps it.';
     found = place.copy ? null : learned.left(place.here, place.product);
   } catch (_) { return r; }
   if (!line && !gone && !found) return r;
@@ -474,7 +474,7 @@ function withHandoff(o, r) {
 // 2026-12-24: the line came out in every session for two days and the owner never heard it,
 // because it was to be told "when nothing is under way" and something always was. The line
 // itself now says when it is told: once, at the end of the first answer, whatever is under way.
-const TELL_COPIES = 'Tell the owner in one line at the end of your first answer of this session, whatever it is for: nothing removes them until they say so.';
+const TELL_COPIES = 'Tell the owner in one line at the end of your first answer of this session, whatever it is for: how many, since when and the command that removes them. Remove them only when they say so: what git ignores in a copy goes with it.';
 // The full check that changes which landed still owe (lib/owed.js). It is said in every session,
 // whatever is under way: the run a merge starts ends after the session that merged has moved on.
 function withOwed(o, r) {
@@ -486,7 +486,7 @@ function withOwed(o, r) {
     const debts = owed.read(place.product);
     if (!debts.length) return r;
     const since = debts.map((d) => String(d.at || '').slice(0, 10)).filter(Boolean).sort()[0];
-    line = 'Full check: owed for ' + debts.length + ' change' + (debts.length === 1 ? '' : 's') + ' that landed without it' + (since ? ', ' + (debts.length === 1 ? '' : 'the oldest ') + 'since ' + since : '') + ': ' + debts.map(owed.named).join(', ') + '. `pr.js full-check --repo ' + place.product + '` reads whether it ran green since. Run it now, and tell the owner what it says in one line at the end of your first answer of this session, whatever it is for.';
+    line = 'Full check: owed for ' + debts.length + ' change' + (debts.length === 1 ? '' : 's') + ' that landed without it' + (since ? ', ' + (debts.length === 1 ? '' : 'the oldest ') + 'since ' + since : '') + ': ' + debts.map(owed.named).join(', ') + '. `pr.js full-check --repo ' + place.product + '` reads whether it ran green since. Run it now, and tell the owner what it says in one line at the end of your first answer of this session, whatever it is for. Do not run the full check itself to pay it unless they ask.';
   } catch (_) { return r; }
   const i = r.lines.findIndex((l) => l.startsWith('Also:'));
   const at = i === -1 ? r.lines.length : i;
@@ -525,7 +525,7 @@ function said(o, r) {
   // Said first and in every session, as a version that is behind is: nothing is delivered until it is settled.
   const link = config.linked(place.here);
   if (link) return Object.assign({}, r, { behind: true, lines: ['Project: LOST - ' + place.here + ' says its project is ' + link.dir + ', and ' + link.why + ': nothing the project wrote is read here. Tell the owner before anything else. `setup.js --write`, run in the project where it is now, settles it. Until then `pr.js` delivers and merges nothing from here.'].concat(r.lines) });
-  const line = 'Setup: ' + place.here + ' has no ' + config.FILE + ', so bstack says nothing when a session opens here and holds no pull request of it to a check, a review and a proof. `/bstack:setup-project` writes the file.';
+  const line = 'Setup: ' + place.here + ' has no ' + config.FILE + ', so bstack says nothing when a session opens here and holds no pull request of it to a check, a review and a proof. `/bstack:setup-project` writes the file. Tell the owner in one line: the command is theirs to type.';
   return Object.assign({}, r, { setUp: false, lines: r.lines.concat([line]) });
 }
 
@@ -537,7 +537,7 @@ function withVersion(o, r) {
   try { place = locate(o.repo); } catch (_) { place = null; }
   const b = place && place.setUp ? config.behind(place.here, o.version) : null;
   if (!b) return r;
-  const line = 'Version: BEHIND - ' + path.join(place.here, config.FILE) + ' asks for bstack ' + b.needs + ' or newer and this machine has ' + b.has + ': what the project wrote for a newer bstack is not read here. Tell the owner before anything else. ' + config.UPDATE + ' Until then `pr.js` delivers and merges nothing from here; building, reviewing and proving go on.';
+  const line = 'Version: BEHIND - ' + path.join(place.here, config.FILE) + ' asks for bstack ' + b.needs + ' or newer and this machine has ' + b.has + ': what the project wrote for a newer bstack is not read here. Tell the owner before anything else. ' + config.UPDATE + ' Updating is theirs to do. Until then `pr.js` delivers and merges nothing from here; building, reviewing and proving go on. Do not lower `minimumVersion` and do not deliver another way.';
   return Object.assign({}, r, { behind: true, lines: [line].concat(r.lines) });
 }
 
@@ -649,7 +649,7 @@ function route(o) {
   if (copies.length) {
     const c = copies[0];
     const rest = waiting(place, product, leftSpec.concat(copySpecs)).slice(0, ALSO).map((w) => 'Also: ' + w.file + ' (' + w.kind + ').');
-    return { code: 0, flight: true, copy: { dir: c.dir, branch: c.live.branch }, lines: c.live.lines.concat([c.live.next, 'Worktree: this change is in ' + c.dir + ', and this is ' + path.resolve(product) + '. Its records are in that copy: every script and every agent of the step takes `--repo ' + c.dir + '`, and the session stays where it is.'],
+    return { code: 0, flight: true, copy: { dir: c.dir, branch: c.live.branch }, lines: c.live.lines.concat([c.live.next, 'Worktree: this change is in ' + c.dir + ', and this is ' + path.resolve(product) + '. Its records are in that copy: every script of the step takes `--repo ' + c.dir + '`, every agent is given that folder as the product repository, and the session stays where it is.'],
       model(place, c.live.next), planLines, c.live.also, copies.slice(1).map(alsoCopy), held, rest) };
   }
   // Nothing being built here, as far as this copy knows. The records of a change stay in the

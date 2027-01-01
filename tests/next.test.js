@@ -355,7 +355,7 @@ test('a project that asks for a newer bstack than the one on the machine is told
   for (const version of ['0.35.0', '1.2.0']) assert.ok(!nexts.next({ repo: t.home, version }).lines.some((l) => l.startsWith('Version:')));
   const r = nexts.next({ repo: t.home, version: '0.34.0' });
   assert.strictEqual(r.behind, true);
-  assert.match(r.lines[0], /^Version: BEHIND - .*bstack\.json asks for bstack 0\.35\.0 or newer and this machine has 0\.34\.0.*`pr\.js` delivers and merges nothing from here/);
+  assert.match(r.lines[0], /^Version: BEHIND - .*bstack\.json asks for bstack 0\.35\.0 or newer and this machine has 0\.34\.0.*Updating is theirs to do\. Until then `pr\.js` delivers and merges nothing from here; building, reviewing and proving go on\. Do not lower `minimumVersion` and do not deliver another way\.$/);
   assert.match(nextLine(r), /^Next: write-spec - /);
 
   // The hook says it with nothing under way, and says nothing in a project that asks for no version.
@@ -616,7 +616,7 @@ test('a project with no file gets an answer and one line that says so, and nothi
   let r = at(alone);
   assert.strictEqual(r.flight, true);
   assert.strictEqual(r.setUp, false);
-  assert.match(r.lines[r.lines.length - 1], /^Setup: .* has no \.claude\/bstack\.json, so bstack says nothing when a session opens here and holds no pull request of it to a check, a review and a proof\. `\/bstack:setup-project` writes the file\.$/);
+  assert.match(r.lines[r.lines.length - 1], /^Setup: .* has no \.claude\/bstack\.json, so bstack says nothing when a session opens here and holds no pull request of it to a check, a review and a proof\. `\/bstack:setup-project` writes the file\. Tell the owner in one line: the command is theirs to type\.$/);
   assert.strictEqual(hook.notice(alone), null);
   writeJson(path.join(alone, '.claude', 'bstack.json'), {});
   r = at(alone);
@@ -644,6 +644,7 @@ test('a change built in a worktree is seen from the main checkout, with the fold
   assert.match(r.lines[0], new RegExp('^Change: "feat" in ' + dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ', spec '));
   assert.match(nextLine(r), /^Next: code-review/);
   assert.ok(r.lines.some((l) => l.startsWith('Worktree: this change is in ' + dir + ', and this is ' + t.product)), r.lines.join('\n'));
+  assert.ok(r.lines.some((l) => l.endsWith('every script of the step takes `--repo ' + dir + '`, every agent is given that folder as the product repository, and the session stays where it is.')), r.lines.join('\n'));
   assert.ok(!r.lines.some((l) => /01-export\.md \(approved\)/.test(l)), 'the spec being built there is not offered as waiting');
   assert.match(hook.notice(t.home), /Worktree: this change is in/);
   // From inside the worktree nothing changes: its own records, and no line about where.
@@ -777,7 +778,7 @@ test('the copies of changes that landed are counted until they are removed', () 
   const busy = at(t.home);
   assert.match(busy.lines[0], /^Change: "fix-now"/);
   const copiesLine = busy.lines.find((l) => l.startsWith('Copies:'));
-  assert.match(copiesLine, /^Copies: 2 of changes that landed are still on disk, the oldest since 2026-12-20\. `worktree\.js remove --landed` removes .* Tell the owner in one line at the end of your first answer of this session, whatever it is for: nothing removes them until they say so\.$/);
+  assert.match(copiesLine, /^Copies: 2 of changes that landed are still on disk, the oldest since 2026-12-20\. `worktree\.js remove --landed` removes .* Tell the owner in one line at the end of your first answer of this session, whatever it is for: how many, since when and the command that removes them\. Remove them only when they say so: what git ignores in a copy goes with it\.$/);
   assert.ok(hook.notice(t.home).includes(copiesLine), 'a session that opens on a change under way is told too');
   sh(t.product, ['worktree', 'remove', '--force', second]);
   sh(t.product, ['worktree', 'remove', '--force', dir]);
@@ -944,7 +945,7 @@ test('the note of a pause is said after the step with its date, and one whose br
   sh(t.product, ['checkout', '-q', 'main']);
   sh(t.product, ['branch', '-q', '-D', 'feat/export']);
   r = at(t.home);
-  assert.deepStrictEqual(r.lines.filter((l) => l.startsWith('Handoff:')), ['Handoff: docs/handoff/feat-export.md - the note of a branch that no longer exists. Read what still waits for the owner, then delete the file in a commit: git keeps it.']);
+  assert.deepStrictEqual(r.lines.filter((l) => l.startsWith('Handoff:')), ['Handoff: docs/handoff/feat-export.md - the note of a branch that no longer exists. Read what still waits for the owner and tell them, then delete the file in a commit: git keeps it.']);
   // The project names another folder: the note is looked for there.
   writeJson(path.join(t.home, '.claude', 'bstack.json'), { product: t.product, specs: 'docs/specs', handoff: 'notes' });
   assert.ok(!at(t.home).lines.some((l) => l.startsWith('Handoff:')));
@@ -964,7 +965,7 @@ test('with nothing under way, the work the note says the owner agreed to is said
   const handoff = () => at(t.home).lines.filter((l) => l.startsWith('Handoff:'));
   fs.writeFileSync(note, 'Next session: nothing is under way\n');
   assert.ok(at(t.home).lines.some((l) => l.startsWith('Next: NONE')));
-  assert.match(handoff()[0], /Read it before the step: .*what to know before touching\.$/, 'a note that names nothing');
+  assert.match(handoff()[0], /Read it before the step: .*what waits for their answer \(ask it first\), .*what to know before touching\.$/, 'a note that names nothing');
   fs.writeFileSync(note, 'Next session: fix - N218, the notice of the largest size\n');
   assert.match(handoff()[0], /what to know before touching\. Its first line names work the owner agreed to before that session stopped, which no record holds: "fix - N218, the notice of the largest size"\. That is what comes next, unless the owner asks for something else\.$/);
   // A step that is no skill is not said: the note is read all the same.
@@ -995,7 +996,7 @@ test('the full check that landed changes owe is said in every session until it i
   const commit = sh(t.product, ['rev-parse', 'HEAD']);
   owed.add(t.product, { commit, base: 'main', remote: 'fork', repo: 'acme/shop', url: 'U', branch: 'feat-export', on: 'change', at: '2026-12-24T19:00:00.000Z' });
   const line = at(t.home).lines.find((l) => l.startsWith('Full check:'));
-  assert.match(line, /^Full check: owed for 1 change that landed without it, since 2026-12-24: "feat-export" \([0-9a-f]{8}, on the check of the change\)\. `pr\.js full-check --repo .*` reads whether it ran green since\. Run it now/);
+  assert.match(line, /^Full check: owed for 1 change that landed without it, since 2026-12-24: "feat-export" \([0-9a-f]{8}, on the check of the change\)\. `pr\.js full-check --repo .*` reads whether it ran green since\. Run it now, and tell the owner what it says in one line at the end of your first answer of this session, whatever it is for\. Do not run the full check itself to pay it unless they ask\.$/);
   assert.deepStrictEqual(owed.paidBy(t.product, 'HEAD').map((d) => d.branch), ['feat-export']);
   assert.ok(!at(t.home).lines.some((l) => l.startsWith('Full check:')));
 });
@@ -1028,4 +1029,14 @@ test('a project whose file names no folder of specs is still told of the approve
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(t.home, '.claude', 'bstack.json'), 'utf8')).specs, undefined);
   approve(t.spec);
   assert.match(nextLine(at(t.home)), /^Next: build-from-spec - .*01-export\.md is approved and nothing was built/);
+});
+
+// The lines of the script are read in every session, by the hook, with the skill closed: what to
+// do with a line and what to tell the owner is in the line. The skill explained nine of them
+// again, 45 of its 210 lines, each time it opened (docs/research 68, H1).
+test('the whats-next skill does not say again what a line of the script says of itself', () => {
+  const skill = fs.readFileSync(path.join(ROOT, 'skills', 'whats-next', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  for (const name of ['Version', 'Handoff', 'Learned', 'Worktree', 'Copies', 'Full check', 'First']) assert.ok(!skill.includes('A line starting with `' + name + ':`') && !skill.includes('A line starting with\n`' + name + ':`'), name);
+  for (const name of ['Project', 'Setup', 'Kept', 'PR', 'Branch', 'Stacked', 'Spec']) assert.ok(!skill.includes('`' + name + ':`'), name);
+  assert.match(skill, /Every other line says what it is about, what to do with it, and what to tell the owner and when:\ndo that\./);
 });

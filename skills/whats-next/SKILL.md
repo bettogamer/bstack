@@ -20,27 +20,8 @@ not redo the steps the lines above it show as done. When it says nothing is next
 owner asks, say where the change stands in two lines and stop. When what the script says and
 what the owner asks differ, tell them what the records say before doing either.
 
-## A project that asks for a newer bstack
-
-A line starting with `Version:` says the project asks for a newer bstack than the one on this
-machine (`minimumVersion` in its `.claude/bstack.json`): what the project wrote for the newer one
-is not read here. Tell the owner first, with the commands the line gives; updating is theirs to
-do, and takes a new session. Until then `pr.js` delivers and merges nothing from this machine. Do
-not lower the key and do not deliver another way.
-
-## A note from the session before
-
-A line starting with `Handoff:` names the note the session before left for this branch when it
-stopped (the `pause-safely` skill writes it). Read it before opening the step: it holds what no
-record does. What it says waits for the owner, ask them first. When nothing is under way and
-the line quotes work the owner agreed to before that session stopped, that work is the step: open
-the skill it names, after seeing in the log of the product that nobody did it since. When the
-line says the branch of a note no longer exists, read what in it still waits for the owner, tell them, and delete the
-file in a commit.
-
-A line starting with `Learned:` names what a change whose branch is gone found that the recipes
-lack, and that nobody passed to them. Do it now, as the `open-pr` skill says in what comes after
-a merge.
+Every other line says what it is about, what to do with it, and what to tell the owner and when:
+do that. The sections below hold only what no line says.
 
 ## Notes of the walks nobody answered
 
@@ -53,16 +34,9 @@ go in one `fix`; then `notes.js answer <ID> --fixed <commit>`. The ones that sta
 
 ## A change in a worktree, and a build that waits
 
-Every copy of the product made with `git worktree` keeps its own records, and the script reads
-them all. A line starting with `Worktree:` says the change it names is in another folder: that
-folder is `<product repository>` in every command of the step (`--repo`) and in what you give
-each agent. The session does not move.
-
 In a session opened in a copy, the script speaks of the change of that copy and of no other. Work
 on nothing else there: a new change, the merge and the removal of a copy are for a session in the
-folder its lines name. A `Project:` line says where the specs, the handoffs and the record of the
-client are; what you write in them is committed there. When it says `Next: NONE` and there is no
-`Handoff:` line, ask the owner what the copy is for: a spec that waits may be of another change.
+folder its lines name.
 
 One session can carry two changes. Then:
 
@@ -71,18 +45,6 @@ One session can carry two changes. Then:
   to the step you were in. A red pull request of the other is told and not taken up: the owner
   says whether it goes now or when this step closes.
 - A change on top of a pull request that has not landed is only for one that needs its code.
-
-A line starting with `Copies:` counts the copies of changes that landed, or that the owner said
-to drop, and are still on disk. Tell the owner in one line at the end of your first answer of
-the session, whatever is under way: how many, since when, and that one command removes them. It
-does not wait for a quiet moment, because there is never one. Remove them only when they say so:
-what git ignores in a copy goes with it.
-
-A line starting with `Full check:` names changes that landed without the full check: nobody has
-seen the whole product pass with them in. Run the command it gives and tell the owner what it
-answers, in that same line at the end of your first answer. A red one is something broken in
-code that landed: `fix`, when they say so. You do not run the full check here to pay it unless
-they ask.
 
 A build left on another branch is not always what comes next. When the signed plan puts a phase
 that is still planned before the one it builds, the script says the phase of the plan and names
@@ -101,22 +63,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/build.js" drop --asked "<the owner's words>"
 
 It keeps what was never committed as a patch, moves the records of the change to `dropped/` in
 the git directory and deletes nothing that would be lost. From then on no script counts the
-change as under way. Tell the owner what it printed, in one message:
-
-- `Kept:` the files that were never committed, and where their patch is.
-- `PR:` its pull request is still open. Closing it is theirs to ask for.
-- `Branch:` the commits that no other branch and no remote holds. The branch stays; deleting it
-  loses them, and that is theirs to say, by its name.
-- `Stacked:` a change built on this one. Ask what becomes of it.
-- `Spec:` the spec is still approved and will be offered again. Ask whether they dropped what it
-  asks for or only this attempt.
-- `Learned:` what the change found that the recipes lack may still hold. Pass it to them as the
-  `open-pr` skill says in what comes after a merge.
-
-Then do what its `Next:` line says: remove the copy (`worktree.js remove --repo <the copy>`, from
-another folder), or switch the main checkout to the branch new work starts from. To get a change
-out of the way you never delete a branch, remove a copy with `git worktree remove` or edit a
-record by hand.
+change as under way. Tell the owner what it printed, in one message: each line says what is
+theirs to decide. Then do what its `Next:` line says. To get a change out of the way you never
+delete a branch, remove a copy with `git worktree remove` or edit a record by hand.
 
 ## A branch nobody here built
 
@@ -151,9 +100,7 @@ feature, however few lines it takes.
 
 A line starting with `Plan:` says how far the plan is, which phases wait for the owner's verdict
 and which one is the next to define. It is the answer to "what is left?" and "what can we work
-on meanwhile?": read it out, do not rebuild it from the plan or from memory. A line starting with
-`First:` names a phase that landed and that the owner has not judged: ask for that verdict in
-your first answer, whatever the session was opened for.
+on meanwhile?": read it out, do not rebuild it from the plan or from memory.
 
 The `Next:` line of a plan says what to open and from which step. One needs more than it says:
 on `Next: nothing until the owner says how it went`, say which phases wait and what each one
@@ -202,9 +149,3 @@ size) ends with the line the `Model:` line gives, so the owner opens the next on
 
 The model of an agent is said by the `start` of its step, in a `Launch:` line, when somebody
 changed it. `setup.js models` shows who names each one.
-
-## When the script prints a `Setup:` line
-
-The project has no `.claude/bstack.json`: bstack says nothing when a session opens there and
-holds none of its pull requests to a check, a review and a proof. Tell the owner in one line.
-`/bstack:setup-project` writes the file, and it is theirs to type.

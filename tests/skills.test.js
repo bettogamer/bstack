@@ -51,7 +51,7 @@ const CEILING = {
   'run-checks': 4200,
   'screen-review': 4600,
   'setup-project': 4400,
-  'whats-next': 13800,
+  'whats-next': 10000,
   'write-spec': 13200,
 };
 
