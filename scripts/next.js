@@ -26,7 +26,8 @@
 // When the project has a milestone plan (the `plan-milestone` skill writes it and `phase.js` keeps
 // its states), a phase is a change: its spec carries `Phase: P3`. This script reads the plan to
 // say how far it is and which phase comes next. It never writes in it.
-// When the session before stopped and left a note (pause.js), a `Handoff:` line says where it is.
+// When the session before stopped and left a note (pause.js), a `Handoff:` line says where it is,
+// and, with nothing under way, the work its first line says the owner had agreed to.
 // Exit code: 0 when the records could be read, whatever they say; 1 when they could not.
 
 const fs = require('fs');
@@ -403,6 +404,9 @@ function model(place, next) {
   return ['Model: the session of "' + step + '" runs on ' + m.model + ' (' + whose + '; `setup.js models` shows and changes them)' + other + '. If this session is on ' + either + ', say so before starting. A session that stops before this step ends with one line for the owner: "Next session: ' + step + ', on ' + m.model + '".'];
 }
 
+// The model the session of a step runs on, or null when the step has none.
+const modelOf = (place, step) => { const m = STEP_OF[step] && place.models[STEP_OF[step]]; return (m && m.model) || null; };
+
 // What the walks noted and nobody answered, of any change, so that it is not found again by
 // another reader two changes later.
 function withNotes(o, r) {
@@ -441,6 +445,12 @@ function withHandoff(o, r) {
     const note = branch ? handoffs.of(keeper, branch) : null;
     const at = note ? handoffs.writtenAt(keeper, note) : null;
     if (at) line = 'Handoff: ' + (keeper === place.here && !place.apart ? note.shown : note.file) + ' (' + at + ') - the session before left it for "' + branch + '". Read it before the step: what the owner said that no file holds, what waits for their answer, what was not verified and what to know before touching.';
+    // No record holds work the owner agreed to and nobody opened: the note names it (pause.js).
+    const agreed = at && r.lines.some((l) => l.startsWith('Next: NONE')) ? handoffs.agreedIn(handoffs.firstLineOf(note)) : null;
+    if (agreed && handoffs.isSkill(agreed.step, place.here)) {
+      line += ' Its first line names work the owner agreed to before that session stopped, which no record holds: "' + agreed.step + ' - ' + agreed.what + '". That is what comes next, unless the owner asks for something else'
+        + (handoffs.movedSince(keeper, note, place.product) ? '; "' + branch + '" got commits after the note was written, so see first that it was not done since.' : '.');
+    }
     const left = place.copy ? [] : handoffs.orphans(place.here, place.product);
     if (left.length) gone = 'Handoff: ' + left.join(', ') + ' - the note' + (left.length === 1 ? '' : 's') + ' of ' + (left.length === 1 ? 'a branch' : 'branches') + ' that no longer exist' + (left.length === 1 ? 's' : '') + '. Read what still waits for the owner, then delete the file in a commit: git keeps it.';
     found = place.copy ? null : learned.left(place.here, place.product);
@@ -698,4 +708,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { next, parseArgs, locate, waiting, planOf, planLine, nextForPlan, otherCopies, MODELS };
+module.exports = { next, parseArgs, locate, waiting, planOf, planLine, nextForPlan, otherCopies, modelOf, MODELS };

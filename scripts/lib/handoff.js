@@ -55,4 +55,35 @@ function orphans(here, product, folder = config.handoff(here)) {
   return names.filter((n) => !alive.has(n)).map((n) => unix(path.join(folder, n)));
 }
 
-module.exports = { fileName, branchOf, dirty, of, writtenAt, orphans };
+// The first line of a note names the step the next session opens. The records say it while a
+// change is under way. With none, no record holds work the owner already agreed to and nobody
+// opened: the owner split a fix in two, the first half landed, and the note of that pause had to
+// open with "nothing is under way" above an answer that said to go on with the second half
+// (Importaciones, 2027-01-01). The session that stops names that work in the first line.
+const FIRST = 'Next session: ';
+const NOTHING = FIRST + 'nothing is under way';
+const AGREED = FIRST + '<skill> - <the work, in a few words>';
+
+// The work a first line names: { step, model, what }, or null when it names none.
+function agreedIn(line) {
+  const m = String(line || '').trim().match(/^Next session: ([\w-]+)(?:, on ([\w.-]+))? - (\S.*)$/);
+  return m ? { step: m[1], model: m[2] || null, what: m[3] } : null;
+}
+// Is `name` a skill of bstack, or one the project in `here` wrote?
+function isSkill(name, here) {
+  return [path.join(__dirname, '..', '..', 'skills'), path.join(here, '.claude', 'skills')].some((dir) => fs.existsSync(path.join(dir, name, 'SKILL.md')));
+}
+// The first line of the note, or null when there is no note.
+function firstLineOf(note) {
+  try { return fs.readFileSync(note.file, 'utf8').split(/\r?\n/)[0].trim(); } catch (_) { return null; }
+}
+// Did `root` get a commit after the note was written? What the note says comes next may be done.
+function movedSince(here, note, root) {
+  const clean = !dirty(here).some((f) => path.resolve(here, f) === path.resolve(note.file));
+  const kept = clean ? Number(git(here, ['log', '-1', '--format=%ct', '--', unix(path.relative(here, note.file))])) : 0;
+  let written = kept;
+  if (!written) { try { written = Math.floor(fs.statSync(note.file).mtimeMs / 1000); } catch (_) { return false; } }
+  return Number(git(root, ['log', '-1', '--format=%ct'])) > written;
+}
+
+module.exports = { fileName, branchOf, dirty, of, writtenAt, orphans, FIRST, NOTHING, AGREED, agreedIn, isSkill, firstLineOf, movedSince };

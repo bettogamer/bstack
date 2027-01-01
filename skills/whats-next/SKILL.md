@@ -32,8 +32,10 @@ not lower the key and do not deliver another way.
 
 A line starting with `Handoff:` names the note the session before left for this branch when it
 stopped (the `pause-safely` skill writes it). Read it before opening the step: it holds what no
-record does. What it says waits for the owner, ask them first. When the line says the branch of
-a note no longer exists, read what in it still waits for the owner, tell them, and delete the
+record does. What it says waits for the owner, ask them first. When nothing is under way and
+the line quotes work the owner agreed to before that session stopped, that work is the step: open
+the skill it names, after seeing in the log of the product that nobody did it since. When the
+line says the branch of a note no longer exists, read what in it still waits for the owner, tell them, and delete the
 file in a commit.
 
 A line starting with `Learned:` names what a change whose branch is gone found that the recipes
@@ -126,7 +128,8 @@ the script says and ask what the branch is.
 
 ## New work
 
-`Next: NONE` means nothing is under way. Match what the owner brought:
+`Next: NONE` means nothing is under way. Unless the `Handoff:` line names work the owner already
+agreed to, match what the owner brought:
 
 | It is | Route |
 |---|---|

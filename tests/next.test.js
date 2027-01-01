@@ -953,6 +953,40 @@ test('the note of a pause is said after the step with its date, and one whose br
   assert.ok(at(t.home).lines.some((l) => l.startsWith('Handoff: notes/main.md (')));
 });
 
+// Importaciones, 2027-01-01: a session closed with "go on with N218" and, under it, "Next session:
+// nothing is under way". The note names that work, and the session that goes on is told.
+test('with nothing under way, the work the note says the owner agreed to is said as what comes next', () => {
+  const t = setup();
+  fs.rmSync(t.spec);
+  const dir = path.join(t.home, 'docs', 'handoff');
+  fs.mkdirSync(dir, { recursive: true });
+  const note = path.join(dir, 'main.md');
+  const handoff = () => at(t.home).lines.filter((l) => l.startsWith('Handoff:'));
+  fs.writeFileSync(note, 'Next session: nothing is under way\n');
+  assert.ok(at(t.home).lines.some((l) => l.startsWith('Next: NONE')));
+  assert.match(handoff()[0], /Read it before the step: .*what to know before touching\.$/, 'a note that names nothing');
+  fs.writeFileSync(note, 'Next session: fix - N218, the notice of the largest size\n');
+  assert.match(handoff()[0], /what to know before touching\. Its first line names work the owner agreed to before that session stopped, which no record holds: "fix - N218, the notice of the largest size"\. That is what comes next, unless the owner asks for something else\.$/);
+  // A step that is no skill is not said: the note is read all the same.
+  fs.writeFileSync(note, 'Next session: N218 - the notice of the largest size\n');
+  assert.match(handoff()[0], /what to know before touching\.$/);
+  // The product went on after the note: what it names may be done.
+  fs.writeFileSync(note, 'Next session: fix - N218, the notice of the largest size\n');
+  sh(t.home, ['add', '-A']);
+  sh(t.home, ['commit', '-q', '-m', 'docs: handoff of main']);
+  fs.writeFileSync(path.join(t.product, 'later.js'), '1\n');
+  sh(t.product, ['add', '-A']);
+  const later = new Date(Date.now() + 3600 * 1000).toISOString();
+  const c = spawnSync(GIT, ['commit', '-q', '-m', 'fix: later'], { cwd: t.product, encoding: 'utf8', env: Object.assign({}, process.env, { GIT_COMMITTER_DATE: later }) });
+  assert.strictEqual(c.status, 0, c.stderr);
+  assert.match(handoff()[0], /unless the owner asks for something else; "main" got commits after the note was written, so see first that it was not done since\.$/);
+  // With a change under way the records name the step, and the first line of the note is not said.
+  sh(t.product, ['checkout', '-q', '-b', 'fix-total']);
+  assert.strictEqual(builds.build(builds.parseArgs(['--repo', t.product, 'fix', '--asked', 'the total is wrong', '--expect', 'the total is 10', '--proof', 'unit']), () => ({ status: 1, output: '' })).code, 0);
+  fs.writeFileSync(path.join(dir, 'fix-total.md'), 'Next session: fix - N218, the notice of the largest size\n');
+  assert.match(handoff()[0], /what to know before touching\.$/);
+});
+
 // DNexus, 2026-12-24: the first run a merge started was read by hand, from another session.
 test('the full check that landed changes owe is said in every session until it is paid', () => {
   const owed = require('../scripts/lib/owed.js');

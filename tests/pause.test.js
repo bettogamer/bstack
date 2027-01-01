@@ -49,7 +49,8 @@ test('start says where the note goes, its first line, what the records say and t
   assert.strictEqual(r.code, 0);
   assert.strictEqual(r.lines[0], 'Handoff: docs/handoff/feat-export.md in ' + root + ' - there is no note of "feat/export" yet');
   assert.strictEqual(r.lines[1], 'Its first line, as it is: ' + NOTHING);
-  assert.match(r.lines[2], /The note repeats none of it:$/);
+  assert.match(r.lines[2], /^Unless the owner already agreed in this conversation to work that no record holds .*"Next session: <skill> - <the work, in a few words>".*"## Said and not written"\. What you would propose is not that: it goes under "## Waiting for the owner"\.$/);
+  assert.match(r.lines[3], /The note repeats none of it:$/);
   assert.ok(r.lines.some((l) => l.startsWith('  | Next: NONE - no change is under way')), 'the lines of next.js, marked');
   assert.ok(r.lines.includes('Loose ends a script can see: none.'));
   for (const [title] of pauses.PARTS) assert.ok(r.lines.some((l) => l.startsWith('  ## ' + title + '  - ')), title);
@@ -97,7 +98,7 @@ test('check refuses a note for each thing it cannot leave out, and says what to 
   assert.match(none.lines[0], /^Handoff: NOT READY - there is no note in .*docs\/handoff\/main\.md\. `pause\.js start` says what goes in it\.$/);
 
   const bad = (text) => { write(root, 'main', text); const r = go(root, 'check'); assert.strictEqual(r.code, 1, text); return r.lines.join('\n'); };
-  assert.match(bad(NOTE('Next: go on')), /its first line is not the step the next session opens\. Write it as it is: "Next session: nothing is under way"/);
+  assert.match(bad(NOTE('Next: go on')), /its first line is not one of the two a note has when no change is under way: "Next session: nothing is under way", or, when the owner already agreed to work that no record holds, "Next session: <skill> - <the work, in a few words>"/);
   assert.match(bad(NOTE(NOTHING).replace('## Not verified\nnothing\n', '')), /the part "## Not verified" is missing\. When there is nothing to say in it, it says "nothing"/);
   assert.match(bad(NOTE(NOTHING).replace('## Not verified\nnothing\n', '## Not verified\n\n')), /the part "## Not verified" is empty\./);
   assert.match(bad(NOTE(NOTHING) + '## Done\n- everything\n'), /1 part\(s\) that are not one of the four: "Done"\. .*take the part out/);
@@ -130,6 +131,46 @@ test('check accepts a note written as start says, asks for its commit and gives 
   assert.ok(again.includes('  | - N3: recommend to fix it.'));
   fs.appendFileSync(file, '\n');
   assert.match(go(root, 'start').lines[0], /it replaces the note of \d{4}-\d\d-\d\d, changed since its commit/);
+});
+
+// Importaciones, 2027-01-01: the owner split a fix in two, the first half landed, and the note
+// had to open with "nothing is under way" above an answer that said to go on with the second.
+test('with no change under way the first line may name the work the owner agreed to, by the skill it opens by', () => {
+  const root = repo('bstack-pause-agreed-');
+  const FIX = 'Next session: fix - N218, the notice of the largest size';
+  write(root, 'main', NOTE(FIX, { 'Said and not written': '- "sí, pártelo en los dos arreglos" (2027-01-01).' }));
+  const r = go(root, 'check');
+  assert.strictEqual(r.code, 0, r.lines.join('\n'));
+  assert.strictEqual(r.lines[1], 'The last line of your answer, in the owner\'s language and with nothing after it: "' + FIX + '. Handoff: docs/handoff/main.md".');
+  const bad = (first) => { write(root, 'main', NOTE(first)); const b = go(root, 'check'); assert.strictEqual(b.code, 1, first); return b.lines.join('\n'); };
+  assert.match(bad('Next session: N218'), /its first line is not one of the two a note has when no change is under way/);
+  assert.match(bad('Next session: N218 - the notice of the largest size'), /its first line names "N218" as the step, and no skill of bstack or of this project has that name\. Write the skill that work opens by, as the table of `whats-next` says/);
+  // A skill the project wrote is a step too.
+  fs.mkdirSync(path.join(root, '.claude', 'skills', 'publish'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.claude', 'skills', 'publish', 'SKILL.md'), '# Publish\n');
+  sh(root, ['add', '-A']);
+  sh(root, ['commit', '-q', '-m', 'chore: a skill of the project']);
+  write(root, 'main', NOTE('Next session: publish - the two fixes of the template, together'));
+  assert.strictEqual(go(root, 'check').code, 0);
+  // A step that runs on a model is written with it, so the owner opens the session on that one.
+  assert.match(bad('Next session: write-spec - the export of a month'), /its first line opens "write-spec" and names no model, and the session of that step runs on (\w+)\. Write it: "Next session: write-spec, on \1 - the export of a month"/);
+  const model = require('../scripts/next.js').modelOf(require('../scripts/next.js').locate(root), 'write-spec');
+  write(root, 'main', NOTE('Next session: write-spec, on ' + model + ' - the export of a month'));
+  assert.strictEqual(go(root, 'check').code, 0);
+});
+
+test('with a change under way the first line is the step of the records, whatever the owner agreed to', () => {
+  const builds = require('../scripts/build.js');
+  const root = repo('bstack-pause-under-way-');
+  sh(root, ['checkout', '-q', '-b', 'fix-total']);
+  assert.strictEqual(builds.build(builds.parseArgs(['--repo', root, 'fix', '--asked', 'the total is wrong', '--expect', 'the total is 10', '--proof', 'unit']), () => ({ status: 1, output: '' })).code, 0);
+  const start = go(root, 'start').lines;
+  assert.match(start[1], /^Its first line, as it is: Next session: fix/);
+  assert.ok(!start.some((l) => l.startsWith('Unless the owner already agreed')), 'the records name the step');
+  write(root, 'fix-total', NOTE('Next session: fix - N218, the notice of the largest size'));
+  const r = go(root, 'check');
+  assert.strictEqual(r.code, 1);
+  assert.match(r.lines.join('\n'), /its first line is not the step the next session opens\. Write it as it is: "Next session: fix/);
 });
 
 test('when the product is another repository the note stays where the session is, named after the branch of the product', () => {

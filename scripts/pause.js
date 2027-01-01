@@ -12,6 +12,10 @@
 //   node pause.js start [--repo <dir>]    what the records say, the loose ends, the note before, the path
 //   node pause.js check [--repo <dir>]    refuses a note that cannot be picked up from
 //
+// The first line of the note is the step the next session opens, as the records say it. With no
+// change under way they say none, and the work the owner already agreed to is in no record: the
+// session that stops names it there, with the skill it opens by (lib/handoff.js).
+//
 // One note per change, named after the branch of the product, in the folder the project names
 // under `handoff` in `.claude/bstack.json` (`docs/handoff` when it names none), in the repository
 // the session is in (lib/handoff.js). It is replaced at every pause and git keeps the ones before: it goes in with
@@ -38,7 +42,7 @@ const PARTS = [
   ['Not verified', 'what was taken for true, what was only read in the code, a failure nobody explained'],
   ['Before touching', 'what is outside the repository (a migration applied, something deployed, a file put away) and the traps'],
 ];
-const FIRST = 'Next session: ';
+const { FIRST, NOTHING, AGREED } = handoffs;
 
 function git(root, args) {
   const r = spawnSync(bin('git'), args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -89,7 +93,17 @@ function firstLine(lines) {
   if (said) return said[1];
   const next = lines.find((l) => l.startsWith('Next: ')) || '';
   const step = next.slice('Next: '.length).split(' - ')[0].trim();
-  return FIRST + (step === '' || step === 'NONE' ? 'nothing is under way' : step);
+  return step === '' || step === 'NONE' ? NOTHING : FIRST + step;
+}
+
+// Why a first line that names work the owner agreed to cannot be picked up from, or null when it can.
+function notAgreed(top, at) {
+  const a = handoffs.agreedIn(top);
+  if (!a) return 'its first line is not one of the two a note has when no change is under way: "' + NOTHING + '", or, when the owner already agreed to work that no record holds, "' + AGREED + '"';
+  if (!handoffs.isSkill(a.step, at.here)) return 'its first line names "' + a.step + '" as the step, and no skill of bstack or of this project has that name. Write the skill that work opens by, as the table of `whats-next` says: "' + AGREED + '"';
+  const model = nexts.modelOf(at, a.step);
+  if (model && a.model !== model) return 'its first line opens "' + a.step + '"' + (a.model ? ' on ' + a.model : ' and names no model') + ', and the session of that step runs on ' + model + '. Write it: "' + FIRST + a.step + ', on ' + model + ' - ' + a.what + '"';
+  return null;
 }
 
 // What a script can see that is not finished. Each one is a sentence that says what to do with it.
@@ -126,7 +140,9 @@ function start(o) {
   const r = nexts.next({ repo: o.repo });
   const before = handoffs.writtenAt(p.here, p);
   const lines = ['Handoff: ' + p.shown + ' in ' + folder(p.here) + (before ? ' - it replaces the note of ' + before + ' (git keeps that one)' : ' - there is no note of "' + p.branch + '" yet')];
-  lines.push('Its first line, as it is: ' + firstLine(r.lines));
+  const first = firstLine(r.lines);
+  lines.push('Its first line, as it is: ' + first);
+  if (first === NOTHING) lines.push('Unless the owner already agreed in this conversation to work that no record holds (they asked for it or said yes to it, and nobody opened it): then the first line names it, "' + AGREED + '", with the skill that work opens by (the table of `whats-next`), and their words go under "## Said and not written". What you would propose is not that: it goes under "## Waiting for the owner".');
   lines.push('The records already say this, and `next.js` says it to the session that goes on. The note repeats none of it:');
   lines.push.apply(lines, r.lines.map((l) => '  | ' + l));
   const ends = looseEnds(p);
@@ -143,10 +159,16 @@ function start(o) {
 }
 
 // What is wrong with the note, as sentences that say what to do. Empty when it can be picked up from.
-function holes(text, first, files) {
+// `at` is where the session is (next.js `locate`): with it, and with no change under way, the
+// first line may name the work the owner agreed to.
+function holes(text, first, files, at) {
   const bad = [];
   const lines = text.replace(/\r\n/g, '\n').replace(/\s+$/, '').split('\n');
-  if (lines[0].trim() !== first) bad.push('its first line is not the step the next session opens. Write it as it is: "' + first + '"');
+  const top = lines[0].trim();
+  if (top !== first) {
+    const why = at && first === NOTHING ? notAgreed(top, at) : 'its first line is not the step the next session opens. Write it as it is: "' + first + '"';
+    if (why) bad.push(why);
+  }
   const titles = lines.map((l, i) => ({ title: (l.match(/^##\s+(.*?)\s*$/) || [])[1], i })).filter((t) => t.title !== undefined);
   for (const [want] of PARTS) {
     const at = titles.findIndex((t) => t.title === want);
@@ -182,11 +204,11 @@ function check(o) {
   const files = [];
   for (const root of p.here === p.product ? [p.product] : [p.product, p.here]) for (const f of dirty(root)) if (path.resolve(root, f) !== note) files.push(f);
   const first = firstLine(r.lines);
-  const bad = holes(text, first, files);
+  const bad = holes(text, first, files, nexts.locate(o.repo));
   if (bad.length) return { code: 1, lines: bad.map((b) => '  - ' + b).concat(['Handoff: NOT READY - ' + bad.length + ' thing(s) to fix in ' + p.shown + ', then `check` again.']) };
   const committed = !dirty(p.here).some((f) => path.resolve(p.here, f) === note);
   return { code: 0, lines: ['Handoff: READY - ' + p.shown + ', ' + text.replace(/\s+$/, '').split('\n').length + ' lines.' + (committed ? '' : ' Commit it' + (p.apart ? ' in ' + folder(p.here) : '') + ', alone (`docs: handoff of ' + p.branch + '`): a note that is not committed stays on this machine.'),
-    'The last line of your answer, in the owner\'s language and with nothing after it: "' + first + '. Handoff: ' + p.shown + '".'] };
+    'The last line of your answer, in the owner\'s language and with nothing after it: "' + text.split(/\r?\n/)[0].trim() + '. Handoff: ' + p.shown + '".'] };
 }
 
 function pause(o) {
@@ -202,4 +224,4 @@ if (require.main === module) {
   process.exit(r.code);
 }
 
-module.exports = { pause, parseArgs, place, firstLine, holes, names, MAX_LINES, PARTS };
+module.exports = { pause, parseArgs, place, firstLine, holes, names, notAgreed, MAX_LINES, PARTS };
