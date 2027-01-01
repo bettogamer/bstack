@@ -22,8 +22,8 @@ Copy the steps to your task list.
 
 - **Recipe**: a skill of the project named `review-<app>`: which files are its standards, what
   its tooling already enforces, which rules hurt most when broken. Look in `.claude/skills/` of
-  the repository you are in and of the product repository. If there is none, write it first
-  (last section).
+  the repository you are in and of the product repository. If there is none, write it first,
+  as `${CLAUDE_SKILL_DIR}/when-there-is-no-recipe.md` says.
 - **Base**: the branch, tag or commit the change departs from. Take it from what the owner said
   or from the branch the pull request will target. If you cannot tell, ask; do not guess. In a
   copy `worktree.js` made, leave `--base` out: `start` reads what the change departs from, which
@@ -90,13 +90,3 @@ left unread. If a reviewer named gaps in the recipe, write them now in the file 
 `Learned:` line of `start` names, one line each under `## review-<app>`, commit it alone and say
 so: the recipe is edited when the change lands (the `open-pr` skill). If the same
 kind of finding came up that tooling could catch, say which lint rule or check would end it.
-
-## When there is no recipe
-
-Read what the repository documents about how code is written (`CLAUDE.md`, `AGENTS.md`,
-`CONTRIBUTING.md`, architecture decisions, the lint and check configuration) and write
-`.claude/skills/review-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`, with real
-paths and real rules, nothing left as a placeholder. Ask the owner only which rules would cost
-most if broken. A project that documents nothing gets a recipe that says so: the standards
-reviewer then holds the code to the default standards alone, the file the `Standards:` line of
-`start` names.

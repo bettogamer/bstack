@@ -19,8 +19,8 @@ Copy the steps to your task list. Define in one session and build in another.
 
 The recipe is a skill of the project named `spec-<app>`: where specs live, which sources to
 read and how, who decides what, the words of the domain. Look for it in `.claude/skills/` of
-the repository you are in and of the product repository. If there is none, write it first
-(last section).
+the repository you are in and of the product repository. If there is none, write it first, as
+`${CLAUDE_SKILL_DIR}/when-there-is-no-recipe.md` says.
 
 ## 1b. When the change is a phase of a plan
 
@@ -219,17 +219,3 @@ Building teaches things. A criterion that turns out wrong or impossible is not e
 the code: tell the owner which criterion, what you found and what you propose, change it when
 they agree, and run `approve` again. A choice of yours that changed and that no user can tell
 needs no approval: the decisions table is not frozen.
-
-## When there is no recipe
-
-Answer from the repository and ask the owner only what it cannot answer: where specs are kept
-and how they are named; which documents say what the product must do, and how to read them
-without loading them whole; who decides what (the owner, a client) and what to do while a
-client's answer is pending; the words of the domain and the language specs are written in; the
-rules every change of this product must meet (roles, sizes, permissions). Write
-`.claude/skills/spec-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`, with real
-paths and names, nothing left as a placeholder. In a project that has `.claude/bstack.json`,
-`node "${CLAUDE_PLUGIN_ROOT}/scripts/setup.js" --specs <folder> --write` adds the folder of specs
-to it: the router reads it to see a spec that waits to be built. In one that has no such file,
-tell the owner that `/bstack:setup-project` writes it; whether this project uses bstack is theirs
-to say.

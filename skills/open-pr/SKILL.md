@@ -31,7 +31,7 @@ request the project does not ask for to get a check from GitHub.
 The recipe is a skill of the project named `pr-<app>`: the remote and the base branch, how
 a title is written, how the merge is made, what to look at after it, what is never touched.
 Look for it in `.claude/skills/` of the repository you are in and of the product repository. If
-there is none, write it first (last section).
+there is none, write it first, as `${CLAUDE_SKILL_DIR}/when-there-is-no-recipe.md` says.
 
 ## 2. Write your part of the page
 
@@ -212,15 +212,3 @@ address, the role to enter as, the steps, and what they should see (the "Shows" 
 with the values of the spec). End the turn. Their answer is a verdict, and `prove-it-works`
 records it (its section on a phase of a plan, with the deployed address as `--client`). A `fail` is something broken in code
 that landed: `fix`.
-
-## When there is no recipe
-
-Answer from the repository and ask the owner only what it cannot answer: whether a change
-lands by a pull request or by a local merge (`land` in the file of the project); the remote feature
-branches go to and the branch pull requests merge into (in a fork, never the upstream by
-default), or the branch of this machine a local merge goes into; how a title is written; how merges are made here (merge, squash or rebase); which
-branches are deployed and from where; how to see that a deploy finished and answers; how the
-logs and the data of what is deployed are read, and how it goes back when it breaks; what stays
-with the owner after a merge (a mirror, a production branch, a tracker); what is never touched.
-Write `.claude/skills/pr-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`,
-with real names and commands, nothing left as a placeholder.

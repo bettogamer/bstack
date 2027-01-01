@@ -30,7 +30,8 @@ Copy the steps to your task list.
 Where an agent walks, the recipe is a skill of the project named `proof-<app>`: how to launch
 this application, how to tell the instance is fit to drive, how to drive it, where evidence
 goes, how to clean up. Look for it in `.claude/skills/` of the repository you are in and of the
-product repository. If there is none, write it first (last section).
+product repository. If there is none, write it first, as
+`${CLAUDE_SKILL_DIR}/when-there-is-no-recipe.md` says.
 
 Where the owner walks there is no recipe: the script file, the clients and the commands that
 deploy and read are `proof` in `.claude/bstack.json`. When `start` says one is missing, that
@@ -162,15 +163,3 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/phase.js" verdict P3 fail --client "<client 
 Commit the plan with the new row. End the session with one line: the phase `verdict` names, and
 the step and model the `next` script gives ("Next session: P5, write-spec, on fable"); the owner
 picks the model before opening it. Do not open it here.
-
-## When there is no recipe
-
-For an application an agent walks. Answer these from the repository and ask the owner only what
-it cannot answer: what a user touches; how the application starts locally, with which ports,
-data and users; what already drives it (its own end-to-end harness before anything new); what
-can be captured; whether two instances can run side by side. Write
-`.claude/skills/proof-<app>/SKILL.md` from `${CLAUDE_SKILL_DIR}/recipe-template.md`, with real
-commands, ports and selectors, nothing left as a placeholder. Rules that belong to this project
-(roles to try, sizes, what to never touch) go in the recipe. A recipe is a draft until one walk
-has followed it from launch to cleanup and the evidence was still there afterwards: the first
-walk is that proof.

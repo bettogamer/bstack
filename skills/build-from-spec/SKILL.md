@@ -23,7 +23,7 @@ Copy the steps to your task list. Build in a session other than the one that def
 The recipe is a skill of the project named `build-<app>`: the branch, the commands that run one
 test at each level, where tests go, the order inside a slice, what must never be touched. Look
 for it in `.claude/skills/` of the repository you are in and of the product repository. If
-there is none, write it first (last section).
+there is none, write it first, as `${CLAUDE_SKILL_DIR}/when-there-is-no-recipe.md` says.
 
 ## 2. Open the build
 
@@ -130,17 +130,3 @@ comes back here as slices: a test that fails for the finding, the fix, green, co
 `close` again, because the delivery asks for a build closed on the code it pushes.
 When `close` says no criterion is seen in the application, there is nothing to walk: the
 `code-review` skill and then the `open-pr` skill.
-
-## When there is no recipe
-
-Answer from the repository and ask the owner only what it cannot answer: how branches are named
-and what they start from; the command that runs a single test file at each level (unit,
-integration, browser) and how long each takes; where tests live and how they are named; what
-comes first inside a slice when the project has an order (a contract before its code, a
-migration before its query); the quick check to run before a commit; how commits are written;
-what a builder must never touch; how a second copy of the repository is made ready to run (the
-install, the files git ignores, data of its own; its ports are given by `worktree.js add`, from
-the ones the project lists). Write `.claude/skills/build-<app>/SKILL.md` from
-`${CLAUDE_SKILL_DIR}/recipe-template.md`, with real commands and paths, nothing left as a
-placeholder. The standards of the project stay where the review recipe points: name here only
-the few a builder breaks by not knowing them.
